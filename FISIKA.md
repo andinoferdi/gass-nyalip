@@ -47,3 +47,24 @@ Aturan kamera memperhitungkan belokan hingga sekitar 1,5 detik ke depan. Sudut p
 - `play.js` baris 38–55 dan 124–139 untuk masukan, bantuan awal, pengulangan dan peringatan. Di HP, sisi kiri dan kanan mengarahkan, tengah untuk slide dan mengangkat semua jari memicu posisi cepat.
 - `motion.js` baris 21–83, `rocks.js` baris 1–48 dan `fall.js` baris 47–218 untuk berat, benda lepas dan jatuh.
 - `sound.js` baris 178–184 untuk angin, roda, ban, kontak dan perubahan arah suara kendaraan. `run-coast.js` dan `run-canyon.js` mengatur perbedaan rute.
+
+## Hasil Gass Nyalip
+
+npm test memakai 120 langkah per detik, radius dan gradien pendekatan. Selisih dilaporkan apa adanya.
+
+| Masukan | d | Gass Nyalip |
+|---|---:|---:|
+| Gas selama 1,5 detik dari 72 km/jam | 87,75 | 87,74 km/jam |
+| Lepas | 80,23 | 80,23 km/jam |
+| Ketuk | 79,07 | 78,92 km/jam |
+| Tahan rem | 57,29 | 57,24 km/jam |
+| Sisa geser | 1,06 | 1,059 m |
+| Keluar dengan gas | 0,85 | 0,858 detik |
+| Lepas di tikungan | 1,05 | 1,058 detik |
+| Belok penuh | 1,07 | 1,075 detik |
+| Ketuk di tikungan | 1,45 | 1,483 detik |
+| Tahan di tikungan | 60,83 | 60,81 km/jam |
+
+- 1–5 diuji di tests/drive.test.ts. Toleransi 0,6 km/jam pada lurusan dan 0,7 pada kelokan, 45 ms saat keluar. Bantuan awal 115 m. Batas keluar 3,95 m dari tengah dipertahankan dengan memperlebar aspal.
+- 6–8 dan 10 di tests/race.test.ts dan tests/replay.test.ts. Kontak pada jarak melintang 1,8 m menyesuaikan bodi. Kerikil mengurangi kecepatan 2%, kerucut 2,2 m/detik. Batu ada di jalan, belum ada longsor. Lalu lintas berkecepatan tetap sebelum kecelakaan. Lawan mendapat bantuan di tepi jalan. Skor disesuaikan untuk lebar mobil. Waktu finis menentukan pemenang.
+- 7–9 di tests/crash.test.ts. Kontak delapan sudut dengan bidang miring lokal. Panggul pengemudi tertahan sabuk. Sendi bereaksi pada percepatan dan putaran, lalu mereda. Tubuh tidak terlempar atau melindungi kepala seperti d. Belum ada tumbukan susulan dengan pohon atau pagar.

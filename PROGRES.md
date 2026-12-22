@@ -16,3 +16,7 @@ Pemilik menyetujui empat usulan awal. Pakai gas manual, rem tangan dua fungsi, l
 ### Pengereman dan bahan acuan
 
 Lima tes kendali lulus setelah pembetulan lereng uji dan kecepatan kembalinya ban dari ketukan singkat. Perintah node --test tests/drive.test.ts. Enam sumber dunia ada di docs/referensi, aspal dan langit CC0 di public/world. Rekaman ulang referensi ada di artifacts/reference/{crash,descent-brake-slide}.mp4 (lokal, tidak dilacak Git) dengan catatan waktunya. Selanjutnya balapan, kontak dan pengulangan.
+
+### Simulasi selesai diuji
+
+npm test 19/19, npm run check lulus. Hasil di FISIKA.md. Jumlah kekalahan kini masuk rekaman agar skor dan posisi lawan cocok saat empat aliran kendali diputar ulang terpisah. Belum ada jaringan. Solver bentuk kotak dan sendi dibuat sendiri. Lanjutkan dunia, kendaraan, audio, kamera dan UI.
