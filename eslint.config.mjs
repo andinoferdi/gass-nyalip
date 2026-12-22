@@ -7,7 +7,8 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
-    "src/game/vendor/**",
+    // Adapted from "Low Sun" nearly line by line, kept in its own dense style.
+    "src/engine/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Gass Nyalip
 
-## Getting Started
+A downhill car race on a coast road at sunset. Overtake the traffic, slide
+through the bends and beat Nico to the bottom. It runs in the browser on WebGPU,
+inside a Next.js app.
 
-First, run the development server:
+## Run it
+
+You need Node.js 20.9 or later and a browser with WebGPU, such as a current
+Chrome or Edge.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run build
+npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. For development, use `npm run dev`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The game builds its world when the page opens. On the laptop it was made on
+(GeForce RTX 3050 Laptop) that takes about 15 seconds.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Controls
 
-## Learn More
+| Key                   | What it does                                      |
+| --------------------- | ------------------------------------------------- |
+| Left, right (or A, D) | steer                                             |
+| Up (or W)             | full throttle                                     |
+| Space                 | slide: tap to tighten the line, hold to slow down |
+| R                     | start over                                        |
+| C                     | film a clip                                       |
+| X                     | HDR on or off, on a screen that has it            |
+| H                     | hide the texts                                    |
+| T                     | speed test                                        |
 
-To learn more about Next.js, take a look at the following resources:
+On a phone, touch the left or right side to steer and the middle to slide. Let
+go for full throttle.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## How it is put together
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Folder             | What is in it                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| `src/app`          | the page, the texts over the picture, the styles                                         |
+| `src/engine`       | the game: road, ride, traffic, rival, camera, sound, renderer and shaders                |
+| `src/engine/build` | the code that makes every shape: car, drivers, cliffs, rocks, plants, poles, signs, land |
+| `public/drive`     | textures, sky and sounds, with their sources in `credits.json`                           |
+| `tests`            | `npm test`                                                                               |
 
-## Deploy on Vercel
+No model files are used. The shapes are computed in Web Workers each time the
+page loads. The motor sound is computed too; the other sounds are recordings.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Where it comes from
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The engine is adapted from the game "Low Sun (Copy)": its WebGPU renderer,
+shaders, road, ride physics, camera, on-screen numbers and sound mix. The car,
+the drivers and all other shapes were made for this project.
+
+**Two things are not settled yet. Check both before you reuse this code or its
+files:**
+
+1. **The licence of the original game.** The copy this was made from contains no
+   licence file. Reuse is only allowed if its author permits it.
+2. **65 files without a recorded source.** These are the 50 sound recordings,
+   the leaf pictures, the sky and the sea waves. They came with the original
+   game, which does not say where they are from.
+
+The other 28 files are the ground, rock, road and bark textures. They come from
+[Poly Haven](https://polyhaven.com) and are CC0. `public/drive/credits.json`
+lists every file with its source.
