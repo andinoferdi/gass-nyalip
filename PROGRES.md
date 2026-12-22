@@ -20,3 +20,7 @@ Lima tes kendali lulus setelah pembetulan lereng uji dan kecepatan kembalinya ba
 ### Simulasi selesai diuji
 
 npm test 19/19, npm run check lulus. Hasil di FISIKA.md. Jumlah kekalahan kini masuk rekaman agar skor dan posisi lawan cocok saat empat aliran kendali diputar ulang terpisah. Belum ada jaringan. Solver bentuk kotak dan sendi dibuat sendiri. Lanjutkan dunia, kendaraan, audio, kamera dan UI.
+
+### Tampilan terpadu
+
+Jalur dan menu sudah dirender di Chrome lokal. Bukti awal di artifacts/second-menu.jpg, second-phone.jpg dan second-race.jpg. Perbaikan pertama mengganti batas 24 prop karena objek ke-25 menggagalkan render. Cahaya, lapisan gunung dan batas bawah posisi mobil diperbaiki setelah melihat hasil pertama. Tiga model di src/three/cars.ts, pengemudi di driver.ts, vegetasi dan relief di flora.ts serta nature.ts, sky dan jalan di landscape.ts, kamera di view.ts, audio murni di audio.ts, menu di app. Selanjutnya uji lengkap, ukuran muat, video perbandingan, dan penyesuaian berdasarkan hasil.
