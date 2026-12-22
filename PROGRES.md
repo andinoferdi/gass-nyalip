@@ -24,3 +24,7 @@ npm test 19/19, npm run check lulus. Hasil di FISIKA.md. Jumlah kekalahan kini m
 ### Tampilan terpadu
 
 Jalur dan menu sudah dirender di Chrome lokal. Bukti awal di artifacts/second-menu.jpg, second-phone.jpg dan second-race.jpg. Perbaikan pertama mengganti batas 24 prop karena objek ke-25 menggagalkan render. Cahaya, lapisan gunung dan batas bawah posisi mobil diperbaiki setelah melihat hasil pertama. Tiga model di src/three/cars.ts, pengemudi di driver.ts, vegetasi dan relief di flora.ts serta nature.ts, sky dan jalan di landscape.ts, kamera di view.ts, audio murni di audio.ts, menu di app. Selanjutnya uji lengkap, ukuran muat, video perbandingan, dan penyesuaian berdasarkan hasil.
+
+### Uji produksi pertama
+
+npm run build lulus. Jalankan npm run start -- --hostname 127.0.0.1 --port 3211 lalu node scripts/drive.mjs dan node scripts/play.mjs. Di artifacts/drive ada tiga hasil penuh dan screenshot. Papan hasil 1440 hatchback 3890 menang, 768 pikap 1833 menang, 360 angkot 2798 kalah cocok dengan replay. Di artifacts/play ada bukti sentuhan dua jari, pengaturan, pause dan uji waktu nyata. Transfer awal 2726212 byte. Sampel awal Intel UHD di 1440 32 fps p95 55,5 ms dan 360 mode ringan 75 fps. Masih perlu optimasi desktop, perbaikan benturan, uji ulang, video berdampingan dan laporan. Server dev lama tidak aktif.
