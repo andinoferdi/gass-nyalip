@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "runId": "timing-shadow",
+  "captures": [
+    {
+      "state": "desktop",
+      "report": "artifacts/timing-shadow/desktop.json"
+    },
+    {
+      "state": "coast",
+      "report": "artifacts/timing-shadow/coast.json"
+    }
+  ],
+  "errors": []
+}

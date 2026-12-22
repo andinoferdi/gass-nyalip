@@ -1,0 +1,17 @@
+{
+  "mode": "racing",
+  "draws": "213",
+  "triangles": "786745",
+  "frameMs": "96.7",
+  "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A78B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "hud": [
+    "0:03.2",
+    "104",
+    "0",
+    "2.33 km left",
+    "Paused"
+  ],
+  "width": 1440,
+  "height": 900,
+  "overflow": false
+}

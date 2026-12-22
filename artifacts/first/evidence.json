@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "runId": "first",
+  "captures": [
+    {
+      "state": "desktop",
+      "report": "artifacts/first/desktop.json"
+    },
+    {
+      "state": "wide",
+      "report": "artifacts/first/wide.json"
+    },
+    {
+      "state": "front",
+      "report": "artifacts/first/front.json"
+    }
+  ],
+  "errors": []
+}

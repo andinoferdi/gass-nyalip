@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "runId": "timing",
+  "captures": [
+    {
+      "state": "desktop",
+      "report": "artifacts/timing/desktop.json"
+    },
+    {
+      "state": "coast",
+      "report": "artifacts/timing/coast.json"
+    }
+  ],
+  "errors": []
+}

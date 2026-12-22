@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "runId": "visual-2",
+  "captures": [
+    {
+      "state": "desktop",
+      "report": "artifacts/visual-2/desktop.json"
+    },
+    {
+      "state": "wide",
+      "report": "artifacts/visual-2/wide.json"
+    },
+    {
+      "state": "front",
+      "report": "artifacts/visual-2/front.json"
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "runId": "verified",
+  "captures": [
+    {
+      "state": "desktop",
+      "report": "artifacts/verified/desktop.json"
+    },
+    {
+      "state": "phone",
+      "report": "artifacts/verified/phone.json"
+    },
+    {
+      "state": "touch-play",
+      "report": "artifacts/verified/touch-play.json"
+    },
+    {
+      "state": "tablet",
+      "report": "artifacts/verified/tablet.json"
+    },
+    {
+      "state": "active",
+      "report": "artifacts/verified/active.json"
+    },
+    {
+      "state": "pause",
+      "report": "artifacts/verified/pause.json"
+    },
+    {
+      "state": "crash",
+      "report": "artifacts/verified/crash.json"
+    },
+    {
+      "state": "retry",
+      "report": "artifacts/verified/retry.json"
+    },
+    {
+      "state": "wide",
+      "report": "artifacts/verified/wide.json"
+    },
+    {
+      "state": "front",
+      "report": "artifacts/verified/front.json"
+    }
+  ],
+  "errors": []
+}

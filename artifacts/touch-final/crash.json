@@ -1,0 +1,17 @@
+{
+  "mode": "crashed",
+  "draws": "215",
+  "triangles": "787801",
+  "frameMs": "51.8",
+  "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A78B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "hud": [
+    "0:02.1",
+    "1",
+    "0",
+    "2.35 km left",
+    "Off the road"
+  ],
+  "width": 1440,
+  "height": 900,
+  "overflow": false
+}

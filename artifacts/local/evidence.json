@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "runId": "local",
+  "captures": [],
+  "errors": [
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=aJfk8xNBnQk5ov2f816aY' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE",
+    "WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=UtbSFBHYNu5QOAe7xR-Qz' failed: Error during WebSocket handshake: net::ERR_INVALID_HTTP_RESPONSE"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "mode": "ready",
+  "draws": "210",
+  "triangles": "835448",
+  "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A78B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "hud": [
+    "0:00.0",
+    "61",
+    "0",
+    "2.40 km left",
+    "Paused"
+  ],
+  "width": 1440,
+  "height": 900,
+  "overflow": false
+}

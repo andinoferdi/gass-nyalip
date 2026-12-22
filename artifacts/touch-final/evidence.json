@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "runId": "touch-final",
+  "captures": [
+    {
+      "state": "desktop",
+      "report": "artifacts/touch-final/desktop.json"
+    },
+    {
+      "state": "phone",
+      "report": "artifacts/touch-final/phone.json"
+    },
+    {
+      "state": "touch-play",
+      "report": "artifacts/touch-final/touch-play.json"
+    },
+    {
+      "state": "tablet",
+      "report": "artifacts/touch-final/tablet.json"
+    },
+    {
+      "state": "active",
+      "report": "artifacts/touch-final/active.json"
+    },
+    {
+      "state": "pause",
+      "report": "artifacts/touch-final/pause.json"
+    },
+    {
+      "state": "crash",
+      "report": "artifacts/touch-final/crash.json"
+    },
+    {
+      "state": "retry",
+      "report": "artifacts/touch-final/retry.json"
+    },
+    {
+      "state": "wide",
+      "report": "artifacts/touch-final/wide.json"
+    },
+    {
+      "state": "front",
+      "report": "artifacts/touch-final/front.json"
+    }
+  ],
+  "errors": []
+}

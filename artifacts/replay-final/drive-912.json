@@ -1,0 +1,17 @@
+{
+  "mode": "finished",
+  "draws": "161",
+  "triangles": "627906",
+  "frameMs": "100.0",
+  "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A78B) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "hud": [
+    "1:31.1",
+    "60",
+    "3,627",
+    "0.00 km left",
+    "You won"
+  ],
+  "width": 1440,
+  "height": 900,
+  "overflow": false
+}

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "runId": "replay-final",
+  "captures": [
+    {
+      "state": "desktop",
+      "report": "artifacts/replay-final/desktop.json"
+    },
+    {
+      "state": "drive-33",
+      "report": "artifacts/replay-final/drive-33.json"
+    },
+    {
+      "state": "drive-74",
+      "report": "artifacts/replay-final/drive-74.json"
+    },
+    {
+      "state": "drive-147",
+      "report": "artifacts/replay-final/drive-147.json"
+    },
+    {
+      "state": "drive-320",
+      "report": "artifacts/replay-final/drive-320.json"
+    },
+    {
+      "state": "drive-510",
+      "report": "artifacts/replay-final/drive-510.json"
+    },
+    {
+      "state": "drive-712",
+      "report": "artifacts/replay-final/drive-712.json"
+    },
+    {
+      "state": "drive-894",
+      "report": "artifacts/replay-final/drive-894.json"
+    },
+    {
+      "state": "drive-912",
+      "report": "artifacts/replay-final/drive-912.json"
+    }
+  ],
+  "errors": []
+}
