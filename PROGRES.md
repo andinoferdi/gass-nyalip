@@ -12,3 +12,7 @@ Brief terakhir menggantikan batas persetujuan di [usulan awal](docs/exec-plans/a
 ## Keputusan dan kendala
 
 Pemilik menyetujui empat usulan awal. Pakai gas manual, rem tangan dua fungsi, lawan bisa disenggol, kontak lalu lintas menggagalkan ronde, pengemudi bersabuk. Posisi finis menentukan kemenangan, poin terpisah. Izin sudah ada untuk paket terbuka, aset terbuka, pengujian lokal, commit lokal dan maksimal tiga agen bersamaan. Tidak ada izin untuk tindakan eksternal lain. Belum ada uji pada HP fisik atau peserta awam.
+
+### Pengereman dan bahan acuan
+
+Lima tes kendali lulus setelah pembetulan lereng uji dan kecepatan kembalinya ban dari ketukan singkat. Perintah node --test tests/drive.test.ts. Enam sumber dunia ada di docs/referensi, aspal dan langit CC0 di public/world. Rekaman ulang referensi ada di artifacts/reference/{crash,descent-brake-slide}.mp4 (lokal, tidak dilacak Git) dengan catatan waktunya. Selanjutnya balapan, kontak dan pengulangan.
