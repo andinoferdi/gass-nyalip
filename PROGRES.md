@@ -1,0 +1,14 @@
+# Gass Nyalip • catatan lanjutan
+
+Brief terakhir menggantikan batas persetujuan di [usulan awal](docs/exec-plans/active/tahap-0.md). Target satu pemain lengkap. Pekerjaan dan commit hanya lokal di main. Jangan push, publikasi atau deploy. Proyek referensi hanya dibaca. Konsep asli milik pemilik, tetap utuh dan tidak dimasukkan secara otomatis dalam commit.
+
+## Urutan dan bukti
+
+1. Selesai. Awalnya tanpa kode dan tanpa commit. Portfolio dan d sudah diperiksa. Tiga percobaan keyboard di d dan pengukuran dicatat di FISIKA.md. npm list --depth=0 menunjukkan Next 16.4.6, Three 0.186.1, Playwright 1.66.1. Node 26.13.0, Chrome dan ffmpeg tersedia. Belum ada tes sebelum proyek diinisialisasi.
+2. Aktif. Uji aturan di src/sim dengan node --test. Urutannya laju, belok dan drift, lawan dan skor, kecelakaan dan sendi, kemudian replay. Uji ulang data dengan langkah 1/120 detik. Persiapkan bahan terbuka dan video d secara terpisah. Jangan membuat visual sampai simulasi diuji.
+3. Berikutnya dunia 3D, tiga kendaraan asli, kamera dan suara, alur menu sampai hasil, kontrol sentuh dan keyboard.
+4. Verifikasi build, permainan dan pengulangan pada lebar 360, 768 dan 1440. Simpan bukti lokal di artifacts, lalu perbarui LAPORAN.md. Jangan klaim perangkat asli atau pemain awam tanpa bukti.
+
+## Keputusan dan kendala
+
+Pemilik menyetujui empat usulan awal. Pakai gas manual, rem tangan dua fungsi, lawan bisa disenggol, kontak lalu lintas menggagalkan ronde, pengemudi bersabuk. Posisi finis menentukan kemenangan, poin terpisah. Izin sudah ada untuk paket terbuka, aset terbuka, pengujian lokal, commit lokal dan maksimal tiga agen bersamaan. Tidak ada izin untuk tindakan eksternal lain. Belum ada uji pada HP fisik atau peserta awam.
