@@ -40,7 +40,16 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
   alb=H.paint.rgb;let side=smoothstep(.40,.62,abs(rn.x));let top=smoothstep(.45,.70,rn.z);let beh=smoothstep(.62,.30,wd)*step(r.y,wy+.06);
   if(who==1u && r.z>1.33){alb=vec3f(.014,.016,.019);}
   let dn=grime;let dirt=sat(smoothstep(.62,.14,r.z)*(.22+.95*dn)*.95+beh*side*(.35+.6*fb2(r.yz*vec2f(6.,17.)+3.))*.8+.12*fb2(r.yx*5.)*(1.-side)+.07*vn2(r.yz*90.)*side);
-  alb=mix(alb,vec3f(.27,.215,.150),dirt*.55);rg=mix(.36,.78,dirt);coat=1.-.85*dirt;
+  alb=mix(alb,vec3f(.27,.215,.150),dirt*.55);rg=mix(.27,.69,dirt);coat=1.-.78*dirt;
+  // The same lacquer as on passing cars. Texture coordinates stay on the panel.
+  let fleck=enamel(r,e);
+  alb*=1.+.07*fleck;
+  rg+=.045*fleck;
+  f0+=vec3f(.012,.011,.009)*fleck;
+  if(r.y< -1.8 && r.z<.92){
+    let crown_=vec3f(r.x*.21,0.,.12*sin((r.z-.48)*12.));
+    N=normalize(N+hw(crown_)*smoothstep(.64,.96,-rn.y));
+  }
   // where the shut lines run, and how far off the nearest one is
   let frontDoor=bx(r.yz,vec2f(.02,.59),vec2f(.55,.322),.062);
   let backDoor=bx(r.yz,vec2f(-.944,.6),vec2f(.414,.325),.073);
@@ -50,7 +59,7 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
   if(side>.5&&r.z<.90){g=min(abs(frontDoor),abs(backDoor));if(r.x<0.){g=min(g,abs(fuel));}}
   else if(r.y< -1.76 && r.z<.93){g=hatchGap;}
   else if(top>.3 && r.y>.93){g=bx(r.xy,vec2f(0.,1.433),vec2f(.56,.465),.118);}
-  let ga=ln(g,.0020,e*.7)*min(1.,.0040/e+.18);alb*=1.-.93*ga;coat*=1.-ga;occ*=1.-.75*ga;occ*=1.-.30*exp(-sq(g/.010));let li=exp(-sq((abs(g)-.0050)/.0024))*fine;hgt=-.0011*exp(-sq(g/.0045))*fine;occ*=1.-.0*li;
+  let ga=ln(g,.0020,e*.7)*min(1.,.0040/e+.18);alb*=1.-.93*ga;coat*=1.-ga;occ*=1.-.75*ga;occ*=1.-.30*exp(-sq(g/.010));let li=exp(-sq((abs(g)-.0050)/.0024))*fine;hgt=-.0011*exp(-sq(g/.0045))*fine;hgt+=.00022*li+.000034*fleck;
   // sheet metal is never quite flat
   let pw=vec2f(r.y*2.1+f32(who)*3.,r.z*4.7);N=normalize(N+hw(vec3f(0.,.009*sin(pw.x*2.7+pw.y*.8),.009*sin(pw.y*1.6-pw.x*1.9)))*side);
   // inside of arches and floor: bare and dirty
@@ -60,9 +69,18 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
  }case 1:{let an=atan2(r.z-.315,r.y-wy);let dq=fb2(vec2f(wd*60.,an*4.));alb=vec3f(.020,.0195,.019)+vec3f(.095,.078,.058)*sq(dq)*.8;rg=.80;let w1=smoothstep(.304,.296,wd);
    let ri=exp(-sq((wd-.232)/.003))+exp(-sq((wd-.262)/.0022))+exp(-sq((wd-.271)/.0022))+exp(-sq((wd-.292)/.003));hgt=.0016*ri*w1*fine;alb*=1.+.9*ri*w1;
    let sp=1.-H.go.y;let tx=ax-.665;let bl=ln(fract(an*26.+abs(tx)*30.)-.5,.12,e*30.)*sp;let gv=max(max(ln(tx,.0040,e),ln(abs(tx)-.040,.0040,e)),bl*.8)*(1.-w1);alb*=1.-.75*gv;occ*=1.-.55*gv;alb+=vec3f(.05,.042,.032)*(1.-w1)*(.5+.5*vn2(vec2f(an*40.,tx*50.)));
- }case 2:{let rr=wd/.206;alb=vec3f(.05,.049,.047);f0=vec3f(.50,.49,.47)*mix(.72,1.,smoothstep(.2,.8,abs(rn.x)));rg=.30;let du=fb2(r.yz*34.)*.6+.4*smoothstep(.5,.95,rr);alb=mix(alb,vec3f(.16,.125,.090),du*.55);f0*=1.-.55*du;
+ }case 2:{let rr=wd/.206;
+  let face=smoothstep(.55,.9,abs(rn.x));
+  let cut=sin(wd*3800.)*smoothstep(.0009,.0003,e)*face;
+  alb=vec3f(.068,.067,.065)+vec3f(.044*face);
+  f0=vec3f(.64,.63,.61)*mix(.59,1.,face);
+  rg=.31-.106*face+.026*cut;
+  let du=fb2(r.yz*34.)*.48+.27*smoothstep(.5,.95,rr);
+  alb=mix(alb,vec3f(.16,.125,.090),du*.38);f0*=1.-.46*du;
  }case 3:{alb=vec3f(.02);f0=vec3f(.62,.605,.58);rg=.07+.045*sq(vn2(r.xz*vec2f(13.,31.)+r.y*17.));let sp=smoothstep(.60,.85,vn2(r.xz*170.+r.y*90.))*fine;alb=mix(alb,vec3f(.16,.13,.10),sp*.05);f0*=1.-.05*sp;
- }case 4:{alb=vec3f(.017,.0165,.016);f0=vec3f(.045);rg=.42;
+ }case 4:{let grain=vn2(r.xz*185.+r.y*91.)*fine;
+  alb=vec3f(.015,.016,.017)*(.9+.21*grain);f0=vec3f(.04);rg=.48+.12*grain;
+  if(r.y< -1.8 && r.z<.33){alb*=1.4+.3*grime;rg=.62;hgt=.00015*grain;}
  }case 6:{alb=vec3f(.300,.150,.068);if(H.paint.w>.5){alb=vec3f(.052,.043,.036);}let gr=vn2(r.xz*420.+r.y*300.);let wr=fb2(r.xy*vec2f(9.,13.)+r.z*11.);alb*=.70+.42*wr;f0=vec3f(.040);rg=.44+.16*wr;hgt=.00022*gr*fine;
    if(o.a.y<1.5){let u=fract(o.a.y/.046)-.5;let in_=step(o.a.y,.205)*smoothstep(-.2,.3,rn.y+rn.z);let s=exp(-sq(u/.13))*in_;hgt-=.0045*s;occ*=1.-.45*s;alb*=1.-.3*s;let sti=ln(abs(u)-.20,.05,e*20.)*step(.45,fract((r.y+r.z)*170.))*fine*in_;alb=mix(alb,vec3f(.42,.33,.22),sti*.5);}
    alb=mix(alb,vec3f(.30,.24,.17),.10*smoothstep(.5,.9,rn.z)*wr);
@@ -86,7 +104,13 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
  }case 11:{alb=vec3f(.036,.026,.019)*(.7+.6*vn2(r.xz*160.));rg=.8;if(r.z<SK.z-.05){alb=vec3f(.075,.040,.021);rg=.55;}
  }case 12:{alb=vec3f(.006,.0062,.0066);f0=vec3f(.075,.066,.052);rg=.075;coat=.0;spec=1.;
  }case 13:{let q=o.a.yz;let l=length(q);let g=abs(fract(q*vec2f(4.2,4.2))-.5)*2.;let nr=fine;let rb=1.-nr*.5*max(sq(g.x*g.x),sq(g.y*g.y));let bw=mix(.30,1.,smoothstep(1.05,.15,l));alb=vec3f(.30,.0075,.005)*bw*rb;f0=vec3f(.05);rg=.09;coat=1.;occ=1.;hgt=.0009*(g.x*g.x+g.y*g.y)*nr;let st=H.go.x;
-   emi=(vec3f(1.,.040,.012)*(.016*bw+st*(.10*bw+.75*exp(-l*l*6.)))+vec3f(1.,.32,.12)*st*st*1.05*exp(-l*l*34.))*E.g*rb*(.35+.65*sat(dot(gn,V)));
+   // Moulded internal ribs and the individually lit cells below the lens.
+   let row=exp(-sq((q.y-.50)/.14));
+   let cells=mix(.74,1.,smoothstep(.04,.19,abs(fract(q.x*6.)-.5)));
+   let detail=1.-smoothstep(.007,.016,e);
+   alb*=mix(1.,.78+.22*cells,detail);
+   emi+=vec3f(1.,.024,.009)*row*mix(.84,cells,detail)*(.18+.52*st)*E.g;
+   emi+=(vec3f(1.,.040,.012)*(.016*bw+st*(.10*bw+.75*exp(-l*l*6.)))+vec3f(1.,.32,.12)*st*st*1.05*exp(-l*l*34.))*E.g*rb*(.35+.65*sat(dot(gn,V)));
  }case 14:{let q=o.a.yz;let l=length(q);let D0=-hl(V);let sl=D0.xz/max(-D0.y,.18);let p2=q*.088+sl*.045*(1.-l*l)+vec2f(sin(q.x*38.)*.003*fine,0.);let n2=normalize(vec3f(-p2.x*7.,1.,-p2.y*7.));let R2=reflect(D0,n2);let sk=mirrorH(r,R2,hw(R2),.10);let l2=length(p2);alb=vec3f(.012);f0=vec3f(.05);rg=.05;occ=1.;coat=1.;let cap=1.-smoothstep(.012-e,.012+e,l2);let rib=1.-.34*fine*ln(abs(fract(q.x*7.)-.5)-.5,.12,.10);
    emi=sk*.85*mix(vec3f(1.,.98,.94),vec3f(.35),cap)*rib+vec3f(1.,.86,.62)*(3.2*exp(-l2*l2*5200.)+.25*exp(-l2*l2*700.)+.03)*pow(sat(-D0.y),4.)*E.g*.15;
  }case 15:{alb=hplate(vec2f(1.-o.a.y,o.a.z),e);rg=.42;coat=.35;alb=mix(alb,vec3f(.27,.215,.15),.16+.25*grime*smoothstep(.40,.9,o.a.z));occ=max(occ,.7);
@@ -123,7 +147,19 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
  c+=emi;var fo:FO;fo.c=vec4f(fog(c,o.w),1.);let a=o.c.xy/o.c.w;let b=o.q.xy/max(o.q.w,1e-3);fo.v=vec4f((a-b)*vec2f(.5,-.5),.985,0.);return fo;}
 // the windscreen, last of all and see-through: what it mirrors, a film of dust the low sun lights, and the arcs of the wipers
 struct GO{@location(0) c:vec4f,@location(1) v:vec4f};
-@fragment fn fsGlass(o:HO)->GO{let V=normalize(F.cam.xyz-o.w);var N=normalize(o.n);if(dot(N,V)<0.){N=-N;}let L=F.sun.xyz;let nv=max(dot(N,V),.02);let f=.05+.95*pow(1.-nv,5.);let R=reflect(-V,N);let vis=shadowW(o.w,N,noiseT(o.p.xy),4,1.)*carS(o.w);let m=mirrorH(o.r,hl(R),R,.03);
+@fragment fn fsGlass(o:HO)->GO{near_(F.brd.x,.5);let V=normalize(F.cam.xyz-o.w);var N=normalize(o.n);if(dot(N,V)<0.){N=-N;}let L=F.sun.xyz;let nv=max(dot(N,V),.02);let f=.05+.95*pow(1.-nv,5.);let R=reflect(-V,N);let vis=shadowW(o.w,N,noiseT(o.p.xy),4,1.)*carS(o.w);let m=mirrorH(o.r,hl(R),R,.03);
  let q=vec2f(o.r.x,(o.r.z-.80)*1.05);var wp=1.;for(var i=0;i<2;i++){let l=length(q-vec2f(select(-.42,.10,i==1),-.02));wp*=1.-(1.-smoothstep(.300,.306,l))*smoothstep(.06,.07,l);}let d=(.012+.030*fb2(o.r.xz*vec2f(7.,9.)))*(.35+.65*wp)+.05*smoothstep(.05,.0,o.a.z)+.03*smoothstep(.45,.5,abs(o.a.y-.5));
- let gl=pow(sat(dot(-V,L)),6.);let ed=smoothstep(.985,1.,abs(o.a.y*2.-1.));var c=m*f+sunSpec(N,V,L,.06,vec3f(.04))*F.sunE.rgb*vis;c+=vec3f(.34,.29,.22)*d*(F.sunE.rgb*vis*(.10+1.3*gl)+env(vec3f(0.,0.,1.),0)*.9);let tint=select(.32,.81,o.r.y<-.61);let a=sat(f+d*1.4+tint+.24*ed);c+=vec3f(.012,.024,.027)*tint;var g:GO;g.c=vec4f(fog(c/max(a,.02),o.w)*a,a);g.v=vec4f(0.);return g;}
+ let gl=pow(sat(dot(-V,L)),6.);let ed=smoothstep(.985,1.,abs(o.a.y*2.-1.));var c=m*f+sunSpec(N,V,L,.06,vec3f(.04))*F.sunE.rgb*vis;c+=vec3f(.34,.29,.22)*d*(F.sunE.rgb*vis*(.10+1.3*gl)+env(vec3f(0.,0.,1.),0)*.9);let rear=o.r.y< -1.33 && abs(o.rn.y)>.5;
+ let tint=select(.40,.78,o.r.y<-.61);
+ var a=sat(f+d*1.4+tint+.24*ed);
+ c+=vec3f(.009,.021,.025)*tint;
+ // Fritted border and heated rear window. Integrate sub-pixel wires.
+ let uv=o.a.yz;
+ let border=1.-smoothstep(.028,.037,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
+ let width=max(fwidth(uv.y)*12.,.009);
+ let lines=(1.-smoothstep(.0,width,abs(fract(uv.y*12.)-.5)))*min(1.,.018/width);
+ let wire=lines*select(0.,1.,rear && uv.y>.08 && uv.y<.91 && abs(uv.x-.5)<.44);
+ c=mix(c,vec3f(.086,.044,.023),wire*.68);
+ c=mix(c,c*.34+vec3f(.004),border);
+ a=mix(a,1.,max(border,wire));var g:GO;g.c=vec4f(fog(c/max(a,.02),o.w)*a,a);g.v=vec4f(0.);return g;}
 `;

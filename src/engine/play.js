@@ -27,10 +27,10 @@ export async function play({
   lab,
   size,
 }) {
-  // ---------- picture size: fills the window. about as many pixels as 1080p are drawn, and on a screen that has more of them the steadying pass builds the picture up to out pixels, from many slightly shifted ones
+  // ---------- picture size: fills the window. up to 1440p worth of pixels are drawn, and on a screen that has more of them the steadying pass builds the picture up to out pixels, from many slightly shifted ones
   const force = +(Q.get("fps") || 0);
   let scale = +(Q.get("scale") || 1),
-    area = 1920 * 1080,
+    area = 2560 * 1440,
     out = +(Q.get("out") || 5.4) * 1e6;
   let filming = null;
   const fit = () => {
@@ -177,18 +177,19 @@ export async function play({
     ways.smooth = guess(14);
     if (ways.smooth.cost > 15.2) ways.smooth = guess(period < 0.0105 ? 21 : 27);
     ways.smooth.out = Math.min(out, 3.7e6);
-    // too much for this card: first fewer pixels on the screen, only then fewer that are drawn
+    // Keep a native-sized TAA history through 1440p, even when shading fewer pixels.
     if (full > 27.5) {
-      for (const o of [4.5e6, 3.7e6, 0])
-        if (cost > 27.5 && out > o) {
+      const screenPixels = innerWidth * innerHeight * (devicePixelRatio || 1) ** 2;
+      for (const o of [4.5e6, area])
+        if (cost > 27.5 && Math.min(out, screenPixels) > o) {
           out = o;
           fit();
           cost = await survey();
         }
       ways.sharp = { scale, cost, out };
       if (cost > 27.5) {
-        ways.sharp = await to(28, 0.8);
-        if (ways.sharp.cost > 33) ways.sharp = await to(28, 0.6);
+        ways.sharp = await to(28, 0.86);
+        if (ways.sharp.cost > 33) ways.sharp = await to(28, 0.72);
         ways.sharp.out = out;
       }
     }
@@ -226,7 +227,10 @@ export async function play({
       $("tip").classList.add("off");
       $("clock").classList.remove("off");
       if (g.s > START[0] + 85 || g.ride !== road) restart();
-      else g.ease();
+      else {
+        g.goal = goalOf(top.g, top.l);
+        g.ease();
+      }
     }
   };
   const SIZES = {
@@ -510,10 +514,13 @@ export async function play({
     top.l = 0;
     top.r = road;
   };
-  if (!(top.r === road && top.g)) meet();
+  // Migrate the slower targets without resetting scores or road progress.
+  if (!(top.r === road && top.g) || top.g > RUN.NICO.SLOWEST) meet();
   const begin = () => {
     g.ride = mine || demos < 2 ? road : demos;
     g.salt = salt;
+    // A fresh bank on each attempt. Scripted rides keep the seeded draw.
+    g.rockRoll = window.HANDS || Q.has("slow") ? undefined : Math.random();
     g.goal = mine ? goalOf(top.g, top.l) : undefined;
     g.reset(...START);
     if (mine) g.ease();

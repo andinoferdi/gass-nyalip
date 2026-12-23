@@ -14,11 +14,12 @@ export class See {
   }
   // ---------- what is looked at: five planes, a point is inside where x*a + y*b + z*c + d is above zero
   camera({ c, R, U, F }, fx, fy, h) {
-    const P = this.P,
-      far = 1.5 / h; // far: how much a pixel is worth at a metre's distance, as spare room for the half pixel by which each picture is shifted
-    const pl = (i, a, k) => {
-      const l = 1 / hypot(1, k),
-        v = [0, 1, 2].map((j) => (a[j] + F[j] * (k + far)) * l);
+    const P = this.P;
+    // Leave a border for TAA jitter, swaying foliage and fast camera turns.
+    const pl = (i, a, slope) => {
+      const k = slope * 1.06 + 2 / h,
+        l = 1 / hypot(1, k),
+        v = [0, 1, 2].map((j) => (a[j] + F[j] * k) * l);
       P.set([...v, -(v[0] * c[0] + v[1] * c[1] + v[2] * c[2])], i * 4);
     };
     pl(1, R, 1 / fx);
@@ -197,8 +198,11 @@ export class See {
 const ROW = 8,
   COL = 14;
 export class Sheet {
-  constructor({ rows, cols, flip }, V) {
-    this.rows = rows - 1;
+  constructor({ rows, cols, flip }, V, stride = 1) {
+    // The distant strip reuses the same vertices, including every vertex on
+    // its join with the detailed strip. Keep the final partial row as well.
+    this.rows = Math.ceil((rows - 1) / stride);
+    const row = (j) => min(j * stride, rows - 1) * cols;
     const nc = cols - 1,
       nb = Math.ceil(this.rows / ROW),
       wide = max(1, Math.round(nc / COL)),
@@ -221,15 +225,15 @@ export class Sheet {
         for (let j = r0; j <= r1; j++)
           for (let i = ed[c]; i <= ed[c + 1]; i++)
             for (let a = 0; a < 3; a++) {
-              const v = V[(j * cols + i) * 12 + a];
+              const v = V[(row(j) + i) * 12 + a];
               if (v < lo[a]) lo[a] = v;
               if (v > hi[a]) hi[a] = v;
             }
         for (let j = r0; j < r1; j++)
           for (let i = ed[c]; i < ed[c + 1]; i++, k += 6) {
-            const a = j * cols + i,
+            const a = row(j) + i,
               b = a + 1,
-              e = a + cols,
+              e = row(j + 1) + i,
               d = e + 1;
             if (flip) {
               I[k] = a;
@@ -263,6 +267,7 @@ export class Sheet {
   draw(k, see, r0, r1) {
     r0 = max(0, r0);
     r1 = min(this.rows, r1);
+    if (r0 >= r1) return 0;
     let a = 0,
       b = 0,
       n = 0;

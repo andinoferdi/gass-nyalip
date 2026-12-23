@@ -3,18 +3,19 @@
 import { clamp, dice, mix } from "./kit.js";
 import { cross, nrm, sub } from "../world.js";
 import {
-  balok, bikin, bola, bubut, cat, daun, flat, gelap, kaca, kain, kayu, kulitan, lampu, lembar, lengkung, logam, papan, pasang, pipa, polos, poster, tiang, tone,
+  balok, ban, bikin, bola, bubut, cat, daun, flat, gelap, kaca, kain, kayu, kulitan, lampu, lembar, lengkung, lensa, logam, otomotif, papan, pasang, pipa, polos, poster, tiang, tone,
 } from "./bentuk.js";
 import { BAMBU, JATI, PINUS, WARNA, degan, ember, galon, pisangan, toples } from "./perabot.js";
 import { KULIT, pengendara } from "./orang.js";
 
 const TAU = Math.PI * 2,
-  KARET = cat(0.018, 0.018, 0.02),
-  BAN = cat(0.024, 0.023, 0.022),
+  KARET = ban(0.018, 0.018, 0.02),
+  BAN = ban(0.024, 0.023, 0.022),
   BESI = cat(0.05, 0.05, 0.054),
   KROM = logam(0.72, 0.72, 0.7),
   ALU = logam(0.5, 0.5, 0.5),
   LAMPU = logam(0.86, 0.87, 0.88),
+  LENSA = lensa(0.86, 0.87, 0.88),
   MERAH = cat(0.42, 0.012, 0.01),
   REM = lampu(0.36, 0.012, 0.01), // tail lamp. vsRig knows it by its red and lets it flare up when the driver brakes
   SEIN = cat(0.75, 0.2, 0.01),
@@ -105,8 +106,9 @@ function tempel(m, O, at, a, { karet = 0.007, bibir = KARET, way = 1, e = 0.004,
 }
 // a body pulled up from the plan of a rounded box. w, f, b, r of z: half width, front, back, corner. roda: [y, z, R] of the arches, cut out of its lower edge
 function badan(m, S, a, l = 0) {
-  const nC = l ? 3 : 6,
-    nF = l ? 4 : 10,
+  const nC = l ? 3 : 10,
+    nF = l ? 4 : 16,
+    arc = l ? 6 : 22,
     R = (z) => S.r(z),
     fr = (x, z) => {
       const w = S.w(z),
@@ -134,9 +136,9 @@ function badan(m, S, a, l = 0) {
     y0 = F0(zb),
     y1 = B0(zb),
     ys = [],
-    step = l ? 0.4 : 0.14;
+    step = l ? 0.4 : 0.1;
   for (let i = 0, n = Math.round((y1 - y0) / step); i <= n; i++) ys.push(mix(y0, y1, i / n));
-  for (const [y, , r] of S.roda) for (let i = 0, n = l ? 6 : 14; i <= n; i++) ys.push(y - r * Math.cos((i / n) * Math.PI));
+  for (const [y, , r] of S.roda) for (let i = 0; i <= arc; i++) ys.push(y - r * Math.cos((i / arc) * Math.PI));
   ys.sort((p, q) => p - q);
   const Y = ys.filter((y, i) => y >= y0 - 1e-6 && y <= y1 + 1e-6 && (i === 0 || y - ys[i - 1] > 0.012)),
     foot = (y) => {
@@ -228,13 +230,13 @@ function badan(m, S, a, l = 0) {
             z = zw + r * Math.sin(q);
           return [s * mix(S.w(z) - 0.002, S.w(z) - wide, s < 0 ? v : 1 - v), y, z];
         },
-        l ? 6 : 14,
+        arc,
         1,
         BESI,
       );
       if (!l) {
-        const lip = Array.from({ length: 15 }, (_, i) => {
-          const q = Math.PI * (i / 14),
+        const lip = Array.from({ length: arc + 1 }, (_, i) => {
+          const q = Math.PI * (i / arc),
             z = zw + r * Math.sin(q);
           return [s * (S.w(z) + 0.001), yw - r * Math.cos(q), z];
         });
@@ -250,7 +252,7 @@ function badan(m, S, a, l = 0) {
 }
 // a road wheel, its outer face to +x or -x. gaya: "pelek" pressed steel, "truk" with nuts and hand holes, "racing" alloy
 export function roda4(m, x, y, z, r, w, side, gaya = "pelek", l = 0) {
-  const n = l > 1 ? 10 : l ? 14 : 30,
+  const n = l > 1 ? 10 : l ? 14 : 44,
     h = w / 2,
     rr = r * (gaya === "truk" ? 0.55 : 0.6),
     q = bikin((o) => {
@@ -262,6 +264,11 @@ export function roda4(m, x, y, z, r, w, side, gaya = "pelek", l = 0) {
       bubut(o, 0, 0, 0, [[rr + 0.014, h * 0.84], [rr + 0.012, h * 0.93], [rr - 0.006, h * 0.95], [rr - 0.014, h * 0.8], [rr - 0.022, h * 0.3], [rr * 0.72, h * (gaya === "truk" ? 0.1 : 0.42)], [rr * 0.5, h * (gaya === "truk" ? 0.16 : 0.6)], [rr * 0.3, h * (gaya === "truk" ? 0.75 : 0.58)], [rr * 0.24, h * (gaya === "truk" ? 0.95 : 0.7)], [0, h * (gaya === "truk" ? 1 : 0.72)]], n, c);
       bubut(o, 0, 0, 0, [[0, -h * 0.4], [rr, -h * 0.4]].reverse(), n, BESI);
       if (l) return;
+      // Raised sidewall bead, dust cap and a recessed valve on the rim.
+      bubut(o, 0, 0, 0, [[r * 0.77, h * 0.99], [r * 0.78, h * 1.025], [r * 0.8, h]], n, BAN);
+      bubut(o, 0, 0, h * (gaya === "truk" ? 0.94 : 0.67),
+        [[rr * 0.22, 0], [rr * 0.19, 0.01], [0, 0.013]], 20, ALU);
+      bubut(o, 0, rr * 0.87, h * 0.65, [[0.006, 0], [0.005, 0.032], [0, 0.033]], 8, KARET);
       const k = gaya === "truk" ? 6 : 5;
       for (let i = 0; i < k; i++) {
         const t = (i / k) * TAU;
@@ -278,8 +285,15 @@ const persegi = (y0, z0, y1, z1) => [[y0, z0], [y1, z0], [y1, z1], [y0, z1]];
 // a square lamp: housing, reflector and lens
 function lampudepan(m, x, y, z, w, h, l) {
   balok(m, x, y, z - h / 2, w + 0.03, 0.05, h + 0.03, BESI, 0.012);
-  balok(m, x, y - 0.02, z - h / 2 + 0.015, w, 0.03, h, LAMPU, 0.014);
-  if (!l) for (let i = -2; i <= 2; i++) balok(m, x + (i * w) / 5.4, y - 0.036, z - h / 2 + 0.025, 0.003, 0.003, h - 0.02, ALU, 0);
+  balok(m, x, y - 0.02, z - h / 2 + 0.015, w, 0.03, h, LENSA, 0.014);
+  if (l) return;
+  const r = h * 0.34;
+  pasang(m, bikin((o) => {
+    bubut(o, 0, 0, 0, [[r, 0], [r, 0.006], [r * 0.85, 0.008], [r * 0.8, 0]], 24, KROM);
+    bubut(o, 0, 0, 0, [[r * 0.85, 0], [r * 0.72, 0.007], [r * 0.44, 0.012], [0, 0.014]], 24, LENSA);
+  }), { x, y: y - 0.035, z: z + 0.015, tilt: Math.PI / 2 });
+  for (const s of [-1, 1])
+    balok(m, x + s * w * 0.37, y - 0.036, z - h / 2 + 0.025, 0.003, 0.003, h - 0.02, ALU, 0);
 }
 function lampubelakang(m, x, y, z, w, h) {
   balok(m, x, y, z, w + 0.02, 0.04, h + 0.02, BESI, 0.008);
@@ -387,9 +401,9 @@ export function truk(l, v = 0) {
       Z = 3.0,
       zf = 1.02,
       H = 1.3,
-      warna = v ? cat(0.02, 0.2, 0.1) : cat(0.74, 0.4, 0.015),
+      warna = v ? otomotif(0.02, 0.2, 0.1) : otomotif(0.74, 0.4, 0.015),
       bak = v ? papan(0.05, 0.24, 0.1) : papan(0.06, 0.14, 0.34),
-      kerangka = v ? cat(0.66, 0.42, 0.03) : cat(0.72, 0.68, 0.56);
+      kerangka = v ? otomotif(0.66, 0.42, 0.03) : otomotif(0.72, 0.68, 0.56);
     kabin(m, y0, warna, l);
     for (const s of [-1, 1]) roda4(m, s * 0.79, y0 + 0.98, 0.39, 0.39, 0.2, s, "truk", l);
     rangka(m, y0 + 0.4, Z - 0.1, ya, l);
@@ -459,8 +473,8 @@ export function dumptruk(l) {
       Z = 2.75,
       zf = 1.06,
       H = 0.95,
-      c = cat(0.7, 0.36, 0.012);
-    kabin(m, y0, cat(0.03, 0.12, 0.42), l);
+      c = otomotif(0.7, 0.36, 0.012);
+    kabin(m, y0, otomotif(0.03, 0.12, 0.42), l);
     for (const s of [-1, 1]) roda4(m, s * 0.79, y0 + 0.98, 0.39, 0.39, 0.2, s, "truk", l);
     rangka(m, y0 + 0.4, Z - 0.3, ya, l);
     balok(m, 0, (A + Z) / 2, zf - 0.12, 1.96, Z - A, 0.12, c, 0.01);
@@ -498,8 +512,8 @@ export function angkot(l, v = 0) {
   return selesai(l, (m) => {
     const y0 = -1.82,
       y1 = 1.82,
-      dasar = v ? cat(0.02, 0.2, 0.35) : cat(0.74, 0.44, 0.02),
-      pita = v ? cat(0.66, 0.66, 0.62) : cat(0.02, 0.25, 0.08),
+      dasar = v ? otomotif(0.02, 0.2, 0.35) : otomotif(0.74, 0.44, 0.02),
+      pita = v ? otomotif(0.66, 0.66, 0.62) : otomotif(0.02, 0.25, 0.08),
       S = {
         bawah: 0.28,
         depan: 0.3,
@@ -562,7 +576,8 @@ export function angkot(l, v = 0) {
   });
 }
 // the workhorse with a flat bed. muat: "degan" green coconuts, "pisang", "" empty
-export function pikap(l, warna = cat(0.62, 0.62, 0.6), muat = "degan") {
+export function pikap(l, paint = cat(0.62, 0.62, 0.6), muat = "degan") {
+  const warna = otomotif(paint[0], paint[1], paint[3]);
   return selesai(l, (m) => {
     const y0 = -2.12,
       A = -0.5,
@@ -662,13 +677,22 @@ const elips = (y, z, a, b, n = 14, p = 2.4, x = 0) =>
     return [x + a * Math.sign(c) * Math.abs(c) ** (2 / p), y, z - b * Math.sign(s) * Math.abs(s) ** (2 / p)];
   });
 function rodamotor(m, y, z, r, w, l, jari = 18) {
-  const n = l ? 14 : 32,
+  const n = l ? 14 : 44,
     rr = r - w * 0.95,
     q = bikin((o) => {
       bubut(o, 0, 0, 0, [[rr, -w * 0.3], [r - w * 0.35, -w * 0.5], [r - w * 0.1, -w * 0.36], [r, 0], [r - w * 0.1, w * 0.36], [r - w * 0.35, w * 0.5], [rr, w * 0.3], [rr, -w * 0.3]], n, BAN);
       bubut(o, 0, 0, 0, [[rr - 0.018, -w * 0.32], [rr + 0.006, -w * 0.34], [rr + 0.006, w * 0.34], [rr - 0.018, w * 0.32], [rr - 0.022, 0], [rr - 0.018, -w * 0.32]], n, KROM);
       bubut(o, 0, 0, 0, [[0.02, -0.075], [0.055, -0.06], [0.06, 0.02], [0.03, 0.05], [0.02, 0.075], [0, 0.076]], l ? 8 : 14, ALU);
       bubut(o, 0, 0, 0, [[0, -0.075], [0.02, -0.075]], 8, ALU);
+      if (!l && y < 0) {
+        // The rotor turns with the front hub. The caliper stays on the fork.
+        bubut(o, 0, 0, 0.041, [[0.036, 0], [0.113, 0], [0.113, 0.005], [0.036, 0.005]], n, ALU);
+        for (let i = 0; i < 18; i++) {
+          const t = (i / 18) * TAU;
+          bubut(o, 0.097 * Math.cos(t), 0.097 * Math.sin(t), 0.046,
+            [[0.005, 0], [0, 0.0005]], 6, BESI);
+        }
+      }
       for (let i = 0; i < (l ? 7 : jari); i++) {
         const t = (i / (l ? 7 : jari)) * TAU,
           e = i % 2 ? 1 : -1;
@@ -676,14 +700,15 @@ function rodamotor(m, y, z, r, w, l, jari = 18) {
       }
     });
   putar(m, () => pasang(m, q, { y, z, roll: Math.PI / 2 }));
+  if (!l && y < 0) balok(m, 0.058, y + 0.066, z + 0.042, 0.048, 0.064, 0.074, BESI, 0.012);
 }
 // the step-through ("bebek"): the most common machine on any road of the country. a: its colour
 function bebek(m, a, l, plat = "plat") {
-  const n = l ? 8 : 16,
+  const n = l ? 8 : 24,
     ya = -0.62,
     yb = 0.62,
     r = 0.285,
-    b = tone(a, 1),
+    b = otomotif(a[0], a[1], a[3]),
     H = KARET;
   rodamotor(m, ya, r, r, 0.075, l);
   rodamotor(m, yb, r, r, 0.085, l);
@@ -713,7 +738,7 @@ function bebek(m, a, l, plat = "plat") {
   // handlebar cover, lamp, dials
   kulitan(m, [[-0.5, 0.965, 0.075, 0.055], [-0.47, 0.985, 0.11, 0.075], [-0.4, 1.0, 0.13, 0.075], [-0.33, 1.02, 0.11, 0.045], [-0.29, 1.025, 0.07, 0.02]].map(([y, z, w, h]) => elips(y, z, w, h, n, 2.6)), b);
   bubut(m, 0, 0, 0, [], 4, b);
-  pasang(m, bikin((o) => bubut(o, 0, 0, 0, [[0.062, 0], [0.06, 0.012], [0.04, 0.024], [0, 0.028]], l ? 8 : 16, LAMPU, 1.2, 0.85)), { y: -0.5, z: 0.968, tilt: Math.PI / 2 });
+  pasang(m, bikin((o) => bubut(o, 0, 0, 0, [[0.062, 0], [0.06, 0.012], [0.04, 0.024], [0, 0.028]], n, LENSA, 1.2, 0.85)), { y: -0.5, z: 0.968, tilt: Math.PI / 2 });
   for (const s of [-1, 1]) {
     pipa(m, lengkung([[s * 0.1, -0.4, 1.02], [s * 0.2, -0.38, 1.035], [s * 0.35, -0.33, 1.01]], 5), 0.011, KROM, l ? 5 : 8);
     pipa(m, [[s * 0.24, -0.368, 1.03], [s * 0.36, -0.328, 1.008]], 0.018, H, l ? 5 : 8);
@@ -744,7 +769,7 @@ function bebek(m, a, l, plat = "plat") {
   balok(m, -0.088, 0.34, 0.3, 0.02, 0.52, 0.09, BESI, 0.012);
   // back mudguard, lamp, plate
   lembar(m, (u, v) => { const t = -0.35 + 1.9 * v, x = 2 * u - 1, R = r + 0.065 - 0.03 * x * x; return [x * 0.07, yb + R * Math.sin(t), r + R * Math.cos(t)]; }, l ? 3 : 6, l ? 5 : 10, H, true);
-  balok(m, 0, 0.875, 0.7, 0.13, 0.05, 0.065, MERAH, 0.018);
+  balok(m, 0, 0.875, 0.7, 0.13, 0.05, 0.065, REM, 0.018);
   for (const s of [-1, 1]) bola(m, s * 0.1, 0.88, 0.7, 0.025, SEIN, l ? 6 : 10);
   balok(m, 0, 0.93, 0.5, 0.25, 0.006, 0.11, H, 0);
   belakang(m, plat, 0, 0.936, 0.505, 0.24, 0.1);

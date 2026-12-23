@@ -480,8 +480,8 @@ async function boot() {
     envT = e9(
       env.data,
       env.w,
-      env.h * 6,
-      env.layers / 6,
+      env.h * 12,
+      Math.ceil(env.layers / 12),
       "2d-array",
     );
 
@@ -610,6 +610,7 @@ async function boot() {
     a.set(l, I.length);
     return a;
   };
+  const DISTANT_STRIDE = 6;
   const STRIP = /^(terr|rock)[LR]$/; // ground and rock walls that run along the road
   for (const [k, m] of Object.entries(WJ.mesh)) {
     if (m.stride !== 48) continue;
@@ -624,11 +625,14 @@ async function boot() {
               RUN.MIDDLE,
             )
           : null,
+      distant = m.grid ? new Sheet(m.grid, V, DISTANT_STRIDE) : null,
       ib = cut ? cut.index : new Uint32Array(WB, m.ioff, m.ni);
     world.push({
       name: k,
       cut,
       ds: m.grid?.ds,
+      distant,
+      distantIB: distant && buf(distant.index, BU.INDEX),
       vb: buf(new Uint8Array(WB, m.off, m.n * 48), BU.VERTEX),
       ib: buf(ib, BU.INDEX),
       n: ib.length,
@@ -644,30 +648,31 @@ async function boot() {
         }[k] || (STRIP.test(k) ? "fsTerr" : "fsMisc"),
       shadow: STRIP.test(k) || k === "jembatan",
       near: k === "jembatan",
-      far: STRIP.test(k) ? 430 : k === "road" ? 430 : 200,
+      far: m.grid ? 550 : 200,
       back: STRIP.test(k) ? 26 : 12,
     });
   }
   const REACH = (k) => {
+    if (WJ.mesh[k]?.sifat?.jauh) return WJ.mesh[k].sifat.jauh;
     for (const [r, d] of [
       [/^g[A-E]$/, 150],
-      [/^shrubB/, 150],
-      [/^shrub/, 230],
-      [/^bush/, 90],
+      [/^shrubB/, 230],
+      [/^shrub/, 340],
+      [/^bush/, 190],
       [/^bit/, 170],
-      [/^(stone|chip)/, 38],
-      [/^(rock|shard)/, 90],
-      [/^(sign|chev|arah)/, 220],
+      [/^(stone|chip)/, 68],
+      [/^(rock|shard)/, 170],
+      [/^(sign|chev|pole|tree|fir)/, 900],
     ])
       if (r.test(k)) return d;
-    return WJ.mesh[k]?.sifat?.jauh ?? 420;
+    return 650;
   };
   const LOD = (k) => {
     for (const [r, d] of [
-      [/^g[A-E]$/, [12, 38]],
-      [/^shrub/, [18, 56]],
-      [/^tree4/, [70, 115]],
-      [/^(tree|fir)/, [36, 115]],
+      [/^g[A-E]$/, [16, 50]],
+      [/^shrub/, [26, 82]],
+      [/^tree4/, [82, 160]],
+      [/^(tree|fir)/, [52, 160]],
       [/^(boul|block)/, [24, 80]],
       [/^crag/, [46, 130]],
       [/^bit/, [26]],
@@ -1413,7 +1418,7 @@ async function boot() {
     bodies = HJ.lods.map((l, i) => ({
       body: piece(l.body),
       glass: piece(l.glass),
-      to: i ? 1e9 : 7.5,
+      to: i ? 1e9 : 16,
     }));
   mkP((p) => (P.rider = p), pl(bgl, rbgl), rM, "vsHero", "fsHero", hvb, ds());
   mkP((p) => (P.riderS = p), pl(sbgl, rbgl), rM, "vsHeroS", null, hvb, sh);
@@ -1456,7 +1461,7 @@ async function boot() {
       entries: [
         {
           binding: 0,
-          visibility: GPUShaderStage.FRAGMENT,
+          visibility: VF,
           texture: { sampleType: "depth" },
         },
         ...[1, 2, 3].map((binding) => ({
@@ -1539,7 +1544,7 @@ async function boot() {
     jobs.push(
       D.createRenderPipelineAsync({
         layout: pl(fgl, dgl),
-        vertex: { module: fM, entryPoint: "vsV" },
+        vertex: { module: fM, entryPoint: fs === "fsV" ? "vsHaze" : "vsV" },
         fragment: {
           module: fM,
           entryPoint: fs,
@@ -1794,7 +1799,7 @@ async function boot() {
       lr = UP ? N(RW, RH, hdrF) : null,
       fin = UP ? N(CW, CH, hdrF) : null,
       df = UP ? N(CW, CH, "depth32float") : null,
-      vol = N(Math.ceil(RW / 4), Math.ceil(RH / 4), hdrF),
+      vol = N(Math.ceil(RW / 3), Math.ceil(RH / 3), hdrF),
       ao = N(Math.ceil(RW / 2), Math.ceil(RH / 2), "rg16float"),
       tw = Math.ceil(RW / 16),
       th = Math.ceil(RH / 16),
@@ -2009,7 +2014,7 @@ async function boot() {
     batch(k, ...d);
     kept?.push(d);
   };
-  // mid: where the camera is, when it looks back up the road: distance then counts both ways from there
+  // mid is the position along the road. Select detail on both sides of it.
   function draw_(k, w, s0, s1, shadow, mid) {
     if (w.all) {
       k.setVertexBuffer(0, w.vb);
@@ -2021,46 +2026,44 @@ async function boot() {
       };
       return ALL ? go(0, w.ni) : see.runs(w.ball, w.ni, go);
     }
-    if (w.lod && mid !== undefined) {
+    if (w.lod) {
+      if (shadow) {
+        const level = shadow === 2 && /^(rock|stone|boul)/.test(w.name) ? 2 : 1;
+        return some(k, w, w.lod[level] ?? w.lod.at(-1), bin(w, s0), bin(w, s1));
+      }
       let p = 0;
-      for (const q of w.lod) {
-        const a = Math.max(s0, mid - q.to),
-          b = Math.min(s1, mid + q.to);
+      for (let i = 0; i < w.lod.length; i++) {
+        const q = w.lod[i],
+          a = Math.max(s0, mid - q.to),
+          b = Math.min(s1, mid + q.to),
+          t0 = stats.tris;
         if (p) {
           some(k, w, q, bin(w, a), bin(w, Math.max(s0, mid - p)));
           some(k, w, q, bin(w, Math.min(s1, mid + p)), bin(w, b));
         } else some(k, w, q, bin(w, a), bin(w, b));
-        p = q.to;
-      }
-      return;
-    }
-    if (w.lod) {
-      let a = s0;
-      const L = shadow
-        ? [
-            {
-              ...w.lod[
-                shadow === 2 && /^(rock|stone|boul)/.test(w.name) ? 2 : 1
-              ],
-              to: s1,
-            },
-          ]
-        : w.lod;
-      L.forEach((q, i) => {
-        const b = shadow ? s1 : Math.min(s1, s0 + w.back + q.to),
-          t0 = stats.tris;
-        some(k, w, q, bin(w, a), bin(w, b));
-        a = b;
-        if (stats.by && !shadow) {
+        if (stats.by) {
           const n = w.name + "#" + i;
           stats.by[n] = (stats.by[n] || 0) + stats.tris - t0;
         }
-      });
+        p = q.to;
+      }
       return;
     }
     if (w.inst) return some(k, w, w, bin(w, s0), bin(w, s1 + 4));
     k.setVertexBuffer(0, w.vb);
     k.setIndexBuffer(w.ib, "uint32");
+    if (w.distant && !shadow && !ALL) {
+      // The mountain mesh has a hole for the road corridor. Fill the entire
+      // visible corridor, including other legs across a bend or valley.
+      const stride = DISTANT_STRIDE,
+        first = Math.max(0, Math.floor(s0 / (w.ds * stride))),
+        last = Math.ceil(s1 / (w.ds * stride));
+      stats.tris += w.cut.draw(k, see, first * stride, last * stride);
+      k.setIndexBuffer(w.distantIB, "uint32");
+      stats.tris += w.distant.draw(k, see, 0, first);
+      stats.tris += w.distant.draw(k, see, last, w.distant.rows);
+      return;
+    }
     if (!w.cut || ALL) {
       k.drawIndexed(w.n);
       stats.tris += w.n / 3;
@@ -2680,10 +2683,10 @@ async function boot() {
     put(156, [
       clock,
       0,
-      Math.min(1 / (cur.fall ? 150 : 96) / Math.max(dt, 1 / 240), 4),
+      Math.min(1 / (cur.fall ? 180 : 155) / Math.max(dt, 1 / 240), 4),
       n,
       1.5,
-      0.045,
+      0.032,
       -jx,
       -jy,
       s / 20,
@@ -2705,7 +2708,7 @@ async function boot() {
       0.11 / (2 * WH),
       0.11 / (2 * WV),
       0.0007,
-      +(Q.get("shp") || 0.5),
+      +(Q.get("shp") || 0.73),
     ]);
     for (let i = 0; i < CARS; i++) {
       const a = cur.cars?.[i],
@@ -2783,10 +2786,10 @@ async function boot() {
     {
       const q = cur.rush || 0;
       put(188, [
-        1.1 + Math.min(0.65, 0.65 * q),
+        0.72 + Math.min(0.45, 0.45 * q),
         0.24 - 0.15 * Math.min(1.2, q),
         0.52 - 0.11 * Math.min(1.2, q),
-        0.45 * Math.min(1, q),
+        0.28 * Math.min(1, q),
       ]);
     } // how much longer things streak toward the edges of the picture, from where to where that grows, and how much longer everywhere
     D.queue.writeBuffer(fB, 0, fA);
@@ -2890,19 +2893,17 @@ async function boot() {
     // what is drawn lies ahead of the rider. a camera turned round to look back needs what lies behind him instead, and in between both
     const hd = path.at(s).h,
       ahead = c.F[0] * Math.sin(hd) + c.F[1] * Math.cos(hd),
-      rear = ahead < 0.55 ? (RUN.REAR ?? 170) : 0,
-      front = ahead < -0.35 ? 16 : 1e9,
+      rear = ahead < 0.65
+        ? (RUN.REAR ?? 550)
+        : Math.max(22, 12 + Math.hypot(c.c[0] - cur.r.P[0], c.c[1] - cur.r.P[1])),
+      front = ahead < -0.55 ? 65 : 1e9,
       near_ = (k, w) =>
-        rear
-          ? draw(
-              k,
-              w,
-              s - Math.max(w.back, Math.min(w.far, rear)),
-              s + Math.min(w.far, front),
-              0,
-              s,
-            )
-          : draw(k, w, s - w.back, s + w.far);
+        draw(
+          k, w,
+          s - Math.max(w.back, Math.min(w.far, rear)),
+          s + Math.min(w.far, front),
+          0, s,
+        );
     {
       const k = e.beginRenderPass({
         colorAttachments: [S.col, S.vl].map((v) => ({
@@ -2934,7 +2935,7 @@ async function boot() {
       if (cur.cars?.length && on("CAR")) {
         cur.cars.forEach(({ jenis, P: at }, i) => {
           const d = Math.hypot(at[0] - c.c[0], at[1] - c.c[1]) * (c.fov / 60),
-            car = jenis ? rigs[jenis][d < 30 ? 0 : d < 85 ? 1 : 2] : fleet[0];
+            car = jenis ? rigs[jenis][d < 46 ? 0 : d < 126 ? 1 : 2] : fleet[0];
           k.setPipeline(jenis ? P.rig : P.car);
           k.setVertexBuffer(0, car.vb);
           k.setIndexBuffer(car.ib, "uint32");
@@ -2972,7 +2973,7 @@ async function boot() {
       if (!RUN.CROWNS || RUN.CROWNS.some(([a, b]) => s >= a && s < b)) cutOut();
       if (cliffs.length && on("CLIFF")) {
         k.setPipeline(P.cliff);
-        drawCliffs(k, s - Math.max(30, rear), s + Math.min(420, front + 14), s);
+        drawCliffs(k, s - Math.max(30, rear), s + Math.min(800, front + 14), s);
       }
       let lp = null;
       const lit = () => {

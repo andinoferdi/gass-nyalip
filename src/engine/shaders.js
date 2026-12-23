@@ -39,7 +39,7 @@ fn sph(d:vec3f)->vec2f{return vec2f(fract(atan2(d.x,d.y)/(2.*PI)),0);}
 fn sky(d:vec3f)->vec3f{let el=asin(clamp(d.z,-1.,1.));return textureSampleLevel(skyT,sW,vec2f(sph(d).x,.5+.5*sign(el)*sqrt(abs(el)/(PI*.5))),0.).rgb;}
 var<private> stn:i32=0;
 fn near_(x:f32,j:f32){stn=clamp(i32(floor(x+j)),0,i32(F.brd.y)-1);}
-fn env(d:vec3f,l:i32)->vec3f{return textureSampleLevel(envT,sW,vec2f(sph(d).x,(f32(l)+clamp(.5+asin(clamp(d.z,-1.,1.))/PI,.02,.98))/6.),stn,0.).rgb;}
+fn env(d:vec3f,l:i32)->vec3f{return textureSampleLevel(envT,sW,vec2f(sph(d).x,(f32(l+6*(stn%2))+clamp(.5+asin(clamp(d.z,-1.,1.))/PI,.02,.98))/12.),stn/2,0.).rgb;}
 fn envR(d:vec3f,r:f32)->vec3f{let x=1.+clamp(r,0.,1.)*4.;let i=i32(floor(min(x,4.999)));return mix(env(d,i),env(d,min(i+1,5)),fract(min(x,4.999)));}
 fn fog(c:vec3f,P:vec3f)->vec3f{let v=P-F.cam.xyz;let d=length(v);let dir=v/max(d,1e-3);let low=mix(1.,2.18,smoothstep(68.,-150.,P.z)*smoothstep(265.,1570.,d));let to=sat(dot(dir.xy,F.sun.xy)/max(length(dir.xy)*length(F.sun.xy),1e-4));let g=to*to*to;let hi=smoothstep(-149.,-125.,P.z);let e=mix(vec3f(5.2e-5,6.6e-5,9.5e-5),vec3f(5.6e-5,6.5e-5,8.0e-5),hi)*2.35*low*d*mix(1.,mix(.40,.78,g),hi*(1.-smoothstep(900.,5500.,d)))*(1.-.62*smoothstep(.30,.95,dot(dir.xy,F.sun.xy)/max(length(dir.xy)*length(F.sun.xy),1e-4)));let k=1.-exp(-e);var hz=sky(normalize(vec3f(dir.xy,max(dir.z,.015))));let land=hi*smoothstep(150.,900.,d);hz=mix(hz,dot(hz,vec3f(.2126,.7152,.0722))*vec3f(.78,.965,1.19)*mix(1.,1.19,sat(dot(dir.xy,F.sun.xy)*1.5)),land*(.66-.34*g));return mix(c,mix(hz,dot(hz,vec3f(.2126,.7152,.0722))*vec3f(1.02,1.,.94),.80*g)*(1.-.32*g),k);}
 fn D_ggx(nh:f32,a:f32)->f32{let a2=a*a;let d=nh*nh*(a2-1.)+1.;return a2/(PI*d*d);}
@@ -504,7 +504,7 @@ fn sq2(x:f32)->f32{return x*x;}
    P+=vec3f(.036,.011,.054)*wave*v.a.x*v.a.x*z;
  }
  if(abs(v.a.z-9.3)<.05 || abs(v.a.z-25.)<.1){let t=F.t.x*6.3+i.i0.x*1.7;let q=v.a.x*4.4-t;let k=v.a.x*(.35+.65*v.a.x);let d=k*(.115*sin(q+v.a.y*1.6)+.045*sin(q*1.9+v.a.y*7.+1.));let dd=(k*(.51*cos(q+v.a.y*1.6)+.37*cos(q*1.9+v.a.y*7.+1.))+.13*sin(q+v.a.y*1.6))/.78;P+=turn(i,vec3f(0.,d,0.))*z;N=turn(i,normalize(vec3f(dd,-1.,.25*k*cos(q*1.9+v.a.y*7.+1.))));}
- if(v.a.z>39.5){let e=normalize(vec3f(F.cam.xy-i.i0.xy,0.));let R=vec3f(-e.y,e.x,0.);P=i.i0.xyz+R*v.p.x*z+vec3f(0.,0.,v.p.z*z);N=normalize(R*v.n.x*.95+vec3f(0.,0.,v.n.y*1.25-.25)+e*.55);}
+ if(v.a.z>39.5&&v.a.z<59.5){let e=normalize(vec3f(F.cam.xy-i.i0.xy,0.));let R=vec3f(-e.y,e.x,0.);P=i.i0.xyz+R*v.p.x*z+vec3f(0.,0.,v.p.z*z);N=normalize(R*v.n.x*.95+vec3f(0.,0.,v.n.y*1.25-.25)+e*.55);}
  return fin(P,N,a,vec3f(i.i1.y,i.i1.z,z),i.l);}
 @vertex fn vsIS(v:VI,i:IN)->@builtin(position) vec4f{return wideP(inst(v,i));}
 @vertex fn vsIN(v:VI,i:IN)->@builtin(position) vec4f{return F.sunN*vec4f(inst(v,i),1.);}
@@ -845,6 +845,13 @@ fn arrow(p:vec2f,e:f32)->vec3f{let x=p.x+abs(p.y)*.66;let ink=smoothstep(-.045-e
 fn sail(q:vec2f,e:f32)->vec3f{let p=vec2f(q.x*.78,q.y*3.6);var c=mix(vec3f(.62,.060,.018),vec3f(.80,.235,.020),smoothstep(.55,2.9,p.y));let d=p-vec2f(.40,1.42);let sun_=1.-smoothstep(.285-e,.285+e,length(d));let y=d.y/.285;let sl=smoothstep(-.16-e*5.,-.16+e*5.,sin(y*17.+.9)*.5+.30+y*.55);c=mix(c,vec3f(.86,.73,.47),sun_*step(0.,d.y)*sl);
  let b=p/.13;let ck=step(.5,fract(floor(b.x)*.5+floor(b.y)*.5));let cs=1.-smoothstep(.78-e,.78+e,p.y);c=mix(c,mix(vec3f(.80,.78,.72),vec3f(.018),ck),cs);c*=1.-.7*smoothstep(.028,.012,q.x*.78)*(1.-cs);return c;}
 // The finely built things beside the road (build/bentuk.js). The whole part of a.z is what they are made of, the fraction behind it how much of the sky they hide from themselves.
+// Filter metallic flakes out before the footprint grows past their size.
+fn enamel(p:vec3f,px:f32)->f32{
+ let uv=vec2f(p.x+.74*p.y,p.z+.57*p.y);
+ let peel=vn2(uv*68.)-.5;
+ let chip=vn2(uv*238.)-.5;
+ return (peel+chip*(1.-smoothstep(.001,.004,px)))*(1.-smoothstep(.005,.016,px));
+}
 struct Bahan{m:Mat,n:vec3f,e:vec3f};
 // w: the place the pattern is drawn from: that in the world, or for what drives that in the vehicle
 fn bahan(k:i32,o:VO,w_:vec3f,N0:vec3f,dx:vec2f,dy:vec2f)->Bahan{
@@ -853,7 +860,26 @@ fn bahan(k:i32,o:VO,w_:vec3f,N0:vec3f,dx:vec2f,dy:vec2f)->Bahan{
  if(k==4||k==5){m.alb=textureSampleGrad(tArt,sW,vec2f(o.a.x,o.a.y),k-4,dx,dy).rgb*(.80+.26*dirt)*.92;m.rough=.46+.35*o.a.w;m.tr=m.alb*o.a.w;
    if(o.a.w>.1){let w=sin(st.x*9.+3.*fb2(st*1.3))*.09*sat(1.-px*22.);N=normalize(N+T*w);}}
  else if(k==7){m.alb=c*.10;let ru=smoothstep(.60,.80,fb2(st*vec2f(5.,3.)));m.f0=mix(c,vec3f(.05),ru*.7);m.alb=mix(m.alb,vec3f(.13,.055,.022),ru*.8);m.rough=mix(.24,.72,ru);}
- else if(k==8){m.alb=c*.5;r.e=c*3.2;m.rough=.2;}
+ else if(k==8||k==62){
+   let cell=abs(fract(st*vec2f(91.,66.))-.5);
+   let prism=1.-fine*.31*smoothstep(.25,.50,max(cell.x,cell.y));
+   m.alb=c*prism*.36;
+   r.e=c*prism*select(.29,3.2,k==8);
+   m.rough=.106;m.f0=vec3f(.055);
+ }
+ else if(k==60){
+   let metal=enamel(w_,px);
+   let spray=(1.-smoothstep(.20,.93,w_.z))*(.18+.46*dirt);
+   m.alb=mix(c*(.96+.09*dirt+.08*metal),vec3f(.18,.131,.08),spray);
+   m.rough=.215+.21*spray+.045*metal;
+   m.f0=vec3f(.058+.011*metal);
+   N=normalize(N+.008*metal*T);
+ }
+ else if(k==61){
+   let grit=vn2(st*140.)*fine;
+   m.alb=c*(.69+.55*dirt+.18*grit);
+   m.rough=.72+.12*grit;m.f0=vec3f(.029);
+ }
  else if(k==30){let chip=smoothstep(.70,.78,fb2(st*vec2f(7.,5.)+3.));m.alb=mix(c*(.86+.22*dirt),mix(c,vec3f(.17,.12,.08),.55),chip*.55);m.alb=mix(m.alb,vec3f(.33,.27,.19),up*.22*dirt);m.rough=.34+.25*dirt;}
  else if(k==31){ // plaster: patches of old limewash, rain tracks below the edges, red splashes of soil at the foot
    let g=fb2(st*.75+5.);let run=fb2(vec2f(st.x*6.,w_.z*.35));m.alb=c*(.80+.30*g)*mix(1.,.74+.36*run,.55*(1.-up));
@@ -865,12 +891,16 @@ fn bahan(k:i32,o:VO,w_:vec3f,N0:vec3f,dx:vec2f,dy:vec2f)->Bahan{
  else if(k==35){m.alb=c*(.72+.5*fb2(st*5.));m.tr=m.alb*vec3f(.8,1.05,.45)*.5;m.rough=.38;}
  else if(k==36){let ru=smoothstep(.46,.70,fb2(st*vec2f(1.7,.9)+o.sd.x*5.)+.10*vn2(st*13.));m.alb=mix(c*.32,mix(vec3f(.21,.085,.030),vec3f(.11,.042,.018),fb2(st*6.)),ru);m.f0=mix(c*.62,vec3f(.04),ru);m.rough=mix(.36,.82,ru);}
  else if(k==37){m.alb=c*(.84+.24*dirt);m.tr=m.alb*.35;m.rough=.86;let w=sin(st.x*14.+4.*fb2(st*1.7))*.10*sat(1.-px*26.);N=normalize(N+T*w);if(fine>0.){m.alb*=1.-.16*fine*vn2(st*420.);}}
- else if(k==38){m.alb=c*.5;m.rough=.07;m.f0=vec3f(.055);}
+ else if(k==38){
+   let streak=vn2(st*vec2f(96.,3.))*fine;
+   m.alb=c*(.43+.12*streak);m.rough=.06+.042*streak;m.f0=vec3f(.071);
+   N=normalize(N+.018*T*sin(st.x*3.4));
+ }
  else{let bl=fb2(st*9.);m.alb=c*mix(vec3f(.92,.86,.82),vec3f(1.06,1.03,1.),bl);m.tr=m.alb*vec3f(.35,.10,.05);m.f0=vec3f(.030);m.rough=.46;}
  r.m=m;r.n=N;return r;}
 @fragment fn fsMisc(o:VO,@builtin(front_facing) ff:bool)->FO{let dax=dpdx(o.a.xy);let day=dpdy(o.a.xy);if(inTheWay(o.w,o.p.xy)){discard;}let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;var N=normalize(o.n);let E=F.sunE.rgb;var fo:FO;
  if(!ff){N=-N;}near_(select(F.brd.x,o.a.x*.05,o.a.z==2.),.5);var sh=shadowW(o.w,N,noiseT(o.p.xy),6,1.)*shadowR(o.w,N,o.p.xy).x;let rig=o.sd.z<-.5;let ci=u32(max(-o.sd.z-.5,0.));var m:Mat;m.f0=vec3f(.04);m.rough=.7;let q=vec2f(o.a.x,o.a.y);var glow=1.;var wd=0.;var ao=1.;var em=vec3f(0.);let kd=i32(floor(o.a.z+.002));
- if((kd>=30&&kd<40)||kd==4||kd==5||kd==7||kd==8){if(rig){let i=i32(ci);let h=F.carA[i].w;let s=sin(h);let c=cos(h);let r=bahan(kd,o,carP(i,o.w-F.carA[i].xyz),vec3f(N.x*c-N.y*s,N.x*s+N.y*c,N.z),dax,day);m=r.m;N=vec3f(r.n.x*c+r.n.y*s,r.n.y*c-r.n.x*s,r.n.z);em=r.e;}else{let r=bahan(kd,o,o.w,N,dax,day);m=r.m;N=r.n;em=r.e;}ao=1.-sat((o.a.z-f32(kd))/.45);if(rig){sh*=smoothstep(.10,.42,ao);}}
+ if((kd>=30&&kd<40)||(kd>=60&&kd<=62)||kd==4||kd==5||kd==7||kd==8){if(rig){let i=i32(ci);let h=F.carA[i].w;let s=sin(h);let c=cos(h);let r=bahan(kd,o,carP(i,o.w-F.carA[i].xyz),vec3f(N.x*c-N.y*s,N.x*s+N.y*c,N.z),dax,day);m=r.m;N=vec3f(r.n.x*c+r.n.y*s,r.n.y*c-r.n.x*s,r.n.z);em=r.e;}else{let r=bahan(kd,o,o.w,N,dax,day);m=r.m;N=r.n;em=r.e;}ao=1.-sat((o.a.z-f32(kd))/.45);if(rig){sh*=smoothstep(.10,.42,ao);}}
  else if(o.a.z==2.){let ru=fb2(vec2f(q.x*1.2,q.y*14.));m.alb=mix(vec3f(.05),vec3f(.13,.06,.025),smoothstep(.55,.75,ru));m.f0=mix(vec3f(.46,.47,.47),vec3f(.05),smoothstep(.55,.75,ru)*.8);m.rough=.42+.2*ru;}
  else if(abs(o.a.z-27.)<.1){
    m.alb=vec3f(.53,.69,.77);m.tr=vec3f(.8);m.rough=.12;
@@ -933,7 +963,15 @@ fn bahan(k:i32,o:VO,w_:vec3f,N0:vec3f,dx:vec2f,dy:vec2f)->Bahan{
  let nv=max(dot(N,V),.02);// sunny ground all round throws warm light on the side of a post that lies in its own shade
  // what drives carries the light of the place it is at with it, as the family cars do
  var en=env(N,0)*.8;if(rig){en=soft(ci+2u,o.w,N);}
- let am=m.alb*(en*glow*mix(vec3f(1.,.86,.70)*ao,vec3f(1.),ao)+wd*vec3f(1.25,1.,.66)*up0()*1.35*sat(.6-.5*N.z)*clamp(lum3(o.l.rgb)/up0(),.15,1.))+em;let c=(m.alb/PI*E*sat(dot(N,L))+m.tr/PI*E*sat(-dot(N,L))+sunSpec(N,V,L,m.rough,m.f0)*E)*sh+am+envR(reflect(-V,N),m.rough)*envB(m.f0,m.rough,nv)*.8*(.25+.75*ao);fo.v=vel(o,1.,shr(am,c));fo.c=vec4f(fog(c,o.w),1.);return fo;}
+ let am=m.alb*(en*glow*mix(vec3f(1.,.86,.70)*ao,vec3f(1.),ao)+wd*vec3f(1.25,1.,.66)*up0()*1.35*sat(.6-.5*N.z)*clamp(lum3(o.l.rgb)/up0(),.15,1.))+em;var c=(m.alb/PI*E*sat(dot(N,L))+m.tr/PI*E*sat(-dot(N,L))+sunSpec(N,V,L,m.rough,m.f0)*E)*sh+am+envR(reflect(-V,N),m.rough)*envB(m.f0,m.rough,nv)*.8*(.25+.75*ao);
+ if(kd==60||kd==38){
+   let gloss=select(.043,.085,kd==38);
+   let coat=gloss+(1.-gloss)*pow(1.-sat(nv),5.);
+   let R=reflect(-V,N);
+   let outside=mix(envR(R,.065),sky(R),smoothstep(.13,.55,R.z)*.48);
+   c=mix(c,outside,coat*ao)+sunSpec(N,V,L,.115,vec3f(.035))*E*sh;
+ }
+ fo.v=vel(o,select(1.,.4,rig),shr(am,c));fo.c=vec4f(fog(c,o.w),1.);return fo;}
 @fragment fn fsLeaf(o:VO)->FO{let b=o.sd.x;near_(F.brd.x,.5);let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;var fo:FO;
  // ground cover: new grass and dry seed heads, in drifts; pale seed heads; darker towards the root
  let r=o.a.y;let dr=vn2(o.w.xy*.16+3.);let mo=vn2(o.w.xy*.47+20.);let gp=vn2(o.w.xy*.071+vec2f(41.,7.));var alb=mix(vec3f(.470,.440,.385),vec3f(.350,.320,.268),b);alb=mix(alb,vec3f(.372,.350,.298),smoothstep(.40,.72,dr)*.85);alb=mix(alb,vec3f(.225,.232,.150),smoothstep(.52,.80,gp)*(.40+.35*b));let dc=distance(F.cam.xyz,o.w);let nf=smoothstep(4.,20.,dc);alb=mix(alb,vec3f(.560,.530,.470),step(.80,r)*mix(.8,.35,nf));alb=mix(alb,vec3f(.250,.165,.090),step(r,.12)*.65);alb=mix(alb,vec3f(.175,.186,.100),max(step(.86,fract(b*7.3)),smoothstep(.62,.85,mo))*(1.-.75*o.a.x)*.8);
@@ -1058,6 +1096,9 @@ fn hollow(p:vec2f)->vec3f{let D=.046*F.hurt.z;let q=p-F.hurt.xy+(vec2f(vn2(p*4.3
   // creases: along the flank under the handles, and two that run up the bonnet
   {let cr=(r.z-.742)/.012;let k1=exp(-cr*cr)*side;let hd=(ax-.40+.05*(r.y-1.13))/.018;let k2=exp(-hd*hd)*step(1.14,r.y)*step(.6,rn.z);N=normalize(N+carW(vec4f(0.,0.,0.,F.carA[ci].w),0.,vec3f(sign(r.x)*k2*.17,0.,-k1*.34)));}
   if(F.hurt.z>0.&&i32(F.hurt.w)==ci&&r.y>1.14&&rn.z>.5){let h=hollow(r.xy);flat_=vec4f(N,sat(h.z*60.));N=normalize(N-carW(vec4f(0.,0.,0.,F.carA[ci].w),0.,vec3f(h.xy,0.)));occ*=1.-.25*sat(h.z*14.);rg=min(rg+.13*sat(h.z*60.),.8);} // stretched paint goes dull
+  let flake=enamel(r,e);
+  alb*=1.+.08*flake;rg=clamp(rg-.055+.046*flake,.12,.86);
+  f0+=vec3f(.01*flake);
   // glass, seen as where the windows are cut out of the shell
   let yf=.34+(1.628-r.z)*1.15;let yr=-1.93-(1.623-r.z)*.47;var g=1.;if(abs(rn.x)>.55){g=max(max(.968-r.z,r.z-1.545),max(r.y-yf+.19,yr+.19-r.y));g=max(g,max(.056-abs(r.y+.44),.052-abs(r.y+1.16)));}else if(rn.y>.18&&r.y<1.14){g=max(max(.990-r.z,r.z-1.59),ax-.742+.30*(r.z-.975));}else if(rn.y<-.2&&r.z>.96){g=max(max(1.03-r.z,r.z-1.562),ax-.725+.30*(r.z-.975));}
   gl=1.-smoothstep(-e,e,g);let ru=(1.-smoothstep(.021-e,.021+e,g))*(1.-gl);
@@ -1232,7 +1273,7 @@ fn sunOpen()->f32{let S=sunAt();if(S.w<=0.){return 0.;}let c=S.xy/S.w*vec2f(.5,-
 fn sunNear()->f32{let S=sunAt();if(S.w<=0.){return 0.;}let c=S.xy/S.w*vec2f(.5,-.5)+.5;var n=0.;var w=0.;for(var k=0;k<64;k++){let a=f32(k)*2.3999632;let r=(f32(k)+.5)/64.;let q=c+vec2f(cos(a)*F.res.y/F.res.x,sin(a))*sqrt(r)*.072;let g=1.-r*.8;w+=g;if(all(q>vec2f(0.))&&all(q<vec2f(1.))){n+=g*select(0.,1.,textureLoad(z,vec2i(q*F.res.xy),0)<=1e-7);}}let x=n/w;return x*x;}
 // deep in a gorge (deep() above) the camera opens by a third of a stop
 // x: exposure, y: how much light the sun throws into the lens, z: how much of its disc shows. all ease, so the picture never jumps, but a covered disc is gone at once
-@fragment fn adapt(o:O)->@location(0) vec4f{let n=meter()*exp2(.33*smoothstep(.084,.060,F.prb[3].w));let w=sunOpen();let hz_=max(w,.42*sunNear());let p=textureLoad(lo,vec2i(0),0);if(F.cU.w<0.||!(p.x>.1&&p.x<9.)){return vec4f(n,w,w,1.);}return vec4f(exp2(mix(log2(p.x),log2(n),1.-exp(-F.cU.w/select(.50,.24,n<p.x)))),mix(p.y,hz_,1.-exp(-F.cU.w/select(.12,.27,hz_>p.y))),mix(p.z,w,1.-exp(-F.cU.w/select(.028,.12,w>p.z))),1.);}
+@fragment fn adapt(o:O)->@location(0) vec4f{let n=meter()*exp2(.33*smoothstep(.084,.060,F.prb[3].w));let w=sunOpen();let hz_=max(w,.16*sunNear());let p=textureLoad(lo,vec2i(0),0);if(F.cU.w<0.||!(p.x>.1&&p.x<9.)){return vec4f(n,w,w,1.);}return vec4f(exp2(mix(log2(p.x),log2(n),1.-exp(-F.cU.w/select(.50,.24,n<p.x)))),mix(p.y,hz_,1.-exp(-F.cU.w/select(.12,.27,hz_>p.y))),min(w,mix(p.z,w,1.-exp(-F.cU.w/.085))),1.);}
 @vertex fn vsC(@builtin(vertex_index) i:u32)->CO{var o:CO;let q=vec2f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.);o.p=vec4f(q,0.,1.);o.uv=q*vec2f(.5,-.5)+.5;let S=sunAt();let c=S.xy/S.w*vec2f(.5,-.5)+.5;let k=textureLoad(v,vec2i(0),0);let e=max(abs(c.x-.5),abs(c.y-.5));o.core=select(0.,k.z*(1.-smoothstep(.49,.55,e)),S.w>0.);o.sn=vec4f(c,select(0.,k.y*(1.-smoothstep(.49,.55,e)),S.w>0.),select(k.x,F.pU.w,F.pU.w>0.));return o;}
 fn tl(c:vec3f)->f32{let l=lum(c)*F.cam.w*1.6;return l/(1.+l);}
 fn sq_(c:vec3f)->vec3f{return c/(1./(F.cam.w*1.6)+lum(c));}fn un_(c:vec3f)->vec3f{return c/max(1.-lum(c),1e-3)/(F.cam.w*1.6);} // squeezed like tl, so a bright neighbour does not take over the average
@@ -1240,7 +1281,7 @@ fn sq_(c:vec3f)->vec3f{return c/(1./(F.cam.w*1.6)+lum(c));}fn un_(c:vec3f)->vec3
 fn pc(uv:vec2f)->vec3f{let r=vec2f(textureDimensions(a));let sp=uv*r;let t1=floor(sp-.5)+.5;let f=sp-t1;let w0=f*(-.5+f*(1.-.5*f));let w1=1.+f*f*(-2.5+1.5*f);let w2=f*(.5+f*(2.-1.5*f));let w3=f*f*(-.5+.5*f);let w12=w1+w2;let t0=(t1-1.)/r;let t3=(t1+2.)/r;let tm=(t1+w2/w12)/r;
  let m=textureSampleLevel(a,s,tm,0.).rgb;let c=textureSampleLevel(a,s,vec2f(tm.x,t0.y),0.).rgb*w12.x*w0.y+textureSampleLevel(a,s,vec2f(t0.x,tm.y),0.).rgb*w0.x*w12.y+m*w12.x*w12.y+textureSampleLevel(a,s,vec2f(t3.x,tm.y),0.).rgb*w3.x*w12.y+textureSampleLevel(a,s,vec2f(tm.x,t3.y),0.).rgb*w12.x*w3.y;let w=w12.x*w0.y+w0.x*w12.y+w12.x*w12.y+w3.x*w12.y+w12.x*w3.y;return clamp(c/w,m*.6,m*1.6);}
 fn px(uv:vec2f)->vec3f{let e=1.5/vec2f(textureDimensions(a));return textureSampleLevel(a,s,clamp(uv,e,1.-e),0.).rgb;}
-@fragment fn comp(o:CO)->@location(0) vec4f{let as_=F.res.x/F.res.y;var d=(o.uv-.5)*vec2f(as_,1.);let r2=dot(d,d);let k=(1.+F.dbg.z*r2)/(1.+F.dbg.z*(as_*as_*.25+.25));var uv=.5+(d*k)/vec2f(as_,1.);let ca=(uv-.5)*r2*.0016;let e=1./vec2f(textureDimensions(a));
+@fragment fn comp(o:CO)->@location(0) vec4f{let as_=F.res.x/F.res.y;var d=(o.uv-.5)*vec2f(as_,1.);let r2=dot(d,d);let k=(1.+F.dbg.z*r2)/(1.+F.dbg.z*(as_*as_*.25+.25));var uv=.5+(d*k)/vec2f(as_,1.);let ca=(uv-.5)*r2*.00035;let e=1./vec2f(textureDimensions(a));
  let m=pc(uv);var c=m;if(max(abs(ca.x)/e.x,abs(ca.y)/e.y)>.12){c=vec3f(px(uv+ca).r,m.g,px(uv-ca).b);}
  // outlines: where one thing ends before another and the edge runs in steps, look along it and average, so the rider stands clean against a road that streaks past. a print or a seam is no outline and stays sharp
  let es=1./F.res.xy;let q0=px(uv-es);let q1=px(uv+vec2f(es.x,-es.y));let q2=px(uv+vec2f(-es.x,es.y));let q3=px(uv+es);let a0=tl(q0);let a1=tl(q1);let a2=tl(q2);let a3=tl(q3);let am=tl(m);let el=min(am,min(min(a0,a1),min(a2,a3)));let eh=max(am,max(max(a0,a1),max(a2,a3)));let jag=smoothstep(.06,.16,(eh-el)/max(eh,.12));var crisp=1.;
@@ -1252,7 +1293,7 @@ fn px(uv:vec2f)->vec3f{let e=1.5/vec2f(textureDimensions(a));return textureSampl
  let bl=textureSampleLevel(b,s,uv,0.).rgb;c=mix(c,bl,F.ex.y);
  // star rays and glare when the sun is in view
  let q=(uv-o.sn.xy)*vec2f(as_,1.);let l=length(q);let an=atan2(q.y,q.x);let E=F.sunE.rgb;if(o.sn.z>0.){// rays run out to a point, some long, some short. they stand out most while something covers part of the disc
-  let ak=round((an+.31)*2.5464791);let da=an+.31-ak/2.5464791;let hr=fract(sin((ak+7.)*12.9898)*43758.5453);let ln=mix(.10,.27,hr*hr)*(1.+.25*sin(an*2.+1.));let st=exp(-pow(l*sin(da)/(.0021+.0034*exp(-l*30.)),2.))*pow(max(1.-l/ln,0.),1.6);let half_=4.*o.sn.z*(1.-o.sn.z);let vz=pow(o.sn.z,.92);let Ew=mix(E,vec3f(lum(E)),.62);c+=Ew*vz*(st*(.15+.58*half_)+.0085/(1.+l*l*130.))+Ew*o.core*(6.*exp(-l*l*1480.)+1.1/pow(1.+l*l*278.,2.1)); // the disc, and round it glare that thins out without an end. a rim would make a ball of it
+  let ak=round((an+.31)*2.5464791);let da=an+.31-ak/2.5464791;let hr=fract(sin((ak+7.)*12.9898)*43758.5453);let ln=mix(.10,.27,hr*hr)*(1.+.25*sin(an*2.+1.));let st=exp(-pow(abs(l*sin(da))/(.0021+.0034*exp(-l*30.)),2.))*pow(max(1.-l/ln,0.),1.6);let half_=4.*o.sn.z*(1.-o.sn.z);let vz=pow(o.sn.z,.92);let Ew=mix(E,vec3f(lum(E)),.62);c+=Ew*(o.core*st*(.15+.58*half_)+vz*.0085/(1.+l*l*130.))+Ew*o.core*(6.*exp(-l*l*1480.)+1.1/pow(1.+l*l*278.,2.1)); // the disc, and round it glare that thins out without an end. a rim would make a ball of it
   var gh=vec3f(0.);
   // specks on the front glass, far out of focus: they stay where they are in the picture and light up as the sun comes near them
   for(var i=0;i<6;i++){let k=array<vec3f,6>(vec3f(.085,.120,.026),vec3f(.196,.352,.016),vec3f(.405,.062,.013),vec3f(.560,.245,.020),vec3f(.300,.205,.010),vec3f(.745,.130,.023))[i];let d_=length((uv-k.xy)*vec2f(as_,1.));if(d_<k.z){let far_=length((k.xy-o.sn.xy)*vec2f(as_,1.));gh+=vec3f(1.,.90,.74)*smoothstep(k.z,k.z*.84,d_)*(.55+.45*smoothstep(k.z*.35,k.z*.9,d_))*.0105*exp(-far_*3.4);}}
@@ -1272,7 +1313,7 @@ fn px(uv:vec2f)->vec3f{let e=1.5/vec2f(textureDimensions(a));return textureSampl
  let y=lum(g);let co=clamp((g.b-g.r)/(g.b+.001),0.,1.);let wb=(sk+.4*(1.-sk)*(1.-near_))*smoothstep(.02,.22,co); // open blue sky, and less so the sea under it, is a full blue without violet. white haze round the sun is not touched
  g=max(vec3f(y)+(g-y)*mix(.80,1.10,smoothstep(.004,.12,y))*mix(1.,.74,smoothstep(.60,.97,y))*(1.-.30*smoothstep(.35,.85,co)*(1.-.75*sk)+.10*sk)*(1.+.45*wb),vec3f(0.));
  g*=vec3f(1.-co*(.12*(1.-near_)+.25*wb),1.+.02*co*(1.-near_),1.);
- let nz=wn(o.p.xy,F.t.w)+wn(o.p.xy+71.,F.t.w)-1.;g+=nz*.013*(1.-.6*y)*sqrt(y+.02);
+ let nz=wn(o.p.xy,F.t.w)+wn(o.p.xy+71.,F.t.w)-1.;g+=nz*.003*(1.-.6*y)*sqrt(y+.02);
  // a screen that can go past white (up to so many times): what was brighter than the film can hold gets its light back, the sun most, a wet glint a little
  let pk=abs(F.pR.w);if(pk>1.){g*=1.+(pk-1.)*(1.-exp(-max(lum(cl)-1.1,0.)/7.));if(F.pR.w<0.){g*=.28;}}
  var out=select(1.055*pow(max(g,vec3f(0.)),vec3f(1./2.4))-.055,g*12.92,g<vec3f(.0031308));
@@ -1280,16 +1321,92 @@ fn px(uv:vec2f)->vec3f{let e=1.5/vec2f(textureDimensions(a));return textureSampl
 
 export const FX = /*wgsl*/ `${WIDE}
 @group(1) @binding(0) var dep:texture_depth_2d;@group(1) @binding(1) var vol:texture_2d<f32>;@group(1) @binding(2) var vlT:texture_2d<f32>;@group(1) @binding(3) var aoT:texture_2d<f32>;
-// sunlight caught by the haze: walk along each line of sight and ask the shadow map which stretches are lit. drawn at quarter size
-struct SO{@builtin(position) p:vec4f,@location(0) q:vec2f};
-@vertex fn vsV(@builtin(vertex_index) i:u32)->SO{var o:SO;o.q=vec2f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.);o.p=vec4f(o.q,0.,1.);return o;}
-fn lz(p:vec2i)->f32{return .05/max(textureLoad(dep,clamp(p,vec2i(0),vec2i(F.res.xy)-1),0),1e-6);} // sky counts as 50 km, which a half float still holds
-@fragment fn fsV(o:SO)->@location(0) vec4f{let d0=F.cF.xyz+F.cR.xyz*o.q.x+F.cU.xyz*o.q.y;let l=length(d0);let dir=d0/l;let z=lz(vec2i(o.p.xy*4.));let tm=min(z*l,130.);let c=dot(dir,F.sun.xyz);let g=.74;let ph=(1.-g*g)/pow(1.+g*g-2.*g*c,1.5)/(4.*PI)+.02;var s=0.;let j=noiseT(o.p.xy);const n=14;
- for(var i=0;i<n;i++){let t=(f32(i)+j)/f32(n);let d=tm*t*t;let P=F.cam.xyz+dir*d;let q=F.sunW*vec4f(P,1.);var v=1.;if(max(abs(q.x),abs(q.y))<.985&&q.z>0.&&q.z<1.){v=textureSampleCompareLevel(shW,sC,q.xy*vec2f(.5,-.5)+.5,q.z-.001);}s+=v*2.*t*exp(-d*.004-max(P.z-F.cam.z-6.,0.)*.03);}
- // close round the sun it glows; a hand's breadth away the air of the near hundred metres is clear, or trunks and shaded crowns go flat. dry haze scatters nearly white
- let gl=mix(.53,.94,smoothstep(.93,.996,c));
- return vec4f(mix(F.sunE.rgb,dot(F.sunE.rgb,vec3f(.2126,.7152,.0722))*vec3f(1.05,1.,.90),.25)*ph*gl*F.siz.w*s*tm/f32(n),z);}
-@fragment fn fsU(o:SO)->@location(0) vec4f{let z=lz(vec2i(o.p.xy));let q=o.p.xy*.25-.5;let b=vec2i(floor(q));let f=fract(q);let mx=vec2i(textureDimensions(vol))-1;var c=vec3f(0.);var w=1e-5;for(var i=0;i<4;i++){let k=vec2i(i&1,i>>1);let t=textureLoad(vol,clamp(b+k,vec2i(0),mx),0);let a=mix(1.-f,f,vec2f(k));let e=(a.x*a.y+.01)/(.04+abs(t.a-z)/max(z,.1));c+=t.rgb*e;w+=e;}return vec4f(c/w,0.);}
+// Volumetric scattering. Sample the sky around the sun once per fullscreen
+// vertex. A distant ridge can screen the sun beyond the local shadow map.
+struct SO{@builtin(position) p:vec4f,@location(0) q:vec2f,@location(1) @interpolate(flat) openSky:f32};
+fn triangle(i:u32)->SO{
+ var o:SO;
+ o.q=vec2f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.);
+ o.p=vec4f(o.q,0.,1.);
+ o.openSky=1.;
+ return o;
+}
+@vertex fn vsV(@builtin(vertex_index) i:u32)->SO{return triangle(i);}
+@vertex fn vsHaze(@builtin(vertex_index) i:u32)->SO{
+ var o=triangle(i);
+ let sun=F.vp*vec4f(F.sun.xyz,0.);
+ if(sun.w<=0.){return o;}
+ let uv=sun.xy/sun.w*vec2f(.5,-.5)+.5;
+ let edge=max(abs(uv.x-.5),abs(uv.y-.5));
+ if(edge>=.54){return o;}
+ let radius=.009/vec2f(length(F.cR.xyz),length(F.cU.xyz));
+ var sky=0.;
+ var count=0.;
+ for(var j=0;j<48;j++){
+   let a=f32(j)*2.399963;
+   let p=uv+radius*vec2f(cos(a),sin(a))*sqrt((f32(j)+.5)/48.);
+   if(all(p>=vec2f(0.))&&all(p<vec2f(1.))){
+     sky+=select(0.,1.,textureLoad(dep,vec2i(p*F.res.xy),0)<=1e-7);
+     count+=1.;
+   }
+ }
+ o.openSky=mix(smoothstep(0.,.65,sky/max(count,1.)),1.,smoothstep(.475,.54,edge));
+ return o;
+}
+fn lz(p:vec2i)->f32{return .05/max(textureLoad(dep,clamp(p,vec2i(0),vec2i(F.res.xy)-1),0),1e-6);}
+@fragment fn fsV(o:SO)->@location(0) vec4f{
+ let uv=o.q*vec2f(.5,-.5)+.5;
+ let z=lz(vec2i(uv*F.res.xy));
+ let ray=F.cF.xyz+F.cR.xyz*o.q.x+F.cU.xyz*o.q.y;
+ let dir=normalize(ray);
+ let reach=min(z*length(ray),125.);
+ let c=dot(dir,F.sun.xyz);
+ let g=.74;
+ let ph=(1.-g*g)/pow(1.+g*g-2.*g*c,1.5)/(4.*PI)+.02;
+ let origin=F.sunW*vec4f(F.cam.xyz,1.);
+ let delta=F.sunW*vec4f(dir,0.);
+ // A small stratified offset breaks bands without a full step of temporal noise.
+ let jitter=.5+.32*(noiseT(o.p.xy)-.5);
+ const n=32;
+ var sum=0.;
+ for(var i=0;i<n;i++){
+   let t=(f32(i)+jitter)/f32(n);
+   let d=reach*t*t;
+   let q=origin+delta*d;
+   let border=max(abs(q.x),abs(q.y));
+   if(border>=1.||q.z<=0.||q.z>=1.){continue;}
+   let lit=textureSampleCompareLevel(shW,sC,q.xy*vec2f(.5,-.5)+.5,q.z-.00025);
+   let density=exp(-d*.004-max(dir.z*d-6.,0.)*.03);
+   sum+=lit*(1.-smoothstep(.82,.995,border))*2.*t*density;
+ }
+ let gl=mix(.53,.94,smoothstep(.93,.996,c))*mix(.08,1.,o.openSky);
+ let tint=mix(F.sunE.rgb,dot(F.sunE.rgb,vec3f(.2126,.7152,.0722))*vec3f(1.05,1.,.90),.25);
+ return vec4f(tint*ph*gl*F.siz.w*sum*reach/f32(n),z);
+}
+// Reconstruct the low-resolution light with a quadratic filter. Reject
+// neighbours across a depth edge so bright sky never bleeds over the ridge.
+@fragment fn fsU(o:SO)->@location(0) vec4f{
+ let z=lz(vec2i(o.p.xy));
+ let size=vec2i(textureDimensions(vol));
+ let q=o.p.xy*F.res.zw*vec2f(size);
+ let b=vec2i(floor(q));
+ let f=fract(q)-.5;
+ let wx=vec3f(.5*(.5-f.x)*(.5-f.x),.75-f.x*f.x,.5*(.5+f.x)*(.5+f.x));
+ let wy=vec3f(.5*(.5-f.y)*(.5-f.y),.75-f.y*f.y,.5*(.5+f.y)*(.5+f.y));
+ var c=vec3f(0.);
+ var w=0.;
+ for(var y=0;y<3;y++){
+   for(var x=0;x<3;x++){
+     let p=clamp(b+vec2i(x-1,y-1),vec2i(0),size-1);
+     let a=textureLoad(vol,p,0);
+     let dz=abs(a.a-z)/max(.1,min(a.a,z));
+     let weight=wx[x]*wy[y]*(1.-smoothstep(.035,.24,dz));
+     c+=a.rgb*weight;
+     w+=weight;
+   }
+ }
+ return vec4f(c/max(w,.04),0.);
+}
 // shade in corners and under things, found from the depth picture: how much each point's surroundings stand above its own surface. drawn at half size
 fn vp(p:vec2f,z:f32,tv:vec2f)->vec3f{let n=(p*F.res.zw*2.-1.)*vec2f(1.,-1.);return vec3f(n*tv*z,z);}
 @fragment fn fsA(o:SO)->@location(0) vec4f{let p=vec2i(o.p.xy)*2;let z=lz(p);if(z>1500.){return vec4f(1.,z,0.,1.);}let tv=vec2f(length(F.cR.xyz),length(F.cU.xyz));let f=vec2f(p)+.5;let P=vp(f,z,tv);

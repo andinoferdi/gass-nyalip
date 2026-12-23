@@ -19,6 +19,10 @@ export const ID = {
   polos: 37, // plain cloth
   kaca: 38,
   kulit: 39,
+  // 40–59 belong to billboards. Wheels add 100 to the base ID.
+  otomotif: 60,
+  ban: 61,
+  lensa: 62,
 };
 const of = (id) => (r, g, b) => [r, g, id, b];
 export const cat = of(ID.cat),
@@ -30,6 +34,9 @@ export const cat = of(ID.cat),
   seng = of(ID.seng),
   polos = of(ID.polos),
   kulit = of(ID.kulit),
+  otomotif = of(ID.otomotif),
+  ban = of(ID.ban),
+  lensa = of(ID.lensa),
   logam = of(ID.logam),
   lampu = of(ID.lampu),
   kaca = of(ID.kaca)(0.02, 0.03, 0.034);
