@@ -1,7 +1,7 @@
 {
  "title": "Gass Nyalip asset sources",
  "checked": "2026-12-23",
- "geometry": "No model files. Every shape (car, drivers, traffic, cliffs, rocks, plants, poles, signs, terrain) is built by the code in src/engine/build when the page loads.",
+ "geometry": "No model files. Every shape (car, drivers, traffic, cliffs, rocks, plants, poles, signs, terrain) is built by the code in engine/src/build when the page loads.",
  "engine": {
   "from": "\"Low Sun (Copy)\", the game in the folder d",
   "taken": "WebGPU renderer, shaders, road, ride physics, camera, HUD, sound mix; adapted for a car and for Next.js",
@@ -10,8 +10,8 @@
   "note": "d contains no licence file or licence text. Confirm its licence before this game is published or shared."
  },
  "synthesised": [
-  "engine note of both cars (src/engine/sound.js, class Motor)",
-  "JLS insects, birds, conversation, scooter, fishing boat and rolling stones (src/engine/ambience.js)"
+  "engine note of both cars (engine/src/suara/mesin.rs, struct Mesin)",
+  "JLS insects, birds, conversation, scooter, fishing boat and rolling stones (engine/src/suara/alam.rs)"
  ],
  "assets": [
   {

@@ -1,0 +1,27 @@
+// The only script between the page and the engine: it fetches the compiled Rust (engine/) and hands it the canvas.
+import init, { start as go } from "./pkg/mesin.js";
+
+let running: Promise<unknown> | null = null;
+
+export function start(canvas: HTMLCanvasElement): Promise<unknown> {
+  return (running ??= init({
+    module_or_path: new URL("./pkg/mesin_bg.wasm", import.meta.url),
+  }).then(
+    () =>
+      go(
+        canvas,
+        () =>
+          new Worker(new URL("./worker.ts", import.meta.url), {
+            type: "module",
+          }),
+      ),
+    (e: unknown) => {
+      console.error(e);
+      const msg = document.getElementById("msg");
+      if (!msg) return;
+      msg.textContent = `Mesin game gagal dimuat. Periksa koneksi lalu muat ulang halaman.`;
+      msg.hidden = false;
+      msg.classList.add("bad");
+    },
+  ));
+}

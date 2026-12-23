@@ -2,14 +2,14 @@
 
 import { useEffect, useRef } from "react";
 
-// The picture and everything on top of it. The engine (src/engine) finds the
+// The picture and everything on top of it. The engine (engine/, in Rust) finds the
 // elements by their ids and writes the numbers itself, sixty times a second,
 // so nothing here ever renders a second time.
 export function Game() {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = canvas.current;
-    if (c) void import("../engine/main.js").then((engine) => engine.start(c));
+    if (c) void import("../engine/start").then((engine) => engine.start(c));
   }, []);
 
   return (

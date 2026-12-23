@@ -1,0 +1,169 @@
+[package]
+name = "gass-nyalip-engine"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Engine of Gass Nyalip: road, ride, traffic, rival, world building, sound and WebGPU renderer."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.127"
+wasm-bindgen-futures = "=0.4.77"
+js-sys = "=0.3.104"
+
+[dependencies.web-sys]
+version = "=0.3.104"
+features = [
+    "AbortController",
+    "AbortSignal",
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioListener",
+    "AudioNode",
+    "AudioParam",
+    "AudioData",
+    "AudioDataInit",
+    "AudioEncoder",
+    "AudioEncoderConfig",
+    "AudioEncoderInit",
+    "AudioEncoderSupport",
+    "BaseAudioContext",
+    "BiquadFilterNode",
+    "BiquadFilterType",
+    "Blob",
+    "BlobEvent",
+    "BlobPropertyBag",
+    "CanvasGradient",
+    "CanvasRenderingContext2d",
+    "ChannelMergerNode",
+    "ChannelSplitterNode",
+    "ConvolverNode",
+    "CssStyleDeclaration",
+    "DedicatedWorkerGlobalScope",
+    "DelayNode",
+    "Document",
+    "DomTokenList",
+    "DynamicsCompressorNode",
+    "Element",
+    "Event",
+    "EventTarget",
+    "GainNode",
+    "Gamepad",
+    "GamepadButton",
+    "Gpu",
+    "GpuAdapter",
+    "GpuAdapterInfo",
+    "GpuBindGroup",
+    "GpuBindGroupDescriptor",
+    "GpuBindGroupLayout",
+    "GpuBindGroupLayoutDescriptor",
+    "GpuBuffer",
+    "GpuBufferDescriptor",
+    "GpuCanvasConfiguration",
+    "GpuCanvasContext",
+    "GpuCommandBuffer",
+    "GpuCommandEncoder",
+    "GpuComputePassDescriptor",
+    "GpuComputePassEncoder",
+    "GpuCopyExternalImageDestInfo",
+    "GpuCopyExternalImageSourceInfo",
+    "GpuDevice",
+    "GpuDeviceDescriptor",
+    "GpuDeviceLostInfo",
+    "GpuIndexFormat",
+    "GpuPipelineLayout",
+    "GpuPipelineLayoutDescriptor",
+    "GpuQuerySet",
+    "GpuQuerySetDescriptor",
+    "GpuQueue",
+    "GpuRenderPassDescriptor",
+    "GpuRenderPassEncoder",
+    "GpuRenderPipeline",
+    "GpuRenderPipelineDescriptor",
+    "GpuRequestAdapterOptions",
+    "GpuSampler",
+    "GpuSamplerDescriptor",
+    "GpuShaderModule",
+    "GpuShaderModuleDescriptor",
+    "GpuSupportedFeatures",
+    "GpuSupportedLimits",
+    "GpuTexelCopyBufferInfo",
+    "GpuTexelCopyBufferLayout",
+    "GpuTexelCopyTextureInfo",
+    "GpuTexture",
+    "GpuTextureDescriptor",
+    "GpuTextureFormat",
+    "GpuTextureView",
+    "GpuTextureViewDescriptor",
+    "HtmlAnchorElement",
+    "HtmlButtonElement",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "ImageBitmap",
+    "ImageData",
+    "IirFilterNode",
+    "KeyboardEvent",
+    "Location",
+    "MediaQueryList",
+    "MediaRecorder",
+    "MediaRecorderOptions",
+    "MediaStream",
+    "MediaStreamAudioDestinationNode",
+    "MediaStreamTrack",
+    "MessageEvent",
+    "Navigator",
+    "Node",
+    "NodeList",
+    "OfflineAudioContext",
+    "OffscreenCanvas",
+    "OffscreenCanvasRenderingContext2d",
+    "OscillatorNode",
+    "OscillatorType",
+    "OverSampleType",
+    "PannerNode",
+    "Performance",
+    "PeriodicWave",
+    "PointerEvent",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
+    "RequestInit",
+    "Response",
+    "StereoPannerNode",
+    "Storage",
+    "TextMetrics",
+    "Url",
+    "UrlSearchParams",
+    "VideoEncoder",
+    "VideoEncoderConfig",
+    "VideoEncoderInit",
+    "VideoFrame",
+    "VideoFrameInit",
+    "WaveShaperNode",
+    "Window",
+    "Worker",
+    "console",
+    "gpu_buffer_usage",
+    "gpu_map_mode",
+    "gpu_shader_stage",
+    "gpu_texture_usage",
+]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+# Quick builds for tests: optimised enough to build the world, without the slow link step.
+[profile.uji]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+opt-level = 2
