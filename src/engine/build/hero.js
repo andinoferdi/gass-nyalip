@@ -171,6 +171,13 @@ export function hull(x, y, z) {
     0.009 *
     Math.exp(-(((z - 0.733 + 0.026 * y) / 0.03) ** 2)) *
     sst(0.65, 0.79, ax);
+  // The centre of the hatch is pressed in below the handle. The two
+  // shoulders and the crease above it break up the reflected horizon.
+  if (y < -1.84) {
+    const panel = sst(-1.84, -1.93, y) * sst(0.49, 0.29, ax);
+    d += panel * (0.031 * sst(0.46, 0.55, z) * sst(0.73, 0.66, z)
+      - 0.012 * Math.exp(-(((z - 0.747) / 0.024) ** 2)));
+  }
   // the floor is flat, sills tuck under
   d = smax(d, 0.178 - z, 0.05);
   return d;
@@ -827,7 +834,8 @@ function hatch(F, G, fine) {
     for (const u of [0, 1]) {
       curve(K.paint, (v) => pane(u, v * 1.027 - 0.026), s > 0 ? 0.049 : 0.078);
       const [x, y, z] = pane(u, 0);
-      blob(K.black, x, y, z - 0.013, 0.057, 0.089, 0.039, 0.03);
+      // Blend the pillar foot into the shoulder.
+      blob(K.paint, x, y, z - 0.025, 0.061, 0.074, 0.055, 0.046);
     }
     for (const v of [0, 1]) curve(K.black, (u) => pane(u, v), 0.025);
     strip(
@@ -895,9 +903,24 @@ function hatch(F, G, fine) {
   );
   for (const x of [-0.33, 0.33]) {
     blob(K.black, x, -0.592, 1.01, 0.124, 0.071, 0.122, 0.058);
-    blob(K.black, x, -1.27, 0.972, 0.122, 0.069, 0.092, 0.052);
+    blob(K.black, x, -1.13, 1.022, 0.122, 0.069, 0.086, 0.052);
   }
-  blob(K.black, 0, -1.31, 0.85, 0.62, 0.31, 0.069, 0.045);
+  // The parcel shelf sits above the inner skin, under the heated glass.
+  blob(K.carpet, 0, -1.27, 0.952, 0.69, 0.429, 0.029, 0.024);
+  blob(K.black, 0, -1.14, 1.455, 0.032, 0.063, 0.021, 0.018);
+  if (!coarse) {
+    for (const s of [-1, 1]) {
+      curve(K.chrome, (t) => {
+        const p = side(s, t, 0);
+        return [p[0] + s * 0.018, p[1], p[2] - 0.012];
+      }, 0.006);
+      strip(K.chrome, (u, v) => [
+        s * 0.907 + (u - 0.5) * 0.158,
+        0.445 + 0.008 * (u - 0.5) ** 2,
+        0.94 + (v - 0.5) * 0.067,
+      ], 8, 3);
+    }
+  }
   blob(K.black, 0, 0.556, 0.813, 0.619, 0.216, 0.045, 0.035);
   // Sculpted wraparound lamps. Lens coordinates drive the reflector relief.
   for (const s of [-1, 1])
@@ -928,14 +951,10 @@ function hatch(F, G, fine) {
       );
       if (rear) {
         curve(K.tail, (t) => lens(0.11 + 0.73 * t, 0.76, 0.003), 0.009);
-        tube(
-          K.amber,
-          [
-            [s * 0.517, -1.971, 0.356],
-            [s * 0.68, -1.93, 0.369],
-          ],
-          0.014,
-        );
+        if (!coarse) {
+          // A separate light guide along the return of the lamp.
+          curve(K.tail, (t) => lens(0.68 + 0.25 * t, 0.35 + 0.35 * t, 0.008), 0.007);
+        }
       }
     }
   blob(K.black, 0, 1.962, 0.507, 0.464, 0.041, 0.187, 0.04);
@@ -951,10 +970,53 @@ function hatch(F, G, fine) {
       i === 5 ? 0.015 : 0.009,
     );
   }
-  blob(K.black, 0, -1.935, 0.275, 0.647, 0.054, 0.074, 0.046);
+  // A wraparound rear bumper with a rolled upper edge and a recessed
+  // lower valance. All fittings follow the same curve around the corners.
+  const bumper = (x, z, depth = 0) => {
+    const t = x / 0.79,
+      corner = sst(0.87, 1, Math.abs(t));
+    // Curl the ends back inside the quarter panels, including the lower lip.
+    return [
+      x * (1 - 0.085 * corner * corner),
+      -2.012 + 0.205 * t ** 6 + 0.018 * t * t + 0.15 * corner
+        + 1.65 * (z - 0.35) ** 2 - depth,
+      z + 0.042 * t ** 4,
+    ];
+  };
+  strip(K.paint, (u, v) => bumper((2 * u - 1) * 0.79, 0.272 + 0.181 * v,
+    -0.075 * (2 * v - 1) ** 6), 56, 14);
+  strip(K.black, (u, v) => bumper((2 * u - 1) * (0.675 + 0.056 * v),
+    0.193 + 0.112 * v, -0.023 - 0.082 * (1 - v) ** 4), 48, 8);
+  curve(K.black, (t) => bumper(1.44 * t - 0.72, 0.433, -0.016), 0.004);
+  curve(K.chrome, (t) => bumper(1.23 * t - 0.615, 0.268, -0.018), 0.006);
+  for (const s of [-1, 1]) {
+    const reflector = (t, z) => bumper(s * (0.509 + t * 0.187), z + 0.021 * t);
+    curve(K.black, (t) => reflector(t, 0.344), 0.022);
+    curve(K.tail, (t) => {
+      const [x, y, z] = reflector(0.04 + 0.92 * t, 0.344);
+      return [x, y - 0.014, z];
+    }, 0.014);
+  }
+  if (!coarse) {
+    // Recessed parking sensors, hatch release and plate fasteners.
+    for (const x of [-0.61, -0.235, 0.235, 0.61]) {
+      const [a, b, z] = bumper(x, 0.389);
+      curve(K.black, (t) => [a + 0.013 * Math.cos(t * Math.PI * 2),
+        b - 0.003, z + 0.013 * Math.sin(t * Math.PI * 2)], 0.002);
+    }
+    blob(K.black, 0, -1.974, 0.707, 0.088, 0.014, 0.012, 0.009);
+    for (const x of [-0.183, 0.183])
+      blob(K.chrome, x, -1.958, 0.649, 0.006, 0.005, 0.006, 0.004);
+    // Rolled lip and dark bore of the exhaust.
+    const outlet = ([x, y, z], [nx, ny, nz]) =>
+      [[0.456 + y, -1.98 - x, 0.218 + 0.8 * z], [ny, -nx, nz]];
+    F.mesh(lathe([[-0.16, 0.041], [0.012, 0.046], [0.016, 0.044],
+      [0.016, 0.038], [0.01, 0.036]], 28), K.chrome, 0, outlet);
+    F.mesh(lathe([[0.01, 0.036], [0.006, 0.001]], 28, 0.18), K.under, 0, outlet);
+  }
   for (const end of [-1, 1]) {
     const z = end < 0 ? 0.606 : 0.491,
-      y = end < 0 ? -1.99 : 2.024;
+      y = end < 0 ? -1.956 : 2.024;
     blob(K.black, 0, y - end * 0.017, z, 0.235, 0.015, 0.077, 0.014);
     strip(
       K.plate,
@@ -1027,7 +1089,7 @@ export function hero(say = () => {}) {
       reach: r || 0.2,
     });
     F.net(
-      skin(coach, [-0.86, -2.02, 0.14], [0.86, 2.05, 1.0], 0.0215 * c, {
+      skin(coach, [-0.86, -2.02, 0.14], [0.86, 2.05, 1.0], (fine > 1 ? 0.0215 : 0.0175) * c, {
         shade: solid,
         reach: 0.22,
         loose: 1.2,
@@ -1210,7 +1272,7 @@ export function hero(say = () => {}) {
       alloy,
       [-0.095, -0.225, -0.225],
       [0.095, 0.225, 0.225],
-      0.0125 * (fine > 1 ? 1.6 : 1),
+      fine > 1 ? 0.02 : 0.009,
       { shade: alloy, reach: 0.05, loose: 1.6 },
     );
     const disc = lathe(

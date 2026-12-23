@@ -10,8 +10,8 @@ import { cat } from "./bentuk.js";
 
 const G = { jauh: 2600, lod: [55, 170], back: 14 }, // buildings: never seen to appear
   O = { jauh: 330, lod: [20], back: 3, sun: 0 }, // people
-  K = { jauh: 900, lod: [26, 80], back: 6 }, // vehicles
-  T = { jauh: 900, lod: [30, 95], back: 11 }; // trees
+  K = { jauh: 900, lod: [46, 126], back: 6 }, // vehicles
+  T = { jauh: 900, lod: [44, 144], back: 11 }; // trees
 const put = (f, sifat, part) => ({ f, part, ...sifat });
 export const MODEL = {
   rumah: put((l) => rumah(l, 0), { ...G, tabrak: [3.4, 4] }, 0),

@@ -6,8 +6,8 @@
 //   OPENING                        how the camera stands while the first slide is held, and after it (back, level, room: always)
 //   CARS                           who comes along on the very first ride. dir -1: comes up the road toward the rider
 //   MEET, PAIRS                    places where one sees far enough. from the second ride on the cars are drawn anew from these, each a little earlier or later. PAIRS: where one may be overtaken just as another comes the other way
-//   EVENTS                         what else a ride may hold: one of these, with calm road around it. rocks: falls worth having, found by build/falls.mjs: where, which throw of the dice, after how many seconds everything lies, between which places across the road one gets past, and how fast riders usually come up to it
-//                                  the best places for rocks are the outer side of a bend: there one looks straight at the slope. works: cones close the left lane. slow: somebody creeps through a bend. queue: two cars going the rider's way
+//   EVENTS                         what else a ride may hold: one of these, with calm road around it. rocks: position, count, seed, settling time and approach speed
+//                                  rocks need a slope on either side since the bank changes between attempts. works: cones close the left lane. slow: somebody creeps through a bend. queue: two cars going the rider's way
 //   FLOCKS, GULLS                  where gulls stand on the seaward edge of the road. GULLS: where the road turns to face the sea: from which place on it the gulls over the water are looked at, then for each one compass direction, height and distance, and circle
 //   FLY                            where the camera flies while the rider is tucked, by place on the road: metres to the rider's right, height, metres behind. it glides from one to the next
 //   MIDDLE                         the middle of the course, x and y. far things are put in order as seen from there
@@ -16,8 +16,8 @@
 //   CROWNS                         where along the road trees stand in front of much of the picture, so that cutting their leaves out first saves work [from, to]. left out: everywhere
 //   BENDS, TIPS                    bends that a newcomer is warned of [at, end, v: fast enough to fall], and where the hints for tucking and sliding come up
 //   MILD                           [from, to]: up to the first place the wheels only shake under a rider who stays folded up in a bend, from the second on they let go. left out: they let go everywhere
-//   NICO                           what the other rider knows of this road, in seconds and metres. FIRST: his time on the very first ride, one that a careful beginner just misses. FASTEST: what he can ride without being pushed. SLOWEST: he never sets out slower than that
-//                                  NEAR: best times between which he goes from a little quicker than the player to a little slower. TIGHT: goal times between which his head start grows to all of it. DEMO: his goal while nobody is at the keys. NERVE: how late he brakes here, if not as in game.js
+//   NICO                           what the other rider knows of this road, in seconds and metres. FIRST: his time on the very first ride, calibrated against a clean autopilot lap. FASTEST: what he can ride without being pushed. SLOWEST: he never sets out slower than that
+//                                  NEAR: best times between which he goes from a short lead to a larger lead. TIGHT: goal times between which his head start grows to all of it. DEMO: his goal while nobody is at the keys. NERVE: how late he brakes here, if not as in game.js
 //                                  OWN: where he stops waiting on the first road. RISE: where he builds up his head start. TIRE: where he loses it again. MOST: a time in which even the slowest is down, 75 if left out
 //   DRIVE                          the motor: how hard it pushes, m/s2, and how much of the slope is felt on top, 1 is all of it. left out: no motor, the slope alone drives and is felt 2.9 times
 //   LEE, HIDDEN                    LEE false: no plants or earth are added on the bank below the road for somebody who falls down it. HIDDEN: the file with the land that nobody on the road sees (build/lee.mjs), drawn only in such a fall. left out: none
@@ -143,6 +143,7 @@ export default {
   BENDS: [],
   TIPS: [190, 330],
   MILD: [560, 720],
+  SHADE: true,
   CROWNS: [
     [420, 1000],
     [2400, 2700],
@@ -180,9 +181,8 @@ export default {
   ],
   PAIRS: [705, 1470, 1880, 2520, 3240, 3960, 4985],
   EVENTS: {
-    rocks: [
-      { at: 3420, n: 13, seed: 229, t: 3.67, free: [-3.63, -0.95], v: 28 },
-    ],
+    // A cut with a steep bank on both sides, clear of the 4040 and 4380 encounters.
+    rocks: [{ at: 4200, n: 13, seed: 229, t: 3.67, v: 30 }],
     works: [
       { at: 1700, len: 42, u: -0.75 },
       { at: 3180, len: 42, u: -0.7 },
@@ -299,13 +299,13 @@ export default {
   TEST: [70, 560, 1280, 2000, 2460, 3240, 3660, 4400, 4700, 4980],
   STOP: 5355,
   NICO: {
-    FIRST: 214,
-    FASTEST: 190,
-    SLOWEST: 244,
+    FIRST: 169,
+    FASTEST: 154,
+    SLOWEST: 176,
     MOST: 400,
-    NEAR: [190, 206],
-    TIGHT: [188, 204],
-    DEMO: 206,
+    NEAR: [155, 174],
+    TIGHT: [155, 171],
+    DEMO: 170,
     OWN: [2400, 3400],
     RISE: [60, 760],
     TIRE: [3400, 5000],

@@ -1,4 +1,4 @@
-// Rocks that come down the bank and across the road. Each is a ball that rolls unevenly: it falls, bounces off the ground as it is at that place, loses a part of its speed with every knock, and stays where it stops.
+// Rocks that fall from one bank onto the adjacent lane. Each is a ball that rolls unevenly: it falls, bounces off the ground as it is at that place, loses a part of its speed with every knock, and stays where it stops.
 import { RHW, clamp, crown, cross, nrm, mul, dot } from "./world.js";
 import * as W from "./world.js";
 const { sin, cos, abs, sign, min, max, sqrt, hypot, PI } = Math;
@@ -12,6 +12,12 @@ export const dice = (n) => () => {
   let x = Math.imul(n ^ (n >>> 13), 3266489917);
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 };
+// Choose once per fall. Both drivers must see the same opening even before
+// the first stone moves. Positive u points to the right of the centre line.
+export function rockSite(site, roll) {
+  const u = roll < 0.5 ? -1 : 1;
+  return { ...site, u, free: u > 0 ? [-RHW, 0] : [0, RHW] };
+}
 export class Rocks {
   constructor(path) {
     this.path = path;
@@ -20,7 +26,7 @@ export class Rocks {
     this.due = [];
     this.done = [];
   }
-  // sites: places on the road where some come down on this ride. skip: a stone that is left out, but still thrown, so that the others end where they always did. at, and from build/falls.mjs: which throw of the dice, how long it takes until they lie, and between which places across the road one gets through
+  // Each planned site already has a bank and a clear lane, shared by both drivers.
   clear(sites = []) {
     this.list.length = this.hits.length = 0;
     this.due = [...sites];
@@ -55,7 +61,7 @@ export class Rocks {
           : i < 7
             ? 0.18 + 0.18 * r()
             : 0.07 + 0.07 * r(),
-        u0 = (8.6 + 4.2 * r() + (big ? 0.8 : 0)) * u,
+        u0 = (7.5 + 1.15 * r()) * u,
         s = at + (r() - 0.5) * 13,
         p = this.path.at(s),
         side = -(3.4 + 2.6 * r()) * u,
@@ -67,6 +73,9 @@ export class Rocks {
       ];
       this.list.push({
         s,
+        side: u,
+        // Leave room for the irregular mesh as well as the collision ball.
+        limit: size * 1.65 + 0.18 + (big ? 0.28 : 1.55) * r(),
         u: u0,
         h: p.h,
         x,
@@ -128,6 +137,19 @@ export class Rocks {
       q.v[2] -= 9.81 * dt;
       for (let j = 0; j < 3; j++) q.x[j] += q.v[j] * dt;
       this.find(q);
+      // Bleed off inward speed over the last part of the roll. Work in
+      // road coordinates so a curve or a second bounce cannot close the gap.
+      const dx = cos(q.h) * q.side, dy = -sin(q.h) * q.side,
+        remaining = q.side * q.u - q.limit,
+        inward = -(q.v[0] * dx + q.v[1] * dy),
+        slow = max(0, inward - sqrt(2 * 8 * max(0, remaining)));
+      q.v[0] += dx * slow;
+      q.v[1] += dy * slow;
+      if (remaining < 0) {
+        q.x[0] -= dx * remaining;
+        q.x[1] -= dy * remaining;
+        q.u = q.side * q.limit;
+      }
       // it isn't round: how far its middle is from the ground changes as it turns
       const r = q.r * (0.8 + 0.16 * sin(q.e * 6.28 + q.turn * 1.9 || 0)),
         z = this.high(q.s, q.u);
@@ -235,7 +257,7 @@ export class Rocks {
   // between which places across the road one gets past the fall ahead. null: nothing there
   way(s, v) {
     for (const d of [...this.due, ...this.done])
-      if (d.at - s < v * 4.2 && d.at - s > -9 && d.free) return d.free;
+      if (d.at - s < v * 4.2 && d.at - s > -13 && d.free) return d.free;
     return null;
   }
   view() {

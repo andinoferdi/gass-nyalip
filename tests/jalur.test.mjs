@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { Traffic, begin } from "../src/engine/game.js";
 import { Cones, Rocks } from "../src/engine/rocks.js";
 import { SEAT, HUB, JOINT } from "../src/engine/build/hero.js";
-import { jalur } from "../src/engine/build/jalur.js";
+import { jalur, rencana } from "../src/engine/build/jalur.js";
+import { MODEL } from "../src/engine/build/model.js";
+import { ARMADA } from "../src/engine/armada.js";
+import { ID } from "../src/engine/build/bentuk.js";
 import { Land, SEA } from "../src/engine/build/land.js";
 import { soundscape } from "../src/engine/ambience.js";
 import * as world from "../src/engine/world.js";
@@ -37,38 +40,40 @@ test("opposing traffic keeps right of the player and roadworks close the left la
 
 test("JLS Tulungagung has valid near and far meshes, clear shoulders and boats in water", () => {
   const land = new Land(path, world);
-  const meshes = new Map(),
-    groups = new Map();
+  const groups = new Map();
   jalur({
     path,
     land,
-    own: (key, m) => meshes.set(key, m),
-    near: (s, u, k, t, dz) => ({
-      s,
-      u,
-      k,
-      t,
-      z: path.at(s).z + world.profile(s, u) + dz,
+    plan: rencana(path, land),
+    near: (s, u, k, t, dz = 0) => ({
+      s, u, k, t, z: path.at(s).z + world.profile(s, u) + dz,
     }),
     set: (key, rows) => groups.set(key, rows),
   });
 
-  for (const [key, m] of meshes) {
-    assert.ok(m.n > 0 && m.v.every(Number.isFinite), key);
-    assert.ok(m.i.length > 0 && m.i.length % 3 === 0, key);
-    assert.ok(
-      m.i.every((i) => Number.isInteger(i) && i >= 0 && i < m.n),
-      key,
-    );
-  }
-  for (const [key, rows] of groups) {
-    const mesh = meshes.get(key);
-    assert.ok(mesh, key);
-    if (world.RUN.LOD.some(([rx]) => rx.test(key)))
-      assert.ok(meshes.get(key + "1").i.length < mesh.i.length, key);
-    for (const q of rows) {
+  // Moving traffic uses the same library as the vehicles parked on the verge.
+  const traffic = new Set(ARMADA.map((a) => a.nama).filter(Boolean));
+  for (const key of new Set([...groups.keys(), ...traffic])) {
+    const model = MODEL[key];
+    assert.ok(model, key);
+    const mesh = model.f(0);
+    for (let l = 0; l <= model.lod.length; l++) {
+      const m = l ? model.f(l) : mesh;
+      assert.ok(m.n > 0 && m.v.length === m.n * 10 && m.v.every(Number.isFinite), key);
+      assert.ok(m.i.length > 0 && m.i.length % 3 === 0, key);
+      assert.ok(m.i.every((i) => Number.isInteger(i) && i >= 0 && i < m.n), key);
+      if (traffic.has(key)) {
+        const materials = new Set();
+        for (let j = 8; j < m.v.length; j += 10)
+          materials.add(Math.floor(m.v[j] + 0.002) % 100);
+        for (const id of [ID.otomotif, ID.ban, ID.lensa])
+          assert.ok(materials.has(id), key + " material " + id);
+        if (l) assert.ok(m.i.length < mesh.i.length, key);
+      }
+    }
+    for (const q of groups.get(key) || []) {
       assert.ok(Number.isFinite(q.z), key);
-      if (key.startsWith("perahu")) {
+      if (/^jukung\d/.test(key)) {
         assert.ok(land.wide(q.x, q.y) < SEA && q.z > SEA);
         continue;
       }
@@ -79,74 +84,63 @@ test("JLS Tulungagung has valid near and far meshes, clear shoulders and boats i
       }
       assert.ok(Math.abs(q.u) > world.RHW, key);
       // Check the entire footprint, even for the overhanging eaves.
-      if (
-        !/^(rumah|limas|warung|ronda|ikan|gang|pikap|jukung|motor|patok|akses|selokan|tpi|arah.+)$/.test(
-          key,
-        )
-      )
+      if (!traffic.has(key) &&
+          !/^(rumah[BC]?|limas|warung|ronda|ikan|gang|jukungD|motor5|patok|akses|selokan|tpi|arah.+|ekska)$/.test(key))
         continue;
       const yaw = q.t + path.at(q.s).h;
       for (let j = 0; j < mesh.v.length; j += 10) {
-        const u =
-          q.u +
-          q.k * (mesh.v[j] * Math.cos(yaw) - mesh.v[j + 1] * Math.sin(yaw));
+        const u = q.u + q.k * (mesh.v[j] * Math.cos(yaw) - mesh.v[j + 1] * Math.sin(yaw));
         assert.ok(Math.abs(u) > world.RHW, key + " at " + q.s);
       }
     }
   }
-  // Keep buyers out of the parked scooters and the fish worker in the aisle.
+  // Use the scooter's oriented footprint. A person can stand closer to
+  // the side than to the front wheel without touching it.
+  const [halfWidth, halfLength] = ARMADA.find((a) => a.nama === "motor0").half;
   for (const role of ["pembeli", "nelayan"])
     for (const person of groups.get(role))
-      for (const bike of groups.get("motor"))
-        assert.ok(
-          Math.hypot(person.s - bike.s, person.u - bike.u) > 1.25,
-          role,
-        );
-  const [hall] = groups.get("tpi");
-  const sorter = groups.get("nelayan").find((p) => Math.abs(p.s - hall.s) < 2);
-  assert.ok(sorter.u - hall.u > 0.52 && sorter.u - hall.u < 1.1);
-  for (const key of ["perahu", "perahuMerah", "perahuHijau"])
+      for (const bike of groups.get("motor5")) {
+        const c = Math.cos(bike.turn), s = Math.sin(bike.turn);
+        const du = person.u - bike.u, ds = person.s - bike.s;
+        const x = Math.abs(du * c + ds * s) - bike.k * halfWidth;
+        const y = Math.abs(ds * c - du * s) - bike.k * halfLength;
+        assert.ok(Math.hypot(Math.max(0, x), Math.max(0, y)) > 0.35, role);
+      }
+  for (const hall of groups.get("tpi"))
+    assert.ok(groups.get("nelayan").some((p) => Math.hypot(p.s - hall.s, p.u - hall.u) < 1));
+  for (const key of ["jukung0", "jukung1", "jukung2", "jukung3"])
     assert.ok(groups.get(key).length >= 6);
-  for (const key of [
-    "tpi",
-    "jukung",
-    "nelayan",
-    "pedagang",
-    "pembeli",
-    "cemara",
-    "ilalang",
-  ])
+  for (const key of ["tpi", "jukungD", "nelayan", "mbok", "pembeli", "cemara",
+    "ilalang", "arahkota", "arahpantai", "tebing", "ronda", "warung"])
     assert.ok(groups.get(key).length, key);
-  for (const [name, s] of world.RUN.STOPS)
-    assert.equal(groups.get("arah" + name)[0].s, s);
-  assert.ok(groups.get("ronda").some((q) => q.s < 400));
-  assert.ok(groups.get("warung").some((q) => q.s > 840));
 });
 
-test("JLS Tulungagung travels west through five distinct stretches", () => {
-  assert.equal(world.FINISH - world.RUN.START[0], 2400);
+test("JLS Tulungagung runs 5.2 km from Dlodo to Sine", () => {
+  assert.equal(world.FINISH - world.RUN.START[0], 5200);
   assert.deepEqual(
     world.RUN.STOPS.map(([name]) => name),
-    ["Dlodo", "Sine", "Brumbun", "Gemah", "Klatak"],
+    ["Dlodo", "Tebing Sine", "Kalibatur", "Sine"],
   );
   assert.ok(path.len > world.FINISH + 120);
-  assert.ok(Math.min(...path.G) < 0 && Math.max(...path.G) > 0.15);
+  assert.ok(Math.min(...path.G) < -0.09 && Math.max(...path.G) > 0.09);
   assert.ok(Math.min(...path.Z) > SEA);
   for (let i = 1; i < world.RUN.STOPS.length; i++) {
     const [a, b] = world.RUN.STOPS.slice(i - 1, i + 1).map(([, s]) => s);
     assert.ok(a < b && world.RUN.MEET.some((s) => a < s && s <= b));
   }
 });
-test("coastal sound follows the landing, cuts, stalls and Klatak surf", () => {
-  assert.equal(soundscape(459).landing, 1);
-  assert.equal(soundscape(460).distance, 1);
-  assert.equal(soundscape(460).side, -1);
-  assert.equal(soundscape(473).side, 1);
-  assert.equal(soundscape(950).landing, 0);
-  assert.ok(soundscape(950).cliff > 0.95);
-  assert.equal(soundscape(1155).distance, 0);
-  assert.equal(soundscape(1870).stones, 0);
-  assert.equal(soundscape(2410).stones, 1);
+
+test("coastal sound follows the landings, cuts, stalls and Sine surf", () => {
+  const [[, dlodo], [, cliffs], [, kalibatur], [, sine]] = world.RUN.STOPS;
+  assert.ok(soundscape(dlodo + 180).landing > 0);
+  assert.equal(soundscape(446).distance, 0);
+  assert.equal(soundscape(446).side, -1);
+  assert.equal(soundscape(kalibatur).landing, 0);
+  assert.ok(soundscape(3600).cliff > 0.95);
+  assert.equal(soundscape(cliffs + 200).stones, 0.5);
+  assert.equal(soundscape(sine).landing, 1);
+  assert.equal(soundscape(sine).stones, 0);
+  assert.equal(soundscape(world.FINISH).stones, 1);
   for (let s = 0; s < path.len; s += 4) {
     const { shore, landing, stones, cliff } = soundscape(s);
     assert.ok([shore, landing, stones, cliff].every((v) => v >= 0 && v <= 1));

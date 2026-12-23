@@ -387,7 +387,8 @@ export class Glow {
   }
   // ---------- pictures of all that stands round the road, one set for every stretch of it: received light first, then ever more blurred mirrors
   env(path, ns, step = 20, W = 64, H = 32, L = 6) {
-    const out = new Uint32Array(W * H * L * ns),
+    // Pack two road probes vertically per WebGPU layer. Pad the final pair.
+    const out = new Uint32Array(W * H * L * (ns + ns % 2)),
       dir = [],
       T = W * H,
       rad = new Float32Array(T * 3),

@@ -1,13 +1,15 @@
 # Gass Nyalip
 
 Race Nico west along **Jalur Lintas Selatan Tulungagung**, East Java.
-The 2.4 km course compresses the coast from Dlodo to Klatak. Pass the Sine
-fish landing, the Brumbun overlooks and the coastal trees at Gemah.
+The 5.2 km course goes from Dlodo past Tebing Sine and Kalibatur to Sine.
+On the first race, watch for falling rocks near the 4.2 km mark. They fall
+from one bank at a time, leaving the opposite lane open. The side can change
+when you retry. Nico adapts his target time to your best finish on later races.
 It's 17.10 WIB after a shower. Traffic keeps left, both hatchbacks are
 right-hand drive and wet reflections leave tyre grip unchanged.
 
-The [world design note](docs/jls-tulungagung.md) explains the geography,
-sources and creative choices. The physics test uses the recorded road's
+The [road data](src/engine/jls-data.js) lists the map and elevation sources.
+The physics test uses the recorded road's
 original curvature and gradients so it can still compare every sampled state.
 
 The game runs in a Next.js app using WebGPU. The in-game text is in Indonesian.
@@ -36,6 +38,7 @@ The game builds the world in workers when the page opens. First load time depend
 | Space                 | slide: tap to tighten the line, hold to slow down |
 | R                     | start over                                        |
 | C                     | film a clip                                       |
+| Q                     | switch between sharper graphics and smoother play |
 | X                     | HDR on or off, on a screen that has it            |
 | H                     | hide the texts                                    |
 | T                     | speed test                                        |

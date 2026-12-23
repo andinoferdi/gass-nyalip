@@ -260,13 +260,17 @@ export function wagon(pickup = false) {
     [0.285, 0.098],
     [0.306, 0.09],
     [0.318, 0.07],
+    ...[0.04, 0, -0.04].flatMap((x) => [
+      [0.318, x + 0.006], [0.31, x + 0.003],
+      [0.31, x - 0.003], [0.318, x - 0.006],
+    ]),
     [0.318, -0.07],
     [0.306, -0.09],
     [0.2, -0.09],
   ];
   for (const y of [CAR.axF, CAR.axR])
     for (const s of [-1, 1]) {
-      const n = 36,
+      const n = 56,
         R = [];
       for (let i = 0; i <= n; i++) {
         const a = (i / n) * 2 * PI * s;
@@ -423,8 +427,8 @@ export function wagon(pickup = false) {
   for (const y0 of [CAR.axF, CAR.axR])
     for (const s of [-1, 1]) {
       const R = [];
-      for (let i = 0; i <= 26; i++) {
-        const a = mix(-0.06, PI + 0.06, i / 26);
+      for (let i = 0; i <= 40; i++) {
+        const a = mix(-0.06, PI + 0.06, i / 40);
         R.push(
           [
             [0.3668, -0.02],
@@ -471,8 +475,8 @@ export function wagon(pickup = false) {
     }
     // the ring round the lamp
     const R = [];
-    for (let i = 0; i <= 30; i++) {
-      const a = (i / 30) * 2 * PI * s;
+    for (let i = 0; i <= 44; i++) {
+      const a = (i / 44) * 2 * PI * s;
       R.push(
         [
           [0.079, 0.004],
@@ -493,6 +497,13 @@ export function wagon(pickup = false) {
       o = s < 0 ? -0.66 : -0.03;
     bar(m, [g(o, 1.085), g(o + 0.26, 1.035), g(o + 0.52, 0.985)], 0.0055, 3, 4);
     bar(m, [g(o + 0.3, 1.13), g(o + 0.27, 1.036)], 0.007, 3, 4);
+  }
+  if (!pickup) {
+    const back = (x, y) => [x, y - 0.01, roof(y) - 0.02 * pow(abs(x) / 0.7, 3)];
+    bar(m, [back(-0.34, -2.191), back(-0.03, -2.185), back(0.27, -2.18)], 0.009, 3);
+    bar(m, [[0.19, -2.244, 0.986], back(-0.02, -2.185)], 0.011, 3);
+    bar(m, [[-0.17, -2.27, 0.87], [-0.14, -2.296, 0.87],
+      [0.14, -2.296, 0.87], [0.17, -2.27, 0.87]], 0.012, 6);
   }
   return m.done();
 }

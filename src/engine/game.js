@@ -19,7 +19,7 @@ import {
   dot,
 } from "./world.js";
 import { SEAT } from "./build/hero.js";
-import { Rocks, Cones, dice } from "./rocks.js";
+import { Rocks, Cones, dice, rockSite } from "./rocks.js";
 import { Feel, STYLES, drift } from "./chassis.js";
 import { ARMADA, KE, siapa } from "./armada.js";
 // what a car needs that a board did not: half its width and length, and the same of the cars that come (car.js). LONG: how far apart the middles of the two that race are when their ends touch, SIDE: when their sides do
@@ -278,7 +278,7 @@ export const worth = (v, need = 9) =>
 // and what the time is worth at the line: nothing at a minute, and each second more than the one before, since the last ones are the hardest to find
 export const timeWorth = (t) =>
   round(max(0, (RUN.PAR || 60) - t) ** 2 * 2.5) * 10;
-// the time Nico sets out to ride. it belongs to the road: found once, when that road comes up, from the best time ridden so far, and kept until he is beaten there. the very first road has a time of its own, one that a careful beginner just misses
+// the time Nico sets out to ride. it belongs to the road: found once, when that road comes up, from the best time ridden so far, and kept until he is beaten there. the very first road has a time of its own, calibrated on the current course
 // lost: how often he has come down first on this road. after PATIENCE of them he takes it a little easier each time
 // every number here that holds for one road only is in RUN.NICO, in that road's file (run-coast.js says what each one means)
 export const goalFor = (best) => {
@@ -294,9 +294,10 @@ export const goalFor = (best) => {
   goalOf = (goal, lost = 0) =>
     goal === undefined
       ? undefined
-      : max(goal, RUN.NICO.FASTEST) + min(max(0, lost - PATIENCE) * 0.3, 3);
-const SPARE = [-0.2, 0.65],
-  PATIENCE = 8; // SPARE: how much slower than the best time, for somebody at the first and at the second time of NEAR: who rides that fast loses to the road more often than to him
+      : clamp(goal, RUN.NICO.FASTEST, RUN.NICO.SLOWEST) +
+        min(max(0, lost - PATIENCE) * 0.2, 1.6);
+const SPARE = [-0.65, -1.4],
+  PATIENCE = 8; // SPARE: offset from the best time, for somebody at the first and at the second time of NEAR: who rides that fast loses to the road more often than to him
 // the next link of the chain has to come within this many seconds
 const CHAIN = 4.5;
 // the farthest the camera stays from someone who has fallen, in metres
@@ -326,7 +327,7 @@ const PAINT = [
   [0.42, 0.3, 0.1],
   [0.16, 0.035, 0.05],
 ];
-// what else a ride holds: one of these, with calm road around it. rocks: falls worth having, found by build/falls.mjs: where, which throw of the dice, after how many seconds everything lies, between which places across the road one gets past, and how fast riders usually come up to it. the best places are the outer side of a left bend: there one looks straight at the slope.
+// Encounters leave calm road around them. A rockfall closes the lane on its bank.
 // works: cones close the left lane, with a car standing behind them and another coming the other way. slow: somebody creeps through the bend ahead of you. queue: two cars going your way, and mostly somebody coming up the other lane who gets there just as you reach the second one
 export class Traffic {
   constructor(path) {
@@ -385,8 +386,14 @@ export class Traffic {
         ) {
           const n = (g.mate?.gap || 0) + g.s;
           let s = c.at - (c.dir * ahead * c.v) / max(g.v, 14);
-          if (c.dir > 0 && n > g.s && s < n + 45 && s > n - 30)
-            s = min(c.at, n + 45); // never out of nothing beside Nico
+          // With a slow player, matching the encounter time can put a fresh
+          // vehicle beside or even behind the camera. Give it a visible run-in.
+          if (c.dir > 0) {
+            // Keep a queue separated even when several cars enter together.
+            s = max(s, g.s + ahead * 0.4);
+            if (n > g.s && s < n + 45 && s > n - 30)
+              s = min(c.at, n + 45);
+          } else if (s > this.path.len - 6) continue;
           this.join({
             id,
             s,
@@ -450,12 +457,12 @@ export class Traffic {
     }
     // whoever came to fetch the rider stands past the line. it moves for nobody and pays nothing
     if (
-      g.s > FINISH - 150 &&
+      g.s > FINISH - SIGHT &&
       this.list.length < 6 &&
       !this.list.some((q) => q.parked)
     )
       this.join({
-        id: 9,
+        id: -1,
         s: PARK[0],
         u: PARK[1],
         v: 0,
@@ -512,12 +519,12 @@ export const fly = (s) => {
 // which is the longer way. so the way past him is the inside of a bend, and on the straight he comes back
 // how he rides is one number, z: 0 takes it easy (stands up early, slides long), 1 is all he has. each z is a time for the road, see pace(). z follows a plan made before the start that brings him down in g.goal, see LEAD, and is picked again as he goes: what traffic cost him he makes up by riding harder, for everyone to see
 const AHEAD = 14,
-  WIDE_ = 3.9,
+  WIDE_ = 1.65,
   TOP = 41.5,
   TOPS = [26, 42],
   NERVE = { fear: [0.85, -0.1], brake: [8.5, 5, 5], up: 1.15 }; // TOP: the fastest rides with keys come to 148 km/h, he is held to that as well. NERVE: how late he brakes, unless the road's file has its own. fear: how much faster than he is he takes himself to be, at z 0 and 1. brake: how hard he would have to brake for the next bend before he slides, goes on sliding, gets up, m/s2. up: how much too fast for carving he ends a slide
 // on the first road, where nobody knows yet how fast the player is, he takes it easy when he is far in front and lets the other one come up. what he gives away so is gone for good. over the stretch OWN he stops doing that. WAIT: from how many metres on, seconds for each metre more, and how many at most
-const WAIT = [64, 0.25, 6];
+const WAIT = [105, 0.08, 1.5];
 // his plan for the road, drawn from his goal time alone: he rides the first part harder than an even pace would ask, is LEAD seconds in front of it from the end of RISE on, tires over the stretch TIRE and comes to the line at his goal time. so whoever ends level with him has him in sight for two thirds of the road and catches him in the last. LEAD: for a goal of the first time in TIGHT, where he has next to nothing to spare, and for one of the second time and more. AIM: how many metres ahead he looks at the plan. DEMO: his goal while nobody is at the keys
 const LEAD = [0.4, 1.6],
   AIM = 200;
@@ -525,8 +532,8 @@ const LEAD = [0.4, 1.6],
 const SMALL = 0.7;
 // PUSH: what he gets beyond slope, wind and wheels, m/s2, at most. HOLD: how long he stays folded up or upright at least, and how long a slide lasts, seconds
 const PUSH = 0.5,
-  HOLD = 0.8,
-  THROW = 0.5,
+  HOLD = 0.5,
+  THROW = 0.36,
   CLEAR = 2.05,
   MORE = 0.45;
 // what becomes of him in the next bend if he doesn't slide: how far out he is carried, folded up or upright, leaning in for all he is worth. v: how fast he takes himself to be. left, right: how much of that half of the road is free, 1 is all of it
@@ -559,7 +566,7 @@ export const carried = (r, fold, line, v, n, left = 1, right = 1) => {
 const nico = (r, z, dt) => {
   const q =
     r.pose || (r.pose = { go: 2, tuck: false, t: 0, slide: true, st: 0 });
-  r.wide = WIDE_;
+  r.wide = WIDE_ * (1 - 0.65 * z);
   r.room = 0.4;
   r.small = SMALL;
   const { fear: FE, brake: BR, up: UP } = RUN.NICO.NERVE || NERVE;
@@ -821,7 +828,7 @@ export class Mate {
           o < 0 ? -way[0] - 0.4 : way[1] - 0.35,
         ),
       fits = (o) => beyond(o, 0, B) * o < lane(o),
-      wake = !g.crash && !g.done && d > -(B + 14) && d < max(3.5, dv * 2.4);
+      wake = !g.crash && !g.done && d > -(B + 14 + clamp(-dv * 1.6, 0, 16)) && d < max(3.5, dv * 2.4);
     const inside = wake && d < 0.6 && d > -(B + 1.5);
     let hold = false,
       room = null;
@@ -888,7 +895,10 @@ export class Mate {
             max(goal - mix(L[k], L[k + 1], even - k) - lead - g.time, 0.3),
             to,
           );
-    this.z = ease(this.z ?? z, z, 1.5, dt);
+    // When an overtake leaves him behind, attack the next opening now.
+    // The normal steering, traffic, braking and top speed limits still apply.
+    const chase = g.crash || g.done ? 0 : sst(2, 42, -d);
+    this.z = ease(this.z ?? z, mix(z, 1, chase), 1.5 + 2.5 * chase, dt);
     // room for the player: beside each other they each keep to their own side. a car on his side and somebody beside him: he throws the board and lets that one go first. the same where two cars meet and leave room for one rider only
     const du = r.u - g.u,
       near = (q, a, b) => q.s - r.s > -3 && q.s - r.s < (q.dir > 0 ? a : b),
@@ -1053,7 +1063,7 @@ export class Mate {
   // he is worked out only where he can be seen or throws a shadow into the picture
   get seen() {
     const d = this.gap;
-    return d > -13 && d < 140;
+    return d > -32 && d < SIGHT;
   }
   view() {
     const r = this.r;
@@ -1174,7 +1184,7 @@ export class Ride {
           0;
     } else this.mate?.reset();
   }
-  // what comes on this ride. it depends on two numbers only, so that the same ride can be ridden until Nico is beaten. ride: which one, 1 is where everybody begins. salt: another number, other rides
+  // Ride and salt keep the encounters repeatable. Only the side of a rockfall changes on a retry.
   plan() {
     const n = this.ride,
       r = dice(n * 104729 + this.salt * 7919 + 7);
@@ -1199,10 +1209,11 @@ export class Ride {
         l.push(l.shift());
       kind = l[(n - 2) % Math.max(1, l.length)];
       site = kind && any(EVENTS[kind]);
-      const busy = site
+      const margin = kind === "rocks" ? 145 : 85,
+        busy = site
           ? kind === "slow"
             ? [site.at - 110, site.at + 90]
-            : [site.at - 85, site.at + (site.len || 0) + 85]
+            : [site.at - margin, site.at + (site.len || 0) + margin]
           : [0, 0],
         free = (p) => p < busy[0] || p > busy[1],
         pairs = PAIRS.filter(free),
@@ -1285,6 +1296,7 @@ export class Ride {
           }),
         }
       : null; // they go up when somebody comes near, and are out over the water before anyone is where they stood
+    if (kind === "rocks") site = rockSite(site, this.rockRoll ?? r());
     this.now = { kind, site, cars };
     this.parts = site
       ? [{ kind, site, past: kind === "slow" || kind === "queue" }]
@@ -1802,10 +1814,14 @@ export class Ride {
       mix(8, 3.4, o),
       dt,
     );
+    // See the fallen stones over the roof, on either side of the road.
+    // Lift gradually before the fall and return once the car has cleared it.
+    const gap = this.now?.kind === "rocks" ? this.now.site.at - this.s : Infinity,
+      rise = 1.15 * sst(190, 65, gap) * sst(-85, -12, gap);
     c.up = ease(
       c.up,
       mix(
-        mix(up + 0.12 * (1 - this.tuck), 0.94 + LIFT, d),
+        mix(up + 0.12 * (1 - this.tuck), 0.94 + LIFT, d) + rise,
         OPENING.up + LIFT,
         o,
       ),
@@ -2260,7 +2276,12 @@ const dodge = (g, u) => {
   }
   u = lo > hi ? (lo + hi) / 2 - 0.15 : clamp(u, lo, hi);
   // stones or cones ahead leave one way past. with a car coming as well it goes between the two
-  const w = g.rocks?.way(g.s, g.v) || g.cones?.way(g.s, g.v);
+  const gap = g.rocks?.way(g.s, g.v);
+  if (gap) {
+    g.duck = true;
+    return clamp(u, gap[0] + 1.25, gap[1] - 1.25);
+  }
+  const w = g.cones?.way(g.s, g.v);
   if (w) {
     g.duck = true;
     return clamp(
