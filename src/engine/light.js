@@ -1,7 +1,11 @@
 // The soft light that reaches whatever moves on the road, and the shade its own body throws into it.
 // Along the road stand points whose light was traced beforehand (build/probes.mjs): six colours each, one for every way a surface can face. Every picture, the light at each rider and car is blended from the points round it.
 import { place, crown, clamp, mix } from "./world.js";
-export const SOFT = 60 + 2 + 72 + 8 + 2; // vec4s, as in Frame after bn: prb, key, bar, dck, rnd
+export const CARS = 6; // that many vehicles at a time besides the two that race
+export const SOFT = 12 * (2 + CARS) + 2 + 72 + 8 + 2; // vec4s, as in Frame after bn: prb, key, bar, dck, rnd
+const KEY = 12 * (2 + CARS),
+  DCK = KEY + 2 + 72,
+  RND = DCK + 8;
 const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 export class Soft {
   // head: where the points stand (build/raise.js, probes). e: their light, rgb9e5
@@ -62,16 +66,16 @@ export class Soft {
         [0, 1, 2].map(
           (i) => m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i],
         ),
-      o = (134 + which * 4) * 4,
+      o = (DCK + which * 4) * 4,
       c = w([0, 0, 0.55]);
     a.set([...w([0, 0, 0.2]), 1], o);
     a.set([m[0], m[1], m[2], 0.78], o + 4);
     a.set([m[4], m[5], m[6], 1.92], o + 8);
     a.set([m[8], m[9], m[10], 0], o + 12);
-    a.set([...c, 3.3], (142 + which) * 4);
+    a.set([...c, 3.3], (RND + which) * 4);
     this.P[which] = c;
   }
-  // everything of this picture. mt: the other rider, if he is drawn. cars: up to three
+  // everything of this picture. mt: the other rider, if he is drawn. cars: up to CARS
   pack(cur, mt) {
     const a = this.a;
     for (const [k, v] of [
@@ -79,7 +83,7 @@ export class Soft {
       [1, mt],
     ]) {
       if (!v || !this.P[k]) {
-        a[(142 + k) * 4 + 3] = 0;
+        a[(RND + k) * 4 + 3] = 0;
         continue;
       }
       const P = this.P[k];
@@ -97,10 +101,10 @@ export class Soft {
       a[(k * 12 + 3) * 4 + 3] = sum / 12;
       a.set(
         [x / l, y / l, up / l, clamp(0.3 + (0.55 * h) / (h + z), 0.3, 0.62)],
-        (60 + k) * 4,
+        (KEY + k) * 4,
       );
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < CARS; i++) {
       const c = cur.cars?.[i];
       if (c) this.at(c.P[0], c.P[1], c.s, (2 + i) * 12);
     }

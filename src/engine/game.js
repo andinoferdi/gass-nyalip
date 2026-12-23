@@ -21,9 +21,9 @@ import {
 import { SEAT } from "./build/hero.js";
 import { Rocks, Cones, dice } from "./rocks.js";
 import { Feel, STYLES, drift } from "./chassis.js";
-// what a car needs that a board did not: half its width and length, and the same of the cars that come (car.js). ABREAST: how far apart two middles are when the sides touch, LONG: when the ends do
+import { ARMADA, KE, siapa } from "./armada.js";
+// what a car needs that a board did not: half its width and length, and the same of the cars that come (car.js). LONG: how far apart the middles of the two that race are when their ends touch, SIDE: when their sides do
 export const HALF = [0.8, 2.03],
-  ABREAST = 1.6,
   LONG = 4.1,
   SIDE = 1.62;
 const { sin, cos, abs, sign, min, max, sqrt, atan2, round, PI } = Math;
@@ -252,6 +252,8 @@ const TAP = 0.24,
   TIGHT = 8;
 // how much the wind holds him back, standing and in the tuck
 const DRAG = [0.0068, 0.0028];
+// without a motor the slope drives alone, see RUN.DRIVE
+const ROLL = [0, 2.9];
 // how hard the wheels hold before the rider is carried outward, m/s2: upright, and folded up, where there is no room to lean. LETGO: folded up they let go when the bend asks for more than the first number, and from the second on they hold only the third. whoever stays folded up in such a bend is carried off the road
 // EDGE: how much more they hold close to the edge line, in a slide and carving upright. small enough that the way through the inside of a bend is the faster one
 // RUN.MILD [from, to]: up to the first place a ride forgives staying folded up: the wheels shake but don't let go, and hold close to the edge as in a slide. from the second on all of the above holds. a run without it is never mild
@@ -311,6 +313,7 @@ const SIDES = 0.85,
 const GRASP = [0, 1, 1.65],
   ROUGH = [0, 1, 2.6];
 const LANE = -2.1; // Left-hand traffic. Positive u is to the right.
+const SIGHT = 700; // how many metres before the meeting place its car sets out: so far off that nobody sees it appear
 // from the second ride on the cars are drawn anew from places where one sees far enough, each a little earlier or later. PAIRS: where one may be overtaken just as another comes the other way
 const PAINT = [
   [0.34, 0.045, 0.028],
@@ -334,15 +337,25 @@ export class Traffic {
   clear() {
     this.list.length = 0;
   }
-  // three at a time. one that has gone by makes way as soon as the next is due
+  // six at a time, as many as light.js and the shaders carry. one that has gone by makes way as soon as the next is due
   room(g) {
-    if (this.list.length < 3) return true;
+    if (this.list.length < 6) return true;
     const i = g.crash
       ? -1
       : this.list.findIndex((q) => !q.parked && q.s < g.s - 14);
     if (i < 0) return false;
     this.list.splice(i, 1);
     return true;
+  }
+  // what a vehicle is: its kind, how far from the player's its middle is when the sides touch (w) and when the ends do (l), and where in its lane it keeps
+  join(q, c) {
+    const jenis = siapa(c),
+      a = ARMADA[jenis];
+    q.jenis = jenis;
+    q.w = HALF[0] + a.half[0];
+    q.l = HALF[1] + a.half[1];
+    if (!q.parked && !c.stand) q.u -= a.lane * q.dir;
+    this.list.push(q);
   }
   step(dt, g) {
     for (let id = 0; id < this.cars.length; id++) {
@@ -351,8 +364,8 @@ export class Traffic {
       let q = this.list.find((x) => x.id === id);
       // one that stands behind cones is there from afar
       if (c.stand) {
-        if (!q && ahead < 240 && ahead > -20 && this.room(g))
-          this.list.push({
+        if (!q && ahead < 900 && ahead > -20 && this.room(g))
+          this.join({
             id,
             s: c.at,
             v: 0,
@@ -361,12 +374,12 @@ export class Traffic {
             col: c.col,
             seen: 1,
             stop: 1,
-          });
+          }, c);
         if (!q) continue;
       }
       if (!q) {
         if (
-          ahead < 135 + max(0, g.mate?.gap || 0) &&
+          ahead < SIGHT + max(0, g.mate?.gap || 0) &&
           ahead > (g.time < 0.1 ? 40 : 100) &&
           this.room(g)
         ) {
@@ -374,7 +387,7 @@ export class Traffic {
           let s = c.at - (c.dir * ahead * c.v) / max(g.v, 14);
           if (c.dir > 0 && n > g.s && s < n + 45 && s > n - 30)
             s = min(c.at, n + 45); // never out of nothing beside Nico
-          this.list.push({
+          this.join({
             id,
             s,
             v: c.v,
@@ -382,7 +395,7 @@ export class Traffic {
             dir: c.dir,
             col: c.col,
             seen: 0,
-          });
+          }, c);
         }
         continue;
       }
@@ -405,7 +418,7 @@ export class Traffic {
       const d0 = b - g.ps,
         d1 = q.s - g.s,
         du = abs(q.u - g.u);
-      if (!g.crash && abs(d1) < LONG && du < ABREAST) g.tumble(q); // a hard stop once somebody lies in the road ahead: the nose goes down, and comes back up as the car stands
+      if (!g.crash && abs(d1) < q.l && du < q.w) g.tumble(q); // a hard stop once somebody lies in the road ahead: the nose goes down, and comes back up as the car stands
       const v0 = q.v,
         far = (g.s - q.s) * q.dir;
       if (g.fall && (g.fall.by === q || (far > -2 && far < 60))) {
@@ -420,14 +433,14 @@ export class Traffic {
       );
       if (!q.seen && d0 > 0 && d1 <= 0) {
         q.seen = 1;
-        if (!g.crash && du < 2.98) {
+        if (!g.crash && du < q.w + 1.38) {
           const pts =
-            round(((3.12 - du) * 400 * clamp(g.v / 27, 0.2, 1.3)) / 10) *
+            round(((q.w + 1.52 - du) * 400 * clamp(g.v / 27, 0.2, 1.3)) / 10) *
             10 *
             g.link();
           g.score += pts;
           g.passes += pts;
-          g.near = { t: g.time, gap: max(0, du - ABREAST), pts };
+          g.near = { t: g.time, gap: max(0, du - q.w), pts };
           g.close = min(g.close, g.near.gap);
           g.events.push(["near", q]);
         }
@@ -438,10 +451,10 @@ export class Traffic {
     // whoever came to fetch the rider stands past the line. it moves for nobody and pays nothing
     if (
       g.s > FINISH - 150 &&
-      this.list.length < 3 &&
+      this.list.length < 6 &&
       !this.list.some((q) => q.parked)
     )
-      this.list.push({
+      this.join({
         id: 9,
         s: PARK[0],
         u: PARK[1],
@@ -450,14 +463,22 @@ export class Traffic {
         col: [0.42, 0.4, 0.34],
         parked: 1,
         stop: 1,
-      });
+      }, { kind: "angkot" });
   }
   // where each one stands in the world
   view() {
     return this.list.map((q) => {
-      const p = this.path.at(q.s);
+      const p = this.path.at(q.s),
+        a = ARMADA[q.jenis];
       return {
         id: q.id,
+        jenis: q.jenis,
+        half: a.half,
+        tinggi: max(a.A[4], a.B[4]),
+        berat: a.berat,
+        spin: ((q.s * q.dir) / a.roda[2]) % (2 * PI),
+        // two wheels lean as far as the bend asks
+        lean: a.roda[3] ? 0 : Math.atan((q.v * q.v * p.k * q.dir) / G),
         s: q.s,
         P: place(
           this.path,
@@ -550,15 +571,15 @@ const nico = (r, z, dt) => {
   q.st += dt;
   // about to touch a car: he throws the board away from it, which pulls him over and brakes
   const risk = r.traffic.list.find((c) => {
-    const d = c.s - r.s - LONG,
+    const d = c.s - r.s - c.l,
       w = v - c.v * c.dir;
     return (
       !c.parked &&
       d > -1 &&
       w > 1 &&
       d / w < 1.3 &&
-      abs(r.u + r.vu * min(d / w, 0.8) * 0.8 - c.u) < 1.85 &&
-      abs(a.line - c.u) > 1.7
+      abs(r.u + r.vu * min(d / w, 0.8) * 0.8 - c.u) < c.w + 0.25 &&
+      abs(a.line - c.u) > c.w + 0.1
     );
   });
   if (risk) {
@@ -1214,6 +1235,7 @@ export class Ride {
             dir: 1,
             v: 0,
             stand: 1,
+            kind: "dump",
             col: [0.5, 0.24, 0.02],
           },
           {
@@ -1412,7 +1434,8 @@ export class Ride {
     this.acc = a;
     this.vu += (a - need) * dt;
     this.u += this.vu * dt;
-    const pull = G * p.g * 2.9,
+    const [push, slope] = RUN.DRIVE || ROLL,
+      pull = push + G * p.g * slope,
       drag = mix(DRAG[0], DRAG[1] * (this.small || 1), this.tuck) * v * v,
       scrub = d * (1.2 + 0.3 * v) * (W?.brake ?? 1);
     this.v = this.done

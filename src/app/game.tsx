@@ -66,7 +66,7 @@ export function Game() {
       <div id="tip" className="hud off">
         <p className="route">JLS Tulungagung · Jawa Timur · 17.10 WIB</p>
         <h1>Gass Nyalip</h1>
-        <p>Dlodo–Klatak · 2,4 km. Salip Nico!</p>
+        <p>Dlodo–Sine · 5,2 km. Salip Nico!</p>
         <p className="keys">
           <kbd>←</kbd> <kbd>→</kbd> belok &nbsp; tahan <kbd>↑</kbd> gas penuh
           &nbsp; <kbd>spasi</kbd> ketuk untuk ngepot, tahan untuk mengerem

@@ -20,6 +20,7 @@ import {
 } from "./world.js";
 import { COMMON, WORLD, POST, FX } from "./shaders.js";
 import { HERO } from "./hero-shader.js";
+import { lukis } from "./gambar.js";
 import { Fx, NP, NM, PS, MS } from "./fx.js";
 import { Ride, autopilot, START, OPENING, begin, HAND } from "./game.js";
 import { Motor, FLOATS as FLOATS_H } from "./chassis.js";
@@ -28,7 +29,8 @@ import { NOISE } from "./noise.js";
 import { See, Sheet, Heap } from "./see.js";
 import { Loose, cone, shape, FLOATS } from "./loose.js";
 import { KINDS } from "./rocks.js";
-import { Soft, SOFT } from "./light.js";
+import { Soft, SOFT, CARS } from "./light.js";
+import { ARMADA } from "./armada.js";
 const Q = new URLSearchParams(
   typeof location === "undefined"
     ? ""
@@ -99,12 +101,12 @@ const halton = (i, b) => {
 const FILES = 30.28e6;
 let stage = "",
   come = 0,
-  made = [0, 0];
+  made = [0, 0, 0, 0, 0, 0, 0];
 const progress = (n) => {
     come += n;
     if (stage)
       say(
-        `${stage}, ${Math.min(99, Math.floor(100 * (0.45 * Math.min(1, come / FILES) + 0.2 * made[0] + 0.35 * made[1])))}%`,
+        `${stage}, ${Math.min(99, Math.floor(100 * (0.45 * Math.min(1, come / FILES) + 0.27 * made[0] + 0.12 * made[1] + 0.16 * ((made[2] + made[3] + made[4] + made[5] + made[6]) / 5))))}%`,
       );
   },
   mark = (t) => LOAD.push([t, performance.now() / 1e3]),
@@ -174,7 +176,7 @@ const load = async (n, k) => {
     : b.buffer;
 };
 // the world and the two cars are worked out here, from code alone, each in a worker of its own (build/)
-const make = (i, job, steps, sky) =>
+const make = (i, job, steps, sky, part) =>
   new Promise((ok, no) => {
     const w = new Worker(new URL("./build/worker.js", import.meta.url), {
       type: "module",
@@ -202,7 +204,7 @@ const make = (i, job, steps, sky) =>
       end();
       no(new Error(e.message || "Proses pembuatan dunia gagal dimulai."));
     };
-    w.postMessage({ job, sky });
+    w.postMessage({ job, sky, part });
   });
 
 async function boot() {
@@ -267,9 +269,12 @@ async function boot() {
   };
   // ---------- everything on disk
   phase("Membangun JLS Tulungagung");
-  const job = [
-    load("sky.bin").then((b) => make(0, "world", 14, b)),
+  const sky = load("sky.bin"),
+    job = [
+    sky.then((b) => make(0, "world", 14, b)),
     make(1, "hero", 14),
+    sky.then((b) => make(2, "mirrors", 1, b)),
+    ...[0, 1, 2, 3].map((p) => make(3 + p, "models", 24, null, p)),
   ];
   for (const j of job) j.catch(() => {});
   const ST = BU.STORAGE,
@@ -422,8 +427,11 @@ async function boot() {
     tClN,
     tProp,
     tPropN,
+    tArt,
     { WJ, WB, PJ, PB },
     { H: HJ, HB },
+    { env },
+    ...parts
   ] = await Promise.all([
     tex(
       Array.from({ length: 6 }, (_, i) => `ta_${i}.webp`),
@@ -445,14 +453,10 @@ async function boot() {
     tex(FACE.map((n) => n + "_n.jpg")),
     tex(prop("d"), 1, false, 1024),
     tex(prop("n"), 0, false, 1024),
+    tex(lukis((w, h) => new OffscreenCanvas(w, h)), 1),
     ...job,
   ]);
-  const tArt = D.createTexture({
-    size: [1, 1, 2],
-    format: "rgba8unorm",
-    usage: TU.TEXTURE_BINDING,
-  });
-  const e9 = (o, w, h, n, dim) => {
+  const e9 = (q, w, h, n, dim) => {
     const t = D.createTexture({
       size: [w, h, n],
       format: "rgb9e5ufloat",
@@ -460,25 +464,39 @@ async function boot() {
     });
     D.queue.writeTexture(
       { texture: t },
-      new Uint8Array(WB, o, w * h * n * 4),
+      q,
       { bytesPerRow: w * 4, rowsPerImage: h },
       [w, h, n],
     );
     return t.createView({ dimension: dim });
   };
-  const skyT = e9(WJ.sky.off, WJ.sky.w, WJ.sky.h, 1, "2d"),
+  const skyT = e9(
+      new Uint8Array(WB, WJ.sky.off, WJ.sky.w * WJ.sky.h * 4),
+      WJ.sky.w,
+      WJ.sky.h,
+      1,
+      "2d",
+    ),
     envT = e9(
-      WJ.env.off,
-      WJ.env.w,
-      WJ.env.h * 6,
-      WJ.env.layers / 6,
+      env.data,
+      env.w,
+      env.h * 6,
+      env.layers / 6,
       "2d-array",
     );
 
   // ---------- the still world
   // what a falling body can run into beside the road: trunks, poles, boulders as upright cylinders [x, y, radius, top]
+  // the houses, stalls, people, vehicles and plants that the other workers built come in beside what the world has of its own. m.B: the store a mesh lies in
+  for (const { MJ, MB } of parts)
+    for (const [k, m] of Object.entries(MJ)) WJ.mesh[k] = { ...m, B: MB };
   WJ.things = [];
   for (const [k, [r, h, w]] of Object.entries({
+    ...Object.fromEntries(
+      Object.entries(WJ.mesh)
+        .filter(([, m]) => m.sifat?.tabrak)
+        .map(([k, m]) => [k, m.sifat.tabrak]),
+    ),
     tree1: [0.34, 6],
     tree2: [0.34, 5],
     tree3: [0.4, 2],
@@ -487,16 +505,6 @@ async function boot() {
     fir1: [0.24, 14],
     fir2: [0.27, 17],
     pole: [0.15, 8],
-    jati: [0.23, 5],
-    kelapa: [0.18, 8],
-    patok: [0.13, 0.94],
-    pikap: [0.95, 1.7],
-    motor: [0.46, 1.05],
-    rumah: [3.4, 4],
-    limas: [3.8, 4],
-    ronda: [2.1, 3.6],
-    warung: [3.1, 4],
-    ikan: [3.1, 4],
     signL: [0.07, 2.6, 0.55],
     signR: [0.07, 2.6, 0.55],
     chevL: [0.07, 1.5, 0.42],
@@ -513,7 +521,7 @@ async function boot() {
     const f = new Float32Array(WB, q.off, q.n * 7);
     for (let i = 0; i < q.n; i++) {
       const [x, y, z, c] = f.subarray(i * 7, i * 7 + 4);
-      if (r * c > 0.12 || r === 0.07)
+      if (r * c > 0.12 || w || r < 0.12)
         WJ.things.push([x, y, r * c, z + h * c, (w || r) * c, k]);
     }
   }
@@ -629,12 +637,13 @@ async function boot() {
           road: "fsRoad",
           far: "fsFar",
           stacks: "fsFar",
+          bed: "fsFar",
           sea: "fsSea",
           tunnel: "fsTun",
           lamps: "fsTun",
         }[k] || (STRIP.test(k) ? "fsTerr" : "fsMisc"),
-      shadow: STRIP.test(k),
-      near: false,
+      shadow: STRIP.test(k) || k === "jembatan",
+      near: k === "jembatan",
       far: STRIP.test(k) ? 430 : k === "road" ? 430 : 200,
       back: STRIP.test(k) ? 26 : 12,
     });
@@ -649,15 +658,12 @@ async function boot() {
       [/^(stone|chip)/, 38],
       [/^(rock|shard)/, 90],
       [/^(sign|chev|arah)/, 220],
-      [/^(pedagang|pembeli|nelayan|ilalang)$/, 105],
-      [/^(selokan|akses|gang|motor|singkong|pikap|patok)$/, 135],
     ])
       if (r.test(k)) return d;
-    return 420;
+    return WJ.mesh[k]?.sifat?.jauh ?? 420;
   };
   const LOD = (k) => {
     for (const [r, d] of [
-      ...(RUN.LOD || []),
       [/^g[A-E]$/, [12, 38]],
       [/^shrub/, [18, 56]],
       [/^tree4/, [70, 115]],
@@ -669,7 +675,7 @@ async function boot() {
       [/^(stone|chip)/, [7, 17]],
     ])
       if (r.test(k)) return d;
-    return null;
+    return WJ.mesh[k]?.sifat?.lod ?? null;
   }; // metres ahead at which the plainer copies take over
   for (const x of ["A", "B"])
     for (const l of ["", "1", "2"]) {
@@ -787,7 +793,7 @@ async function boot() {
         spill[k]?.data ||
         (q.all
           ? See.round(
-              (RUN.EVEN || k.startsWith("perahu") ? (x) => x : mixed)(
+              (RUN.EVEN || own?.sifat ? (x) => x : mixed)(
                 new Uint32Array(WB, q.off, q.n * 7),
               ),
               ...RUN.MIDDLE,
@@ -813,7 +819,7 @@ async function boot() {
                 ...["1", "2"]
                   .map((l) => WJ.mesh[k + l])
                   .filter((m) => m && LOD(k)),
-              ].map((m) => pts(WB, m))
+              ].map((m) => pts(m.B || WB, m))
             : [
                 h,
                 ...["1", "2"].map((l) => PJ[k + l]).filter((m) => m && LOD(k)),
@@ -824,20 +830,20 @@ async function boot() {
         bins: spill[k]?.bins || q.bins,
         all: q.all,
         far: REACH(k),
-        back: /tree|fir|boul|block|crag|rumah|limas|ronda|warung|ikan|tpi|gapura|kelapa|cemara|jati/.test(
-          k,
-        )
-          ? 11
-          : /^(pole|sign)/.test(k)
-            ? 6
-            : 3,
+        back:
+          own?.sifat?.back ??
+          (/tree|fir|boul|block|crag/.test(k)
+            ? 11
+            : /^(pole|sign)/.test(k)
+              ? 6
+              : 3),
         shadow: !/^g[A-E]$|stone|chip|^far_|wires/.test(k),
         near: !/tree|fir|boul|block|crag|pole|car|^far_|wires/.test(k),
         leaf,
       };
     const geo = (m) => ({
-      vb: buf(new Uint8Array(WB, m.off, m.n * 40), BU.VERTEX),
-      ib: buf(new Uint32Array(WB, m.ioff, m.ni), BU.INDEX),
+      vb: buf(new Uint8Array(m.B || WB, m.off, m.n * 40), BU.VERTEX),
+      ib: buf(new Uint32Array(m.B || WB, m.ioff, m.ni), BU.INDEX),
       n: m.ni,
     });
     if (own) {
@@ -994,7 +1000,7 @@ async function boot() {
               : ["", "1", "2"].map((e) => PJ[q + e])
           )
             .filter(Boolean)
-            .map((m) => pts(own ? WB : PB, m));
+            .map((m) => pts(own ? m.B || WB : PB, m));
         world.push({
           ...w,
           name: "lee_" + q,
@@ -1186,7 +1192,7 @@ async function boot() {
       return hdr;
     };
   // ---------- pipelines
-  const FL = 416,
+  const FL = 548,
     fA = new Float32Array(FL),
     FN = FL * 4 + 4096 + SOFT * 16,
     fB = D.createBuffer({ size: FN, usage: BU.UNIFORM | BU.COPY_DST }),
@@ -1624,10 +1630,24 @@ async function boot() {
   }
   mkP((p) => (P.cliff = p), pl(bgl), wM, "vsI", "fsCliff", cb, ds());
   mkP((p) => (P.cliffS = p), pl(sbgl), wM, "vsIS", null, ib, sh);
-  const fleet = [wagon(), wagon(true)].map(({v,i}) => ({
+  const fleet = [wagon()].map(({v,i}) => ({
     vb: buf(v, BU.VERTEX), ib: buf(i, BU.INDEX), n: i.length,
   }));
   mkP((p) => (P.car = p), pl(bgl), wM, "vsCar", "fsCar", [ib[0]], ds());
+  // the others on the road, each in the three finenesses it was built in
+  const rigs = ARMADA.map(({ nama }) =>
+    nama
+      ? ["", "1", "2"].map((l) => {
+          const m = WJ.mesh[nama + l];
+          return {
+            vb: buf(new Uint8Array(m.B, m.off, m.n * 40), BU.VERTEX),
+            ib: buf(new Uint32Array(m.B, m.ioff, m.ni), BU.INDEX),
+            n: m.ni,
+          };
+        })
+      : null,
+  );
+  mkP((p) => (P.rig = p), pl(bgl), wM, "vsRig", "fsMisc", [ib[0]], ds());
   // gulls over the water (RUN.GULLS): for each one its place, circle, speed and size
   const gulls = (() => {
       const a = [];
@@ -2687,17 +2707,23 @@ async function boot() {
       0.0007,
       +(Q.get("shp") || 0.5),
     ]);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < CARS; i++) {
       const a = cur.cars?.[i],
         b = (a && p.cars?.find((x) => x.id === a.id)) || a;
       put(348 + i * 4, a ? [...a.P, a.h] : [0, 0, -1e4, 0]);
-      put(360 + i * 4, b ? [...b.P, b.h] : [0, 0, -1e4, 0]);
+      put(372 + i * 4, b ? [...b.P, b.h] : [0, 0, -1e4, 0]);
       put(
-        372 + i * 4,
-        a
-          ? [a.col[0] + (a.stop ? 2 : 0), a.col[1], a.col[2], a.g]
-          : [0, 0, 0, 0],
+        396 + i * 4,
+        !a
+          ? [0, 0, 0, 0]
+          : a.jenis
+            ? [a.lean + (a.stop ? 2 : 0), a.spin, -1 - a.jenis, a.g]
+            : [a.col[0] + (a.stop ? 2 : 0), a.col[1], a.col[2], a.g],
       );
+      if (a) {
+        const { A, B, roda } = ARMADA[a.jenis];
+        put(420 + i * 16, [...A, ...B, ...roda, 0]);
+      }
     }
     {
       const f = cur.fall?.sim,
@@ -2707,11 +2733,11 @@ async function boot() {
             : -1;
       put(
         184,
-        i >= 0 && i < 3 ? [f.b0, 1.78, sst(0, 0.14, f.t), i] : [0, 0, 0, -1],
+        i >= 0 && !cur.cars[i].jenis ? [f.b0, 1.78, sst(0, 0.14, f.t), i] : [0, 0, 0, -1],
       );
     }
     for (let i = 228; i < 252; i += 4) put(i, [0, 0, 0, 0]);
-    for (let i = 384; i < 416; i += 4) put(i, [0, 0, 0, 0]);
+    for (let i = 516; i < 548; i += 4) put(i, [0, 0, 0, 0]);
     if (cur.fall?.sim) put(228, [...cur.fall.sim.P, 0.5]);
     put(268, [0, 0, 0, 0]);
     const lightOf = (v) =>
@@ -2906,11 +2932,10 @@ async function boot() {
       }
       lastM = !!mt;
       if (cur.cars?.length && on("CAR")) {
-        k.setPipeline(P.car);
-        // Stable traffic IDs survive sorting and keep both velocity samples
-        // on the same vehicle. The collision footprint is shared.
-        cur.cars.forEach(({id}, i) => {
-          const car = fleet[id % 3 === 2 ? 1 : 0];
+        cur.cars.forEach(({ jenis, P: at }, i) => {
+          const d = Math.hypot(at[0] - c.c[0], at[1] - c.c[1]) * (c.fov / 60),
+            car = jenis ? rigs[jenis][d < 30 ? 0 : d < 85 ? 1 : 2] : fleet[0];
+          k.setPipeline(jenis ? P.rig : P.car);
           k.setVertexBuffer(0, car.vb);
           k.setIndexBuffer(car.ib, "uint32");
           k.drawIndexed(car.n, 1, 0, 0, i);
@@ -3171,6 +3196,7 @@ async function boot() {
       h = 1 / 120,
       lead = Math.max(0, warm / 60 - t);
     if (lead) g.reset(...START, lead);
+    if (globalThis.FROM) g.reset(...globalThis.FROM); // a test may begin anywhere: metre, speed, metres right of the middle
     let n = Math.round((t + lead) * 120);
     prev = null;
     fr = 0;

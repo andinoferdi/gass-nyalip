@@ -17,7 +17,7 @@ export class RoadMap {
     this.land = el("div", "land");
     this.road = document.createElement("canvas");
     this.land.append(this.road);
-    this.cars = [0, 1, 2].map(() => {
+    this.cars = [0, 1, 2, 3, 4, 5].map(() => {
       const e = el("i", "car");
       this.land.append(e);
       return e;

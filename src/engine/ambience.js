@@ -1,6 +1,6 @@
 // Distant sounds on JLS Tulungagung. Generate once, on audio unlock. Each loop
 // starts and ends in silence and shares the game's master and ducking buses.
-import { sst, RUN, hillAt } from "./world.js";
+import { sst, RUN, hillAt, FINISH } from "./world.js";
 
 import { parcels } from "./run-coast.js";
 
@@ -102,15 +102,16 @@ function pebbles(call) {
 }
 
 export function soundscape(s) {
-  const [, [, sine], [, brumbun], [, gemah], [, klatak]] = RUN.STOPS;
+  const [[, dlodo], [, cliffs], [, kalibatur], [, sine]] = RUN.STOPS;
   const around = (at, range) => sst(range, range * 0.21, Math.abs(s - at));
-  const landing = around(sine - 64, 142);
+  // boats lie at the river mouths of Dlodo and Sine
+  const landing = Math.max(0.6 * around(dlodo + 180, 260), around(sine, 330));
   const shore = Math.max(
-    0.43 * around(95, 180),
     landing,
-    0.58 * around(brumbun, 172),
-    0.89 * around(gemah, 194),
-    sst(2180, klatak, s),
+    0.5 * around(dlodo, 420),
+    0.72 * around(cliffs + 200, 620),
+    0.4 * around(kalibatur, 380),
+    sst(sine + 200, FINISH, s),
   );
   let nearest = shops[0];
   for (const shop of shops)
@@ -118,7 +119,10 @@ export function soundscape(s) {
   return {
     shore,
     landing,
-    stones: sst(2210, klatak, s),
+    stones: Math.max(
+      0.5 * around(cliffs + 200, 420),
+      sst(sine + 300, FINISH, s),
+    ),
     cliff: sst(0.45, 0.96, hillAt(s)),
     distance: Math.abs(nearest[0] - s),
     side: Math.sign(nearest[1]),
