@@ -11,6 +11,7 @@ import {
   FINISH,
 } from "../world.js";
 import { Mesh, Store, dice, clamp, mix, sst, half, e9, gf, gn } from "./kit.js";
+import { jalur, parcels } from "./jalur.js";
 import { Land, SEA } from "./land.js";
 import { Glow } from "./glow.js";
 import { stone, cliff, stack } from "./stone.js";
@@ -70,7 +71,7 @@ const LAYOUT = {
       [675, 25, 1.41],
       [691, 14, 0.77],
       [754, 12.8, 1.17],
-      [862, 18, 1.6],
+      [862, 21, 1.6],
       [925, 14.6, 1.03],
     ],
     faceB: [
@@ -79,7 +80,7 @@ const LAYOUT = {
       [619, 20.4, 1.45],
     ],
   },
-  poles: { from: 18, every: 41, n: 29, u: 7.35 },
+  poles: { from: 18, every: 41, n: 29, u: 5.15 },
   signL: [
     [165, 4.9],
     [345, 4.9],
@@ -739,6 +740,10 @@ export async function raise(sky, say = () => {}) {
       w: wide,
     };
   }
+  for (const [s, u] of parcels) {
+    taken.push([s - 5.6, s + 5.6, ...(u > 0 ? [4, 15] : [-15, -4])]);
+  }
+  taken.push([286, 294, 4, 15], [260, 405, 4, 5.14], [880, 1085, 4, 5.14]);
   const free = (s, u, m = 0) =>
     !taken.some(
       (q) => s > q[0] - m && s < q[1] + m && u > q[2] - m && u < q[3] + m,
@@ -965,6 +970,7 @@ export async function raise(sky, say = () => {}) {
         return q;
       }),
     );
+  jalur({ own, near, set, path, land });
   // ---------- scrub and trees on the hills, as pictures
   await lap("Planting the hills");
   {

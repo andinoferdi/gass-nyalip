@@ -153,7 +153,7 @@ const bytes = async (n) => {
       console.warn(n, "try", t, e);
       if (t > 2)
         throw new Error(
-          `"${n}" did not arrive after three tries. Please check the connection and reload the page.`,
+          `"${n}" gagal dimuat setelah tiga percobaan. Periksa koneksi lalu muat ulang halaman.`,
         );
       await new Promise((f) => setTimeout(f, 700 * t));
     } finally {
@@ -200,7 +200,7 @@ const make = (i, job, steps, sky) =>
     };
     w.onerror = (e) => {
       end();
-      no(new Error(e.message || "The worker did not start."));
+      no(new Error(e.message || "Proses pembuatan dunia gagal dimulai."));
     };
     w.postMessage({ job, sky });
   });
@@ -208,12 +208,12 @@ const make = (i, job, steps, sky) =>
 async function boot() {
   if (!navigator.gpu)
     throw new Error(
-      "Gass Nyalip needs a browser with WebGPU, such as a current Chrome or Edge.",
+      "Gass Nyalip memerlukan peramban dengan WebGPU, seperti Chrome atau Edge versi terbaru.",
     );
   const ad = await navigator.gpu.requestAdapter({
     powerPreference: "high-performance",
   });
-  if (!ad) throw new Error("No graphics adapter found.");
+  if (!ad) throw new Error("Perangkat grafis untuk WebGPU tidak ditemukan.");
   const ts = ad.features.has("timestamp-query"),
     r11 = ad.features.has("rg11b10ufloat-renderable"),
     D = await ad.requestDevice({
@@ -237,13 +237,13 @@ async function boot() {
     globalThis.GPUERR = (globalThis.GPUERR || "") + t + "\n";
     if (++nbad <= 4)
       say(
-        `The graphics card reported a problem (${who}):\n\n${globalThis.GPUERR.slice(0, 2400)}`,
+        `Terjadi masalah pada kartu grafis (${who}):\n\n${globalThis.GPUERR.slice(0, 2400)}`,
         1,
       );
   };
   D.lost.then((i) => {
     if (i.reason !== "destroyed")
-      bad("The connection to the graphics card was lost: " + i.message);
+      bad("Koneksi ke kartu grafis terputus. " + i.message);
   });
   D.addEventListener("uncapturederror", (e) => bad(e.error.message));
   // ---------- sizes: the picture is drawn at RW x RH and shown at the canvas size
@@ -266,7 +266,7 @@ async function boot() {
     return b;
   };
   // ---------- everything on disk
-  phase("Building the road");
+  phase("Membangun Jalur Kidul");
   const job = [
     load("sky.bin").then((b) => make(0, "world", 14, b)),
     make(1, "hero", 14),
@@ -487,6 +487,16 @@ async function boot() {
     fir1: [0.24, 14],
     fir2: [0.27, 17],
     pole: [0.15, 8],
+    jati: [0.23, 5],
+    kelapa: [0.18, 8],
+    patok: [0.13, 0.94],
+    pikap: [0.95, 1.7],
+    motor: [0.46, 1.05],
+    rumah: [3.4, 4],
+    limas: [3.8, 4],
+    ronda: [2.1, 3.6],
+    warung: [3.1, 4],
+    ikan: [3.1, 4],
     signL: [0.07, 2.6, 0.55],
     signR: [0.07, 2.6, 0.55],
     chevL: [0.07, 1.5, 0.42],
@@ -508,8 +518,8 @@ async function boot() {
     }
   }
   stage = "";
-  say("Setting the road");
-  mark("Setting the road");
+  say("Menata lintasan");
+  mark("Menata lintasan");
   const sun = WJ.sun,
     path = new Path(),
     world = [],
@@ -639,6 +649,7 @@ async function boot() {
       [/^(stone|chip)/, 38],
       [/^(rock|shard)/, 90],
       [/^(sign|chev)/, 220],
+      [/^(selokan|akses|gang|motor|singkong|pikap|patok)$/, 135],
     ])
       if (r.test(k)) return d;
     return 420;
@@ -775,7 +786,7 @@ async function boot() {
         spill[k]?.data ||
         (q.all
           ? See.round(
-              (RUN.EVEN ? (x) => x : mixed)(
+              (RUN.EVEN || k === "perahu" ? (x) => x : mixed)(
                 new Uint32Array(WB, q.off, q.n * 7),
               ),
               ...RUN.MIDDLE,
@@ -812,7 +823,9 @@ async function boot() {
         bins: spill[k]?.bins || q.bins,
         all: q.all,
         far: REACH(k),
-        back: /tree|fir|boul|block|crag/.test(k)
+        back: /tree|fir|boul|block|crag|rumah|limas|ronda|warung|ikan|kelapa|jati/.test(
+          k,
+        )
           ? 11
           : /^(pole|sign)/.test(k)
             ? 6
@@ -1730,8 +1743,8 @@ async function boot() {
   pp("comp", fmt, "vsC");
   if (bright()) pp("comp", hdrF, "vsC", "compH");
   pp("adapt", hdrF);
-  say("Preparing the picture");
-  mark("Preparing the picture");
+  say("Menyiapkan tampilan");
+  mark("Menyiapkan tampilan");
   await Promise.all(jobs);
   const res = (b) => ({ buffer: b });
   // everything that depends on the picture size: drawn at RW x RH, shown at CW x CH

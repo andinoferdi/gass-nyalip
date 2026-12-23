@@ -17,7 +17,7 @@ export function Game() {
       <canvas
         id="c"
         ref={canvas}
-        aria-label="Gass Nyalip, a downhill car race on a coast road at sunset"
+        aria-label="Gass Nyalip, balapan menuruni Jalur Kidul di Gunungkidul"
       />
       <div id="veil" />
       <div id="speed" className="hud">
@@ -38,8 +38,8 @@ export function Game() {
       </div>
       {/* The letters stand here unseen from the start, or the first word of a race costs a frame while they are made. */}
       <div id="pop" className="hud" aria-live="polite">
-        <b>Hold space, Sharp bend, +0123456789</b>
-        <span>to slide through the bend, Close pass, Past Nico</span>
+        <b>Tahan spasi, Tikungan tajam, +0123456789</b>
+        <span>untuk ngepot di tikungan, Nyalip tipis, Nico tersalip</span>
       </div>
       <div id="end" className="hud off">
         <b id="e_who" />
@@ -59,44 +59,45 @@ export function Game() {
           </div>
         </div>
         <p id="e_go">
-          <kbd>space</kbd>
-          <span className="touch">tap: </span> <span id="e_do" />
+          <kbd>spasi</kbd>
+          <span className="touch">Ketuk untuk </span> <span id="e_do" />
         </p>
       </div>
       <div id="tip" className="hud off">
+        <p className="route">Jalur Kidul · Gunungkidul · 17.10 WIB</p>
         <h1>Gass Nyalip</h1>
-        <p>Beat Nico to the bottom</p>
+        <p>Salip Nico sebelum finis di teluk.</p>
         <p className="keys">
-          <kbd>←</kbd> <kbd>→</kbd> steer &nbsp; hold <kbd>↑</kbd> for full
-          throttle &nbsp; <kbd>space</kbd> slide: tap to tighten your line, hold
-          to slow down
+          <kbd>←</kbd> <kbd>→</kbd> belok &nbsp; tahan <kbd>↑</kbd> gas penuh
+          &nbsp; <kbd>spasi</kbd> ketuk untuk ngepot, tahan untuk mengerem
         </p>
         <p>
           <span className="touch">
-            Touch the left or right side to steer, the middle to slide. Let go
-            for full throttle.
+            Sentuh kiri atau kanan untuk belok, tengah untuk ngepot. Lepas untuk
+            gas penuh.
           </span>
         </p>
         <p className="more">
-          <kbd>R</kbd> start over &nbsp; <kbd>C</kbd> film a clip &nbsp;{" "}
+          <kbd>R</kbd> ulang &nbsp; <kbd>C</kbd> rekam &nbsp;{" "}
           <span id="hx" hidden>
             <kbd>X</kbd> HDR &nbsp;{" "}
           </span>
-          <kbd>H</kbd> hide this
+          <kbd>H</kbd> sembunyikan petunjuk
         </p>
       </div>
       <div id="card" hidden>
         <span id="cardt" />
-        <button id="save">Save</button>
-        <button id="shut">Close</button>
+        <button id="save">Simpan</button>
+        <button id="shut">Tutup</button>
       </div>
       <div id="hold" hidden>
-        <b>Paused</b>
-        <span>any key goes on</span>
+        <b>Jeda</b>
+        <span className="keys">Tekan tombol apa saja untuk lanjut</span>
+        <span className="touch">Ketuk untuk lanjut</span>
       </div>
       <pre id="fps" hidden />
       <div id="msg" role="status">
-        Loading
+        Memuat Jalur Kidul
       </div>
     </main>
   );

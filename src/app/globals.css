@@ -56,6 +56,7 @@ body {
   -webkit-user-select: text;
 }
 .hud {
+  pointer-events: none;
   position: fixed;
   text-shadow:
     0 1px 14px #0008,
@@ -165,7 +166,7 @@ body {
   left: 0;
   right: 0;
   top: -9vh;
-  height: 36vh;
+  height: max(40vh, 235px);
   background: linear-gradient(#0a0f1ca6, #0a0f1c80 45%, #0a0f1c00);
 }
 #tip h1 {
@@ -179,6 +180,14 @@ body {
   margin: 0;
   font-size: clamp(14px, 1.9vh, 19px);
   opacity: 0.94;
+}
+#tip .route {
+  margin-bottom: 10px;
+  font-size: clamp(11px, 1.55vh, 16px);
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-wrap: balance;
 }
 #tip .keys {
   margin-top: 8px;
@@ -364,6 +373,7 @@ kbd {
     0 1px 22px #0b142880;
 }
 #hold {
+  pointer-events: none;
   position: fixed;
   inset: 0;
   display: grid;
@@ -489,6 +499,9 @@ kbd {
     top: -16vh;
     height: 52vh;
   }
+  #tip .route {
+    letter-spacing: 0.055em;
+  }
   #tip p {
     line-height: 1.75;
   }
@@ -496,7 +509,7 @@ kbd {
     opacity: 0;
   }
   #e_who {
-    font-size: min(12.6vw, 72px);
+    font-size: min(11.4vw, 72px);
   }
   #sl {
     bottom: max(84px, 13vh);

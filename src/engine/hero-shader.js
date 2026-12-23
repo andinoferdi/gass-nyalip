@@ -5,7 +5,7 @@ struct HP{m:array<mat4x4f,14>,q:array<mat4x4f,14>,paint:vec4f,go:vec4f,dent:vec4
 @group(1) @binding(0) var<storage,read> H:HP;
 struct HV{@location(0) p:vec3f,@location(1) n:vec3f,@location(2) a:vec4f,@location(3) b:vec4u,@location(4) w:vec4f};
 struct HO{@invariant @builtin(position) p:vec4f,@location(0) w:vec3f,@location(1) n:vec3f,@location(2) r:vec3f,@location(3) rn:vec3f,@location(4) a:vec4f,@location(5) c:vec4f,@location(6) q:vec4f,@location(7) @interpolate(flat) k:i32};
-const SK=vec3f(-.33,-.372,1.115);
+const SK=vec3f(.33,-.372,1.115);
 // sheet metal that was struck: pushed in toward the middle of the car, unevenly
 fn crumple(p:vec3f,b:u32)->vec3f{if(H.dent.w<=0.||b!=0u){return p;}let d=p-H.dent.xyz;let k=exp(-dot(d,d)/.16);if(k<.01){return p;}let n=vn2(vec2f(p.y*7.+p.z*3.,p.x*8.+p.z*9.));let m=vn2(p.xy*21.+p.z*17.);return p+normalize(vec3f(0.,0.,.42)-H.dent.xyz)*vec3f(1.,1.,.6)*H.dent.w*k*(.45+.85*n+.25*m);}
 fn hm(v:HV)->mat4x4f{return H.m[v.b.x]*v.w.x+H.m[v.b.y]*v.w.y+H.m[v.b.z]*v.w.z+H.m[v.b.w]*v.w.w;}
@@ -26,11 +26,11 @@ fn mirrorH(p:vec3f,d:vec3f,R:vec3f,r:f32)->vec3f{let up=env(vec3f(0.,0.,1.),0);l
  // whoever drives beside it slides along its doors
  let rp=F.mate[0].xyz-H.m[0][3].xyz;if(F.mate[0].w>0.&&dot(rp,rp)<60.){let a=hl(rp);let f=hl(F.mate[1].xyz);let D=normalize(d);let li=up*.9+F.sunE.rgb*.05;c=mix(c,vec3f(.10,.05,.04)*li,.85*near2(p,D,a+vec3f(0.,0.,.42)-f*1.5,a+vec3f(0.,0.,.42)+f*1.5,.42,.10));}
  return c;}
-// letters five wide and seven high, one row to every five bits: G A S N Y L I P
-const HGL=array<vec2u,8>(vec2u(0xa31e862eu,0x3u),vec2u(0x631fc62eu,0x4u),vec2u(0xe107043eu,0x3u),vec2u(0x631cd671u,0x4u),vec2u(0x8422a31u,0x1u),vec2u(0xc2108421u,0x7u),vec2u(0x8842108eu,0x3u),vec2u(0x4217c62fu,0x0u));
+// AB 1426 WK. Five pixels by seven per glyph, one row per five bits.
+const HGL=array<vec2u,8>(vec2u(0x631fc62eu,0x4u),vec2u(0xe317c62fu,0x3u),vec2u(0x884210c4u,0x3u),vec2u(0x11f4a988u,0x2u),vec2u(0xc444422eu,0x7u),vec2u(0xa317842eu,0x3u),vec2u(0x775ac631u,0x4u),vec2u(0x52519531u,0x4u));
 fn hgl(i:u32,p:vec2f)->f32{if(p.x<0.||p.x>4.||p.y<0.||p.y>6.){return 0.;}let k=u32(p.y)*5u+u32(p.x);let g=HGL[i];return f32((select(g.x,g.y,k>=32u)>>(k%32u))&1u);}
-fn hplate(uv:vec2f,e:f32)->vec3f{let q=vec2f((uv.x-.06)/.88*6.,uv.y);let ce=clamp(floor(q.x),0.,5.);let f=vec2f((q.x-ce-.5)*6.4+2.,(q.y-.14)/.72*7.-.5);var W=array<u32,6>(3u,4u,1u,5u,6u,7u);let i=W[u32(ce)];let b=floor(f);let r=f-b;
- let v=mix(mix(hgl(i,b),hgl(i,b+vec2f(1.,0.)),r.x),mix(hgl(i,b+vec2f(0.,1.)),hgl(i,b+vec2f(1.,1.)),r.x),r.y);let ink=mix(v,smoothstep(.36,.52,v),smoothstep(.02,.006,e));let ed=min(min(uv.x,1.-uv.x)*.30,min(uv.y,1.-uv.y)*.084);let fr=1.-smoothstep(.0022,.0030+e,abs(ed-.0050));return mix(vec3f(.018,.019,.022),vec3f(.60,.58,.52),max(ink,fr*.8));}
+fn hplate(uv:vec2f,e:f32)->vec3f{let q=vec2f((uv.x-.06)/.88*8.,uv.y);let ce=clamp(floor(q.x),0.,7.);let f=vec2f((q.x-ce-.5)*6.4+2.,(q.y-.14)/.72*7.-.5);let i=select(u32(ce),7u-u32(ce),H.paint.w>.5 && ce>=2. && ce<6.);let b=floor(f);let r=f-b;
+ let v=mix(mix(hgl(i,b),hgl(i,b+vec2f(1.,0.)),r.x),mix(hgl(i,b+vec2f(0.,1.)),hgl(i,b+vec2f(1.,1.)),r.x),r.y);let ink=mix(v,smoothstep(.36,.52,v),smoothstep(.02,.006,e));let ed=min(min(uv.x,1.-uv.x)*.43,min(uv.y,1.-uv.y)*.122);let fr=1.-smoothstep(.0022,.0030+e,abs(ed-.0050));return mix(vec3f(.82,.81,.75),vec3f(.01,.009,.008),max(ink,fr*.8));}
 fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cross(dy,N);let r2=cross(N,dx);let d=dot(dx,r1);return normalize(abs(d)*N-sign(d)*(dpdx(h)*r1+dpdy(h)*r2)+N*1e-12);}
 @fragment fn fsHero(o:HO,@builtin(front_facing) ff:bool)->FO{let r=o.r;let ax=abs(r.x);let rn=normalize(o.rn);let kd=o.k;let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;let who=u32(H.paint.w+.5);
  var N=normalize(o.n);let gn=N;let dist=distance(F.cam.xyz,o.w);let e=dist*F.cR.w+.0003;let fine=1.-smoothstep(.0012,.0045,e);
@@ -75,7 +75,7 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
  }case 8:{cloth=1.;alb=H.shirt.rgb;rg=.92;f0=vec3f(.03);sheen=alb*.05+.006;let w=sin(r.x*2600.)*sin((r.z+r.y)*2600.);hgt=.00010*w*smoothstep(.0011,.0005,e)+.0022*(fb2(vec2f(r.x*19.+r.y*11.,r.z*17.-r.y*6.))-.5)*smoothstep(.02,.004,e);alb*=.93+.12*fb2(r.xz*60.+r.y*30.);
   // the two shoulder belts over it
   {let q=abs(abs(o.a.y)-.075+.05*(o.a.z-.7))-.0225;let w=max(.0010,e);let b=smoothstep(w,-w,q)*step(.40,o.a.z)*step(abs(o.a.y),.14);let hem=smoothstep(-.0045,-.0028,q);alb*=1.-.45*smoothstep(.012,.0,q)*(1.-b);alb=mix(alb,select(vec3f(.030,.032,.040),vec3f(.15,.030,.020),H.paint.w>.5)*(1.-.35*hem),b);hgt=mix(hgt,.0014+.0003*sin((o.a.z+o.a.y)*1700.)*fine,b);sheen=mix(sheen,vec3f(.004),b);}
-   {let q=r-vec3f(-.33,-.29,.80);let sl=abs(abs(r.x+.33)-.17);alb*=1.-.16*ln(sl,.0022,e)*fine;} // the seam at the shoulder
+   {let q=r-vec3f(.33,-.29,.80);let sl=abs(abs(r.x-.33)-.17);alb*=1.-.16*ln(sl,.0022,e)*fine;} // the seam at the shoulder
  }case 9:{cloth=1.;let tw=sin((r.x*1.2+r.y)*2100.);alb=vec3f(.050,.070,.125)*(.72+.55*fb2(r.xy*vec2f(20.,9.)+r.z*7.))+vec3f(.045,.050,.060)*smoothstep(.55,.95,rn.z)*smoothstep(.2,.7,vn2(r.xy*vec2f(14.,6.)));alb*=1.+.20*tw*smoothstep(.0014,.0006,e);if(H.paint.w>.5){let l=dot(alb,vec3f(.3,.5,.2));alb=vec3f(.31,.235,.150)*(.4+l*7.);}rg=.93;f0=vec3f(.03);hgt=.0030*(fb2(r.xy*vec2f(15.,7.)+3.)-.5)*smoothstep(.02,.004,e);
    alb*=1.-.45*ln(abs(abs(o.a.y)-.098)-.052,.0016,e)*fine;
  }case 10:{alb=H.shell.rgb;coat=1.;rg=.30;let u=o.a.y;let st=ln(u,.0165,e);let s2=ln(abs(u)-.0235,.0022,e);alb=mix(alb,H.trim.rgb,max(st,s2)*step(-.04,r.z-SK.z));let q=r-SK;let low=q.z+.082;let tr=max(ln(low-.004,.0060,e),0.);alb=mix(alb,vec3f(.018),tr);coat*=1.-tr;alb*=.93+.10*fb2(q.xz*26.+q.y*17.);

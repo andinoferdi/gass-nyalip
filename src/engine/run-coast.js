@@ -1,4 +1,4 @@
-// The first run: a dry coast road at sunset, falling toward the sea. A run hands the game everything that belongs to one place, and only that:
+// The first run: a downhill run through Gunungkidul after rain, falling toward the sea. A run hands the game everything that belongs to one place, and only that:
 //   name, title                    how it is called in the address (?run=coast) and on the page
 //   dir, own                       which of the files lie in a folder of its own. all others come from assets/
 //   make(kit)                      COURSE, TOP, FINISH, PARK, JOINT (see Path in world.js), hillAt(s), ledgeAt(s), profile(s,u). the kit holds the arithmetic of world.js
@@ -7,7 +7,7 @@
 //   CARS                           who comes along on the very first ride. dir -1: comes up the road toward the rider
 //   MEET, PAIRS                    places where one sees far enough. from the second ride on the cars are drawn anew from these, each a little earlier or later. PAIRS: where one may be overtaken just as another comes the other way
 //   EVENTS                         what else a ride may hold: one of these, with calm road around it. rocks: falls worth having, found by build/falls.mjs: where, which throw of the dice, after how many seconds everything lies, between which places across the road one gets past, and how fast riders usually come up to it
-//                                  the best places for rocks are the outer side of a bend: there one looks straight at the slope. works: cones close the right lane. slow: somebody creeps through a bend. queue: two cars going the rider's way
+//                                  the best places for rocks are the outer side of a bend: there one looks straight at the slope. works: cones close the left lane. slow: somebody creeps through a bend. queue: two cars going the rider's way
 //   FLOCKS, GULLS                  where gulls stand on the seaward edge of the road. GULLS: where the road turns to face the sea: from which place on it the gulls over the water are looked at, then for each one compass direction, height and distance, and circle//   FLY                            where the camera flies while the rider is tucked, by place on the road: metres to the rider's right, height, metres behind. it glides from one to the next
 //   MIDDLE                         the middle of the course, x and y. far things are put in order as seen from there
 //   PLACES, TWICE, SURVEY, TEST    places drawn once before the start, those of them that are drawn as on the second ride, those that are timed, and those in the speed test (key T)
@@ -29,9 +29,13 @@ const RIGHT = [1.95, 1.08, 2.6],
   COAST = [1.95, 1.14, 2.5];
 export default {
   name: "coast",
-  title: "Low Sun",
+  title: "Jalur Kidul",
   dir: "assets/",
   own: null,
+  LOD: [
+    [/^(rumah|ronda|warung|ikan|limas)$/, [92]],
+    [/^(jati|kelapa|pisang|singkong)$/, [68]],
+  ],
   BENDS: [
     { at: 322, end: 470, v: 20 },
     { at: 480, end: 625, v: 18.5 },
@@ -71,8 +75,8 @@ export default {
       { at: 816, n: 13, seed: 666, t: 3.63, free: [-3.63, 0.25], v: 25 },
     ],
     works: [
-      { at: 300, len: 42, u: 0.75 },
-      { at: 872, len: 42, u: 0.7 },
+      { at: 300, len: 42, u: -0.75 },
+      { at: 872, len: 42, u: -0.7 },
     ],
     slow: [{ at: 592, v: 7.5 }],
     queue: [{ at: 726, len: 42 }],
@@ -240,6 +244,14 @@ export default {
       const w = RHW + 0.35;
       if (u >= -w && u <= w)
         return -0.02 - 0.05 * sst(RHW - 0.05, w, Math.abs(u));
+      // Benches cut into the slope for the two settlements. Ease back to
+      // the original bank outside each yard, keeping the road crown intact.
+      const village = Math.max(
+        sst(245, 262, s) * sst(428, 404, s),
+        sst(850, 884, s) * sst(1160, 1134, s),
+      );
+      const yard =
+        village * sst(4.1, 5, Math.abs(u)) * sst(19, 14, Math.abs(u));
       if (u > 0) {
         // cut bank and hillside on the land side. gullies let bands of sun through
         const d = u - w,
@@ -261,20 +273,22 @@ export default {
             (1 - 0.45 * sst(6, 24, d)) +
           r * 0.55 * sst(0.8, 3.5, d) * (0.4 + 0.6 * A) +
           n * 2.4 * sst(3, 14, d) * A * gul;
-        return -0.05 + hgt;
+        return -0.05 + mix(hgt, 0.028 * d, yard);
       }
       const d = -u - w,
         n = fbm(s * 0.05 + 90, u * 0.07, 5),
         r = fbm(s * 0.35 + 7, u * 0.4, 4),
         L = ledgeAt(s),
         e = mix(1.3, 24, L); // seaward shoulder, then the drop
-      return (
+      return mix(
         -0.05 -
-        0.05 * d * sst(0, 1.2, d) * (1 - 0.5 * L) -
-        0.86 * Math.max(0, d - e) * (1 + 0.25 * n) +
-        r * 0.45 * sst(1.5, 5, d) +
-        n * 0.8 * L * sst(2, 8, d) +
-        0.16 * Math.exp(-Math.pow((d - 1.1) / 0.4, 2))
+          0.05 * d * sst(0, 1.2, d) * (1 - 0.5 * L) -
+          0.86 * Math.max(0, d - e) * (1 + 0.25 * n) +
+          r * 0.45 * sst(1.5, 5, d) +
+          n * 0.8 * L * sst(2, 8, d) +
+          0.16 * Math.exp(-Math.pow((d - 1.1) / 0.4, 2)),
+        -0.1,
+        yard,
       );
     }
     return { COURSE, TOP, FINISH, PARK, hillAt, ledgeAt, profile };
