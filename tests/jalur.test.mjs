@@ -5,6 +5,7 @@ import { Cones, Rocks } from "../src/engine/rocks.js";
 import { SEAT, HUB, JOINT } from "../src/engine/build/hero.js";
 import { jalur } from "../src/engine/build/jalur.js";
 import { Land, SEA } from "../src/engine/build/land.js";
+import { soundscape } from "../src/engine/ambience.js";
 import * as world from "../src/engine/world.js";
 
 begin(world.RUN);
@@ -34,7 +35,7 @@ test("opposing traffic keeps right of the player and roadworks close the left la
   }
 });
 
-test("Jalur Kidul has valid near and far meshes, clear shoulders and boats in water", () => {
+test("JLS Tulungagung has valid near and far meshes, clear shoulders and boats in water", () => {
   const land = new Land(path, world);
   const meshes = new Map(),
     groups = new Map();
@@ -67,14 +68,19 @@ test("Jalur Kidul has valid near and far meshes, clear shoulders and boats in wa
       assert.ok(meshes.get(key + "1").i.length < mesh.i.length, key);
     for (const q of rows) {
       assert.ok(Number.isFinite(q.z), key);
-      if (key === "perahu") {
+      if (key.startsWith("perahu")) {
         assert.ok(land.wide(q.x, q.y) < SEA && q.z > SEA);
+        continue;
+      }
+      if (key === "gapura") {
+        for (let j = 0; j < mesh.v.length; j += 10)
+          assert.ok(mesh.v[j + 2] > 5 || Math.abs(mesh.v[j]) > world.RHW);
         continue;
       }
       assert.ok(Math.abs(q.u) > world.RHW, key);
       // Check the entire footprint, even for the overhanging eaves.
       if (
-        !/^(rumah|limas|warung|ronda|ikan|gang|pikap|motor|patok|akses|selokan)$/.test(
+        !/^(rumah|limas|warung|ronda|ikan|gang|pikap|jukung|motor|patok|akses|selokan|tpi|arah.+)$/.test(
           key,
         )
       )
@@ -88,7 +94,61 @@ test("Jalur Kidul has valid near and far meshes, clear shoulders and boats in wa
       }
     }
   }
-  assert.ok(groups.get("perahu").length > 0);
+  // Keep buyers out of the parked scooters and the fish worker in the aisle.
+  for (const role of ["pembeli", "nelayan"])
+    for (const person of groups.get(role))
+      for (const bike of groups.get("motor"))
+        assert.ok(
+          Math.hypot(person.s - bike.s, person.u - bike.u) > 1.25,
+          role,
+        );
+  const [hall] = groups.get("tpi");
+  const sorter = groups.get("nelayan").find((p) => Math.abs(p.s - hall.s) < 2);
+  assert.ok(sorter.u - hall.u > 0.52 && sorter.u - hall.u < 1.1);
+  for (const key of ["perahu", "perahuMerah", "perahuHijau"])
+    assert.ok(groups.get(key).length >= 6);
+  for (const key of [
+    "tpi",
+    "jukung",
+    "nelayan",
+    "pedagang",
+    "pembeli",
+    "cemara",
+    "ilalang",
+  ])
+    assert.ok(groups.get(key).length, key);
+  for (const [name, s] of world.RUN.STOPS)
+    assert.equal(groups.get("arah" + name)[0].s, s);
   assert.ok(groups.get("ronda").some((q) => q.s < 400));
   assert.ok(groups.get("warung").some((q) => q.s > 840));
+});
+
+test("JLS Tulungagung travels west through five distinct stretches", () => {
+  assert.equal(world.FINISH - world.RUN.START[0], 2400);
+  assert.deepEqual(
+    world.RUN.STOPS.map(([name]) => name),
+    ["Dlodo", "Sine", "Brumbun", "Gemah", "Klatak"],
+  );
+  assert.ok(path.len > world.FINISH + 120);
+  assert.ok(Math.min(...path.G) < 0 && Math.max(...path.G) > 0.15);
+  assert.ok(Math.min(...path.Z) > SEA);
+  for (let i = 1; i < world.RUN.STOPS.length; i++) {
+    const [a, b] = world.RUN.STOPS.slice(i - 1, i + 1).map(([, s]) => s);
+    assert.ok(a < b && world.RUN.MEET.some((s) => a < s && s <= b));
+  }
+});
+test("coastal sound follows the landing, cuts, stalls and Klatak surf", () => {
+  assert.equal(soundscape(459).landing, 1);
+  assert.equal(soundscape(460).distance, 1);
+  assert.equal(soundscape(460).side, -1);
+  assert.equal(soundscape(473).side, 1);
+  assert.equal(soundscape(950).landing, 0);
+  assert.ok(soundscape(950).cliff > 0.95);
+  assert.equal(soundscape(1155).distance, 0);
+  assert.equal(soundscape(1870).stones, 0);
+  assert.equal(soundscape(2410).stones, 1);
+  for (let s = 0; s < path.len; s += 4) {
+    const { shore, landing, stones, cliff } = soundscape(s);
+    assert.ok([shore, landing, stones, cliff].every((v) => v >= 0 && v <= 1));
+  }
 });

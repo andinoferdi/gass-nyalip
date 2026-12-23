@@ -485,7 +485,8 @@ export async function play({
     };
   // ---------- the end of a ride: the world slows down while he rolls on into the sun, and the time and the points stand over it until a key starts the next one
   // what is kept in the browser: t the best time, p the most points, r the road the person is on, g the time Nico rides there, l how often he has won there, s the number the cars come from, d how far down somebody got who has never come to the end. where that is not allowed it lasts until the page is closed, and a page that is steered from outside (window.HANDS) neither reads nor writes any of it
-  const BEST = "gass-nyalip-best-1"; // every run has its own. the number belongs to the rules of riding: times ridden by other rules can't be compared, so they get another number, and what other rules kept (they use 'low-sun-best') is neither read nor written
+  // A previous course can have a much shorter time and a different opponent target.
+  const BEST = `gass-nyalip-best-${RUN.name}-2`;
   const top = (() => {
       try {
         return window.HANDS ? {} : JSON.parse(localStorage.getItem(BEST)) || {};

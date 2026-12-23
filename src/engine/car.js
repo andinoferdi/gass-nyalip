@@ -1,5 +1,5 @@
-// An original old station wagon with a surfboard on the roof, built from cross-sections. y forward, x right, z up, wheels on z = 0.
-// what each vertex belongs to (first shader value): 0 shell, 1 tyre and rim, 2 bumper, 3 black trim, 4 roof rack, 5 surfboard, 6 bright metal: lamp rings, gutters, handles
+// Seven-seat family MPV and single-cab goods truck. Metres, +Y forward, +Z up.
+// Slots 0 body, 1 wheel, 2 bumper, 3 plastic, 4 roof rail, 5 tarpaulin, 6 chrome.
 // it is built when the page loads. build/car.mjs hands the same shape to the light tracer
 import { mix, sst, clamp, cross, nrm, sub, add, mul } from "./world.js";
 const { abs, pow, cos, sin, min, max, PI, sqrt, hypot } = Math;
@@ -32,22 +32,23 @@ const half = (y) => 0.862 * (1 - 0.04 * pow(abs(y) / 2.2, 3)),
     y > 0.9
       ? mix(0.925, 0.845, sst(0.9, 2.25, y))
       : 0.925 + 0.012 * sst(-0.5, -2.2, y);
-const roof = (y) => {
+const roof = (y, pickup = false) => {
   const b = belt(y);
+  if (pickup && y < -0.38) return mix(0.97, 1.635, sst(-0.54, -0.38, y));
   return y > 1.1
     ? b + 0.05 - 0.03 * sst(1.7, 2.28, y)
     : y > 0.34
-      ? mix(1.392, b + 0.05, (y - 0.34) / 0.76)
+      ? mix(1.628, b + 0.05, (y - 0.34) / 0.76)
       : y > -1.93
-        ? 1.405 - 0.018 * pow((y + 0.75) / 1.2, 2)
-        : mix(1.38, 0.985, clamp((-1.93 - y) / 0.3, 0, 1));
+        ? 1.648 - 0.026 * pow((y + 0.75) / 1.2, 2)
+        : mix(1.623, 0.985, clamp((-1.93 - y) / 0.3, 0, 1));
 };
-function section(y) {
+function section(y, pickup = false) {
   const w = half(y),
     b = belt(y),
-    t = roof(y),
+    t = roof(y, pickup),
     h = t - b,
-    xe = w - 0.062 - 0.3 * max(0, h - 0.05),
+    xe = w - 0.062 - 0.21 * max(0, h - 0.05),
     P = [
       [w - 0.075, 0.235],
       [w - 0.03, 0.265],
@@ -144,19 +145,19 @@ function bar(m, L, r, kind, n = 6) {
   });
   skin(m, [R[0].map(() => L[0]), ...R, R[0].map(() => L.at(-1))], kind);
 }
-export function wagon() {
+export function wagon(pickup = false) {
   const m = new Mesh();
   const Y = [
     -2.27, -2.262, -2.248, -2.225, -2.19, -2.14, -2.04, -1.96, -1.93, -1.9,
-    -1.82, -1.68, -1.5, -1.3, -1.1, -0.9, -0.7, -0.5, -0.3, -0.1, 0.1, 0.24,
-    0.31, 0.34, 0.37, 0.44, 0.56, 0.7, 0.84, 0.98, 1.06, 1.1, 1.14, 1.18, 1.22,
-    1.31, 1.4, 1.5, 1.6, 1.7, 1.8, 1.88, 1.96, 2.01, 2.06, 2.12, 2.17, 2.21,
-    2.238, 2.256, 2.265,
+    -1.82, -1.68, -1.5, -1.3, -1.1, -0.9, -0.7, -0.54, -0.5, -0.425, -0.38,
+    -0.3, -0.1, 0.1, 0.24, 0.31, 0.34, 0.37, 0.44, 0.56, 0.7, 0.84, 0.98, 1.06,
+    1.1, 1.14, 1.18, 1.22, 1.31, 1.4, 1.5, 1.6, 1.7, 1.8, 1.88, 1.96, 2.01,
+    2.06, 2.12, 2.17, 2.21, 2.238, 2.256, 2.265,
   ];
   const rows = Y.map((y) => {
     const e = clamp((abs(y) - 2.06) / 0.212, 0, 1),
       k = 1 - 0.105 * (1 - sqrt(max(0, 1 - e * e)));
-    const P = section(y).map(([x, z]) => [
+    const P = section(y, pickup).map(([x, z]) => [
       x * k,
       y,
       mix(z, 0.6, (1 - sqrt(max(0, 1 - e * e))) * 0.1),
@@ -369,30 +370,54 @@ export function wagon() {
       skin(m, R, 3);
       box([s * 0.872, 0.7, 0.952], [0.034, 0.018, 0.013], 3);
     }
-    box([s * 0.56, -0.75, 1.445], [0.014, 0.95, 0.012], 4);
-    for (const y of [-1.55, 0.05])
-      box([s * 0.56, y, 1.42], [0.016, 0.03, 0.03], 4);
-  }
-  for (const y of [-1.35, -0.15]) box([0, y, 1.468], [0.62, 0.02, 0.011], 4);
-  // surfboard, fin up
-  {
-    const n = 30,
-      R = [];
-    for (let i = 0; i <= n; i++) {
-      const t = (i / n) * 2 - 1,
-        y = -0.62 + t * 1.24,
-        w = 0.262 * pow(max(0, 1 - pow(abs(t), 2.3)), 0.62) * (1 - 0.1 * t),
-        h = 0.034 * pow(max(0, 1 - pow(abs(t), 4)), 0.5),
-        z = 1.52 + 0.07 * t * t * (t > 0 ? 1.1 : 0.35),
-        r = [];
-      for (let k = 0; k <= 16; k++) {
-        const a = (k / 16) * 2 * PI;
-        r.push([cos(a) * w, y, z + sin(a) * h]);
-      }
-      R.push(r);
+    if (pickup) {
+      // Rails, tied cargo and a rack behind the cab.
+      for (const z of [1.02, 1.14, 1.26])
+        box([s * 0.793, -1.39, z], [0.017, 0.846, 0.018], 3);
+      for (const y of [-2.2, -1.4, -0.57])
+        box([s * 0.79, y, 1.09], [0.024, 0.025, 0.207], 3);
+    } else {
+      for (const y of [-1.7, -0.02])
+        box([s * 0.544, y, 1.638], [0.029, 0.065, 0.046], 3);
+      bar(
+        m,
+        [
+          [s * 0.544, -1.82, 1.603],
+          [s * 0.544, -1.67, 1.68],
+          [s * 0.544, -0.08, 1.68],
+          [s * 0.544, 0.08, 1.616],
+        ],
+        0.023,
+        4,
+        9,
+      );
     }
-    skin(m, R, 5);
-    box([0, -1.62, 1.6], [0.004, 0.055, 0.055], 3);
+  }
+  if (pickup) {
+    const cargo = [];
+    for (let j = 0; j <= 16; j++) {
+      const y = -2.16 + j * 0.097;
+      const row = [];
+      for (let i = 0; i <= 22; i++) {
+        const a = Math.PI * (1 - i / 22);
+        row.push([
+          0.735 * cos(a),
+          y,
+          0.958 + (0.46 + 0.032 * cos(25 * y)) * pow(max(0, sin(a)), 0.52),
+        ]);
+      }
+      cargo.push(row);
+    }
+    skin(m, cargo, 5);
+    for (const y of [-2.15, -0.62])
+      box([0, y, 1.116], [0.735, 0.018, 0.161], 5);
+    for (const j of [2, 8, 14])
+      bar(
+        m,
+        cargo[j].map(([x, y, z]) => [x, y, z + 0.018]),
+        0.018,
+        3,
+      );
   }
   // lips round the wheel openings: pressed out of the wing and rolled in
   for (const y0 of [CAR.axF, CAR.axR])
@@ -422,7 +447,7 @@ export function wagon() {
     bar(
       m,
       Array.from({ length: 12 }, (_, i) => {
-        const y = mix(-1.88, 0.3, i / 11),
+        const y = mix(pickup ? -0.35 : -1.88, 0.3, i / 11),
           P = section(y)[16];
         return [s * (P[0] + 0.003), y, P[1] + 0.012];
       }),
@@ -430,7 +455,7 @@ export function wagon() {
       6,
       5,
     );
-    for (const y of [-0.27, -1.02]) {
+    for (const y of pickup ? [-0.27] : [-0.27, -1.02]) {
       const x = s * (flank(y, 0.835) + 0.02);
       bar(
         m,

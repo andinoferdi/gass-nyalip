@@ -11,134 +11,115 @@ import {
   FINISH,
 } from "../world.js";
 import { Mesh, Store, dice, clamp, mix, sst, half, e9, gf, gn } from "./kit.js";
-import { jalur, parcels } from "./jalur.js";
+import { parcels, yards } from "../run-coast.js";
+import { BRIDGES, onBridge } from "../ground.js";
+import { bridges, water } from "./jembatan.js";
+import { jalur, rencana, drains } from "./jalur.js";
 import { Land, SEA } from "./land.js";
 import { Glow } from "./glow.js";
 import { stone, cliff, stack } from "./stone.js";
 import { plants } from "./plants.js";
 import { props, wires } from "./things.js";
 const TAU = Math.PI * 2;
-// what stands where along the coast road: metre, metres right of the middle, size
-// how close to the middle of the road the foot of each buttress comes
-const CLEAR = {
-  cliffA: [5.9, 5.7, 6.4, 5.6, 5.9, 5.9],
-  cliffD: [5.2, 5.2, 5.3, 5.4, 5.1, 5.3, 5.2],
-  cliffB: [6.5, 6.1, 5.9, 6.4, 6.6, 6.3, 5.6, 6.3, 6.3],
-  cliffC: [6.4, 5.6],
-  faceA: [15.3, 27.8, 13.2, 19.1, 19.1, 23, 12.8, 10.7, 15.1, 13.2],
-  faceB: [12.4, 6.7, 19.3],
+// the rock faces: how wide they are, how close to the middle of the road their foot may come, how far apart they stand
+const FACES = {
+  cliffA: [5.7, 6.4, 0.7, 0.84],
+  cliffB: [9.5, 6.6, 0.86, 1.08],
+  cliffC: [13.5, 6.8, 0.8, 0.95],
+  cliffD: [6.2, 6.2, 0.68, 0.84],
 };
-const LAYOUT = {
-  cliffs: {
-    cliffA: [
-      [71, 7.6, 0.74],
-      [118, 7.4, 0.78],
-      [227, 8, 0.7],
-      [536, 7.5, 0.76],
-      [605, 7.7, 0.69],
-      [685, 7.8, 0.84],
-    ],
-    cliffD: [
-      [64, 7.6, 0.69],
-      [92, 7.6, 0.72],
-      [163, 7.6, 0.68],
-      [529, 7.9, 0.66],
-      [561, 7.4, 0.67],
-      [676, 8.1, 0.75],
-      [724, 7.4, 0.67],
-    ],
-    cliffB: [
-      [20, 9.7, 1.06],
-      [105, 9.2, 1],
-      [140, 9.3, 1.09],
-      [217, 9.1, 0.9],
-      [242, 9.1, 0.97],
-      [549, 9.3, 0.99],
-      [576, 9.3, 1.11],
-      [618, 9, 0.9],
-      [711, 8.7, 0.88],
-    ],
-    cliffC: [
-      [189, 9.8, 0.82],
-      [655, 9, 0.83],
-    ],
-    faceA: [
-      [153, 17.3, 0.91],
-      [186, 29.6, 1.01],
-      [198, 15.6, 1.47],
-      [554, 20.9, 0.88],
-      [652, 21.3, 1.4],
-      [675, 25, 1.41],
-      [691, 14, 0.77],
-      [754, 12.8, 1.17],
-      [862, 21, 1.6],
-      [925, 14.6, 1.03],
-    ],
-    faceB: [
-      [595, 13, 0.83],
-      [599, 8.2, 1.92],
-      [619, 20.4, 1.45],
-    ],
-  },
-  poles: { from: 18, every: 41, n: 29, u: 5.15 },
-  signL: [
-    [165, 4.9],
-    [345, 4.9],
-    [632, 4.9],
-    [750, 4.9],
-  ],
-  signR: [
-    [32, 4.9],
-    [462, 4.9],
-  ],
-  chevL: [
-    [409, 4.8],
-    [419, 4.8],
-    [430, 4.8],
-    [440, 4.8],
-    [451, 4.8],
-    [461, 4.8],
-  ],
-  chevR: [
-    [520, -4.6],
-    [532, -4.6],
-    [545, -4.6],
-    [557, -4.6],
-    [569, -4.6],
-    [581, -4.6],
-    [594, -4.6],
-    [606, -4.6],
-  ],
-  flag: [-13, 1, 14].flatMap((d) => [
-    [FINISH + d, -5.3],
-    [FINISH + d, 4.5],
-  ]),
-  stacks: STACKS(),
+// what stands where along the road is worked out from the road itself: arrow boards round the outside of the sharp bends, warnings before them, rock where the slope is cut high, stacks in the surf below the cliffs
+const layout = (path, land, R) => {
+  const bends = [],
+    free = (s, u, m = 7) =>
+      !onBridge(s) &&
+      ![...parcels, ...yards].some(
+        ([q, v, , half]) => v * u > 0 && Math.abs(q - s) < m + (half || 5),
+      );
+  let q = null;
+  for (let s = 0; s < path.len; s += 2) {
+    const k = path.at(s).k;
+    if (Math.abs(k) > 1 / 125) {
+      if (!q || Math.sign(k) !== q.o)
+        bends.push((q = { a: s, b: s, k: 0, o: Math.sign(k) }));
+      q.b = s;
+      q.k = Math.max(q.k, Math.abs(k));
+    } else q = null;
+  }
+  const o = {
+    cliffs: { cliffA: [], cliffB: [], cliffC: [], cliffD: [], faceA: [], faceB: [] },
+    poles: { from: 18, every: 41, u: 5.15 },
+    signL: [],
+    signR: [],
+    chevL: [],
+    chevR: [],
+    flag: [-13, 1, 14].flatMap((d) => [
+      [FINISH + d, -5.3],
+      [FINISH + d, 4.5],
+    ]),
+    stacks: [],
+  };
+  for (const b of bends) {
+    // chevL points left and stands on the right, outside a left bend
+    for (let s = b.a - 4; s < b.b + 6; s += 11)
+      if (!onBridge(s) && free(s, -b.o, 4))
+        o[b.o > 0 ? "chevR" : "chevL"].push([s, b.o > 0 ? -4.75 : 4.8]);
+    const s = b.a - 62;
+    if (s > 20 && free(s, -1, 3)) o[b.o > 0 ? "signR" : "signL"].push([s, -5]);
+  }
+  // rock where the ground beside the road rises steeply out of the ditch
+  for (const e of [1, -1]) {
+    let s = 24;
+    while (s < path.len - 20) {
+      const h = Math.min(
+        ...[-4, 0, 4].map((d) => profile(s + d, e * 9.5)),
+      );
+      if (h < 3.6 || !free(s, e)) {
+        s += 3;
+        continue;
+      }
+      const k =
+          ["cliffD", "cliffA", "cliffB", "cliffC"][
+            Math.floor(R() * (h > 5.6 ? 4 : 2))
+          ],
+        [w, lead, z0, z1] = FACES[k],
+        z = mix(z0, z1, R());
+      o.cliffs[k].push([s, e * (lead + 2), z, lead + R() * 0.7]);
+      if (R() < 0.42 && profile(s, e * 19) > 9)
+        o.cliffs[R() < 0.7 ? "faceA" : "faceB"].push([
+          s + 5 + R() * 6,
+          e * (15 + R() * 8),
+          0.8 + R() * 0.8,
+          12 + R() * 9,
+        ]);
+      s += w * z * (1.02 + R() * 1.2) + (R() < 0.3 ? 9 + R() * 22 : 0);
+    }
+  }
+  // needles in the surf, on the seaward side of points and cliffs
+  for (let s = 1080; s < path.len - 40 && o.stacks.length < 19; s += 190) {
+    const p = path.at(s);
+    for (let d = 40; d < 620; d += 7) {
+      const x = p.x - Math.cos(p.h) * d,
+        y = p.y + Math.sin(p.h) * d;
+      if (land.wide(x, y) > SEA - 2.2) continue;
+      const n = 1 + Math.floor(R() * 2.4);
+      let a = 0;
+      for (let i = 0; i < n && o.stacks.length < 19; i++) {
+        const r = (15 + R() * 8) * Math.pow(0.5, i),
+          out = i ? 9 + R() * 14 : 16 + R() * 30;
+        a += i ? r + 9 : 0;
+        o.stacks.push([
+          x - Math.cos(p.h) * out + Math.sin(p.h) * a,
+          y + Math.sin(p.h) * out + Math.cos(p.h) * a,
+          r,
+          r * (1.25 + R() * 0.75),
+        ]);
+      }
+      break;
+    }
+  }
+  return o;
 };
-function STACKS() {
-  return [
-    [593.1, 1251.4, 13.5, 37],
-    [623.4, 1237.9, 7.5, 33.3],
-    [650, 1226, 6.5, 27],
-    [706, 1334, 16.8, 24],
-    [681, 1112, 5.3, 14],
-    [566, 1262, 7.4, 9],
-    [495.5, 1545.1, 16.1, 19.9],
-    [514.5, 1518.9, 16.1, 19.9],
-    [455, 1508, 8.6, 30],
-    [752, 1452, 11.5, 31],
-    [432, 1192, 6.7, 8],
-    [672, 1318, 5, 7],
-    [-625.4, 1385.8, 23.8, 57],
-    [-660.6, 1364.2, 23.8, 57],
-    [-512, 1420, 11, 46],
-    [-657.4, 1234.1, 12.3, 12.3],
-    [-678.6, 1229.9, 12.3, 12.3],
-    [-228.2, 1487.2, 17.7, 40],
-    [-187.9, 1501.9, 9.9, 32],
-    [-150, 1520, 9.6, 17],
-  ];
-}
 // how many trees, bushes and crags stand in every 30 m of road (a word) and in every strip to its sides (a letter: 0-9a-z), after what d has there
 const STRIP = [-200, -60, -40, -25, -15, -10, -7, 7, 10, 15, 25, 40, 60, 200],
   DENSE = {
@@ -151,12 +132,20 @@ const UL = [
   -130, -90, -60, -42, -30, -21, -15, -11, -8, -6, -4.4, -2, 2, 4.4, 6, 8, 11,
   15, 21, 30, 45,
 ];
+// the pictures of the surroundings that shiny things mirror, apart from the rest: they take a while and need nothing but the shape of the land
+export const mirrors = (sky) => {
+  const path = new Path(),
+    G = new Glow(new Land(path, { hillAt, ledgeAt, profile }), sky);
+  G.rasters();
+  const ns = Math.ceil(path.len / 20) + 1;
+  return { w: 64, h: 32, layers: ns * 6, data: G.env(path, ns) };
+};
 export async function raise(sky, say = () => {}) {
   const path = new Path(),
     R = dice(4711),
     W = new Store(1 << 25),
     P = new Store(1 << 23),
-    WJ = { mesh: {}, inst: {}, cliff: {}, ns: 61 },
+    WJ = { mesh: {}, inst: {}, cliff: {}, ns: Math.ceil(path.len / 20) + 1 },
     PJ = {};
   const T0 = performance.now(),
     took = [];
@@ -166,6 +155,7 @@ export async function raise(sky, say = () => {}) {
   };
   await lap("Shaping the land");
   const land = new Land(path, { hillAt, ledgeAt, profile }),
+    LAYOUT = layout(path, land, dice(915)),
     G = new Glow(land, sky);
   G.rasters();
   await lap("Following the light");
@@ -199,7 +189,7 @@ export async function raise(sky, say = () => {}) {
   {
     const U = [-4.1, -3.75, -2.48, -1.24, 0, 1.24, 2.48, 3.75, 4.1],
       ds = 0.5,
-      rows = 2418,
+      rows = path.n,
       n = rows * 9;
     const f = lit(n, (f, l) => {
       for (let j = 0; j < rows; j++) {
@@ -248,7 +238,7 @@ export async function raise(sky, say = () => {}) {
     ["terrR", 1, cols(55, 1.045), 0.6],
     ["terrL", -1, cols(60, 1.066), 0.6],
   ]) {
-    const rows = 2013,
+    const rows = Math.floor((path.len - 1) / ds) + 1,
       nc = C.length,
       n = rows * nc,
       X = new Float32Array(n * 3),
@@ -268,7 +258,7 @@ export async function raise(sky, say = () => {}) {
           y = p.y - q * u;
         X[o] = x;
         X[o + 1] = y;
-        X[o + 2] = land.by(s, u, x, y);
+        X[o + 2] = land.by(s, onBridge(s) && i < 1 ? sg * 4.13 : u, x, y);
         if (i)
           r += Math.hypot(
             X[o] - X[o - 3],
@@ -342,21 +332,21 @@ export async function raise(sky, say = () => {}) {
         const o = [];
         for (let v = a; v <= b; v += c) o.push(v);
         let d = c;
-        for (let v = a; v > lo; ) {
+        for (let v = a; v > lo;) {
           d *= rl;
           v -= d;
           o.unshift(v);
         }
         d = c;
-        for (let v = o[o.length - 1]; v < hi; ) {
+        for (let v = o[o.length - 1]; v < hi;) {
           d *= rh;
           v += d;
           o.push(v);
         }
         return o;
       },
-      AX = axis(x0 - 60, x1 + 150, 8, -2300, 15500, 1.09, 1.03),
-      AY = axis(y0 - 50, y1 + 130, 8, -2600, 24000, 1.07, 1.027),
+      AX = axis(x0 - 110, x1 + 150, 8, x0 - 15000, x1 + 17000, 1.045, 1.022),
+      AY = axis(y0 - 150, y1 + 130, 8, y0 - 16000, y1 + 15000, 1.022, 1.03),
       nx = AX.length,
       ny = AY.length,
       n = nx * ny,
@@ -374,7 +364,7 @@ export async function raise(sky, say = () => {}) {
           const q = land.locate(x, y);
           if (!q.beyond && q.s > 2 && q.s < path.len - 4) {
             const m = Math.min(
-              q.u > 0 ? 40 : 110,
+              q.u > 0 ? 62 : 110,
               land.lim[q.u > 0 ? 1 : 0][q.k],
             );
             D[k] = Math.abs(q.u);
@@ -466,6 +456,55 @@ export async function raise(sky, say = () => {}) {
       ni: I.length,
     };
   }
+  // ---------- the bridges, the ground below them and the water that runs through
+  {
+    const { m, bed } = bridges({ path, land }),
+      put = (name, q, light, sun) => {
+        WJ.mesh[name] = {
+          off: W.put(
+            lit(q.n, (f, l) => {
+              for (let i = 0; i < q.n; i++) {
+                const v = q.v.slice(i * 10, i * 10 + 10);
+                f.set(v, i * 12);
+                l(i, light(v), sun(v));
+              }
+            }),
+          ),
+          n: q.n,
+          stride: 48,
+          ioff: W.put(Uint32Array.from(q.i)),
+          ni: q.i.length,
+        };
+      },
+      by = (v) => {
+        const q = land.locate(v[0], v[1]);
+        return G.at(q.s, clamp(q.u, -9, 9), v[3], v[4], v[5], L3);
+      },
+      deck = (v) => path.at(land.locate(v[0], v[1]).s).z;
+    // the light was taken at the height of the ground beside the bridge. below the deck there is less of it, over the deck more
+    put(
+      "jembatan",
+      m,
+      (v) => {
+        const e = by(v),
+          k = v[2] > deck(v) - 0.2 ? 1.12 : v[5] < -0.4 ? 0.34 : 0.7;
+        return e.map((x) => x * k);
+      },
+      (v) => G.sunAt(v[0], v[1], v[2] + (v[2] > deck(v) - 0.4 ? 0.6 : 0)),
+    );
+    put(
+      "bed",
+      bed,
+      (v) => by(v).map((x) => x * 0.4),
+      () => 0,
+    );
+    put(
+      "sungai",
+      water(),
+      () => G.soft(open, 0, 0, 1, 0, L3),
+      (v) => G.sunAt(v[0], v[1], v[2] + 0.4),
+    );
+  }
   // ---------- rocks in the surf
   const grown = (m, sun) => {
     m.smooth();
@@ -504,7 +543,7 @@ export async function raise(sky, say = () => {}) {
     const m = new Mesh(),
       na = 48,
       nr = 26,
-      O = [230, 330];
+      O = RUN.MIDDLE;
     for (let j = 0; j <= nr; j++) {
       const r = j ? 18 * Math.pow(42000 / 18, (j - 1) / (nr - 1)) : 0;
       for (let i = 0; i < na; i++) {
@@ -598,7 +637,7 @@ export async function raise(sky, say = () => {}) {
       f = new Float32Array(n * 7),
       b = new Uint8Array(f.buffer),
       h = new Uint16Array(f.buffer),
-      bins = new Array(305).fill(n);
+      bins = new Array(Math.ceil(path.len / 4) + 1).fill(n);
     for (let i = 0; i < n; i++) {
       const q = list[i],
         o = i * 28;
@@ -611,11 +650,12 @@ export async function raise(sky, say = () => {}) {
       h[i * 14 + 10] = half(l[0]);
       h[i * 14 + 11] = half(l[1]);
       h[i * 14 + 12] = half(l[2]);
-      h[i * 14 + 13] = half(q.v);
+      // the fourth number is the sun, or for what follows the grade of the road how steep that is, see inst() in shaders.js
+      h[i * 14 + 13] = half(q.g === undefined ? q.v : 1.75 + clamp(q.g, -0.24, 0.24));
     }
     if (!all) {
       let i = 0;
-      for (let c = 0; c < 305; c++) {
+      for (let c = 0; c < bins.length; c++) {
         while (i < n && list[i].s < c * 4) i++;
         bins[c] = i;
       }
@@ -645,7 +685,8 @@ export async function raise(sky, say = () => {}) {
   };
   // cliffs first: they keep the plants off
   await lap("Setting the scene");
-  const taken = [];
+  const plan = rencana(path, land),
+    taken = [...plan.taken];
   for (const [k, l] of Object.entries(LAYOUT.cliffs)) {
     const big = PJ[k],
       small = PJ[k + "1"],
@@ -659,9 +700,9 @@ export async function raise(sky, say = () => {}) {
       wide = Math.max(...C.m.v.filter((_, i) => i % 10 === 0));
     let deep = 0;
     for (let i = 1; i < C.m.v.length; i += 10) deep = Math.max(deep, C.m.v[i]);
-    l.forEach(([s, u0, z], i) => {
+    l.forEach(([s, u0, z, lead], i) => {
       const p = path.at(s),
-        lead = CLEAR[k][i],
+        sg = Math.sign(u0),
         u = (() => {
           const V = C.m.v,
             ch = Math.cos(p.h),
@@ -674,24 +715,24 @@ export async function raise(sky, say = () => {}) {
             for (let v = 0; v < C.m.n; v += 41) {
               const a = v * 10;
               if (V[a + 2] * z < 0.4 || V[a + 2] * z > 5) continue;
-              const X = x + (V[a + 1] * ch - V[a] * sh) * z,
-                Y = y - (V[a] * ch + V[a + 1] * sh) * z,
+              const X = x + (V[a + 1] * ch - V[a] * sh) * z * sg,
+                Y = y - (V[a] * ch + V[a + 1] * sh) * z * sg,
                 q = land.locate(X, Y);
-              if (q.u < lo) lo = q.u;
+              if (q.u * sg < lo) lo = q.u * sg;
             }
             if (lo > 90) break;
-            u += lead - lo;
+            u += (lead - lo) * sg;
           }
           return u;
         })(),
-        t = Math.atan2(-Math.cos(p.h), -Math.sin(p.h)),
+        t = Math.atan2(-Math.cos(p.h) * sg, -Math.sin(p.h) * sg),
         c = Math.cos(t),
         q = Math.sin(t),
         x = p.x + Math.cos(p.h) * u,
         y = p.y - Math.sin(p.h) * u,
         foot = Math.min(
           land.h(x, y),
-          land.h(x - Math.cos(p.h) * z, y + Math.sin(p.h) * z),
+          land.h(x - Math.cos(p.h) * z * sg, y + Math.sin(p.h) * z * sg),
         ),
         T = (((t / TAU) % 1) + 1) % 1,
         tq = Math.round(T * 256) & 255,
@@ -706,8 +747,9 @@ export async function raise(sky, say = () => {}) {
       taken.push([
         s - wide * z * 0.82,
         s + wide * z * 0.82,
-        u - 1.1 * z,
-        u + deep * z * 0.62,
+        ...(sg > 0
+          ? [u - 1.1 * z, u + deep * z * 0.62]
+          : [u - deep * z * 0.62, u + 1.1 * z]),
       ]);
       let o = i * each * 4;
       for (const m of [C, D]) {
@@ -719,7 +761,7 @@ export async function raise(sky, say = () => {}) {
             Z = foot - 0.15 + V[a + 2] * z,
             nx = V[a + 3] * cc - V[a + 4] * qq,
             ny = V[a + 3] * qq + V[a + 4] * cc,
-            e = G.at(s, u - 1.5, nx, ny, V[a + 5], L3),
+            e = G.at(s, u - 1.5 * sg, nx, ny, V[a + 5], L3),
             w = m.occ[v] * (0.55 + 0.45 * sst(0, 2.2, V[a + 2] * z));
           lb[o] = half(e[0] * w);
           lb[o + 1] = half(e[1] * w);
@@ -743,9 +785,23 @@ export async function raise(sky, say = () => {}) {
   for (const [s, u] of parcels) {
     taken.push([s - 5.6, s + 5.6, ...(u > 0 ? [4, 15] : [-15, -4])]);
   }
-  taken.push([286, 294, 4, 15], [260, 405, 4, 5.14], [880, 1085, 4, 5.14]);
+  for (const [s, side, w, half] of yards)
+    taken.push([s - half, s + half, ...(side > 0 ? [4, 6 + w] : [-6 - w, -4])]);
+  taken.push(
+    ...BRIDGES.map(([a, b]) => [a - 4, b + 4, -5.6, 5.6]),
+    ...drains.map(([a, b]) => [a, b, 4, 5.14]),
+  );
+  // looked up by the ten metres of road they lie in: hundreds of thousands of places ask
+  const rows = Array.from({ length: Math.ceil(path.len / 10) + 1 }, () => []);
+  for (const q of taken)
+    for (
+      let i = Math.max(0, Math.floor((q[0] - 2) / 10));
+      i <= Math.min(rows.length - 1, Math.floor((q[1] + 2) / 10));
+      i++
+    )
+      rows[i].push(q);
   const free = (s, u, m = 0) =>
-    !taken.some(
+    !rows[Math.floor(clamp(s, 0, path.len) / 10)].some(
       (q) => s > q[0] - m && s < q[1] + m && u > q[2] - m && u < q[3] + m,
     );
   const slope = (s, u) => {
@@ -768,13 +824,15 @@ export async function raise(sky, say = () => {}) {
       size,
       { gate = () => 1, dz = 0, lean = 0, ao = 1, off = 0, clear = 0.2 } = {},
     ) => {
+      // Retain the dense scanned verge while bounding far-instance cost.
+      n = Math.round((n * path.len) / 1430);
       const sum = [];
       let a = 0;
       for (const v of w) sum.push((a += v));
       const out = [];
       let tries = 0;
       while (out.length < n && tries++ < n * 14) {
-        const s = R() * 1207,
+        const s = R() * (path.len - 1),
           q = R() * a,
           j = sum.findIndex((v) => q < v),
           u =
@@ -853,14 +911,19 @@ export async function raise(sky, say = () => {}) {
     { gate = () => 1, dz = 0, lean = 0, clear = 0, least = 6 } = {},
   ) => {
     const L = kinds.map(() => []);
-    DENSE[name].split(" ").forEach((w, k) =>
+    const pattern = DENSE[name].split(" ");
+    Array.from(
+      { length: Math.ceil(path.len / 30) },
+      (_, i) =>
+        pattern[(i + 13 * Math.floor(i / pattern.length)) % pattern.length],
+    ).forEach((w, k) =>
       [...w].forEach((c, j) => {
         let n = parseInt(c, 36);
         for (let t = 0; n > 0 && t < n * 40 + 40; t++) {
           const s = (k + R()) * 30,
             u = mix(STRIP[j], STRIP[j + 1], R());
           if (
-            s > 1207 ||
+            s > path.len - 1 ||
             Math.abs(u) < least ||
             Math.abs(u) > land.lim[u > 0 ? 1 : 0][Math.round(s * 2)] * 0.97 ||
             !free(s, u, clear)
@@ -953,10 +1016,12 @@ export async function raise(sky, say = () => {}) {
   // poles with their wires, signs, arrow boards, the sails at the finish
   const square = (s, u, o = {}) => near(s, u, 1, -path.at(s).h, -0.02, o),
     O = LAYOUT.poles,
-    pole = Array.from({ length: O.n }, (_, i) =>
-      square(O.from + i * O.every, O.u, {
-        lean: 128 + Math.round((R() - 0.5) * 3),
-      }),
+    pole = Array.from(
+      { length: Math.floor((path.len - O.from) / O.every) + 1 },
+      (_, i) =>
+        square(O.from + i * O.every, O.u, {
+          lean: 128 + Math.round((R() - 0.5) * 3),
+        }),
     );
   WJ.mesh.wires = W.mesh(wires(pole.map((q) => ({ ...q }))));
   WJ.inst.wires = { off: 0, n: 1, bins: [] };
@@ -966,11 +1031,10 @@ export async function raise(sky, say = () => {}) {
       k,
       LAYOUT[k].map(([s, u]) => {
         const q = square(s, u);
-        if (k === "signL" && s > 700) q.k = 1.3;
         return q;
       }),
     );
-  jalur({ own, near, set, path, land });
+  jalur({ near, set, path, land, plan });
   // ---------- scrub and trees on the hills, as pictures
   await lap("Planting the hills");
   {
@@ -983,7 +1047,7 @@ export async function raise(sky, say = () => {}) {
     let got = 0,
       tries = 0;
     while (got < want && tries++ < want * 6) {
-      const s = R() * 1200,
+      const s = R() * (path.len - 1),
         sea = R() < 0.22,
         d = sea
           ? mix(26, 230, R() * R())
@@ -1026,7 +1090,7 @@ export async function raise(sky, say = () => {}) {
   {
     const U = [-3.6, -1.2, 1.2, 3.6],
       H = [0.22, 1.25],
-      n = 404,
+      n = Math.ceil(path.len / 3) + 1,
       o = new Uint32Array(n * 2 * 4 * 6),
       D = [
         [1, 0, 0],
@@ -1040,7 +1104,7 @@ export async function raise(sky, say = () => {}) {
       for (let h = 0; h < 2; h++)
         for (let j = 0; j < 4; j++)
           for (let k = 0; k < 6; k++) {
-            const c = G.at(Math.min(i * 3, 1205), U[j], ...D[k], L3),
+            const c = G.at(Math.min(i * 3, path.len - 1), U[j], ...D[k], L3),
               low = h ? 1 : k === 5 ? 0.8 : 0.93;
             o[((i * 2 + h) * 4 + j) * 6 + k] = e9(
               c[0] * low,
@@ -1050,8 +1114,6 @@ export async function raise(sky, say = () => {}) {
           }
     WJ.probes = { ds: 3, n, u: U, h: H, off: W.put(o), len: o.byteLength };
   }
-  const env = G.env(path, WJ.ns);
-  WJ.env = { off: W.put(env), w: 64, h: 32, layers: WJ.ns * 6 };
   // how deep the water is near the shore, 8 km square round (1500,1500), two metres of the map to a hundredth
   {
     const N = 1024,
@@ -1063,7 +1125,7 @@ export async function raise(sky, say = () => {}) {
     for (let j = 0; j < M; j++)
       for (let i = 0; i < M; i++) {
         const x = i * cx - 2500;
-        if (x > -930) H[j * M + i] = land.wide(x, j * cx - 2500);
+        H[j * M + i] = land.wide(x, j * cx - 2500);
       }
     for (let j = 0; j < N; j++)
       for (let i = 0; i < N; i++) {
@@ -1077,10 +1139,9 @@ export async function raise(sky, say = () => {}) {
           fb = b - ib,
           o = ib * M + ia;
         if (
-          (x > -900 &&
-            (H[o] * (1 - fa) + H[o + 1] * fa) * (1 - fb) +
-              (H[o + M] * (1 - fa) + H[o + M + 1] * fa) * fb >
-              SEA - 0.5) ||
+          (H[o] * (1 - fa) + H[o + 1] * fa) * (1 - fb) +
+            (H[o + M] * (1 - fa) + H[o + M + 1] * fa) * fb >
+            SEA - 0.5 ||
           LAYOUT.stacks.some(
             (q) => Math.hypot(q[0] - x, q[1] - y) < q[2] * 1.05,
           )

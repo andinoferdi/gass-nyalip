@@ -1,7 +1,8 @@
 // The car one drives and the person at its wheel. Every form is a formula for a solid that skin() covers with triangles, or a profile turned round an axle: no model file is read.
 // Measures in metres. x to the right, y forward, z up, the origin on the road between the axles.
 import { Mesh, Store, clamp, mix, sst, vn3 } from "./kit.js";
-import { skin, smin, smax, box, ell, limb, grad } from "./net.js";
+import { skin, smin, smax, box, ell, limb } from "./net.js";
+import { nrm, cross, sub } from "../world.js";
 // what a corner belongs to: the shader gives each its own surface
 export const K = {
   paint: 0,
@@ -113,46 +114,34 @@ const quick = (P) => {
 };
 // ---------- the body of the car
 const Top = quick([
-    [-1.97, 0.52],
-    [-1.84, 0.655],
-    [-1.6, 0.755],
-    [-1.25, 0.825],
-    [-0.85, 0.862],
-    [-0.55, 0.872],
-    [0.45, 0.868],
-    [0.8, 0.838],
-    [1.15, 0.775],
-    [1.45, 0.695],
-    [1.7, 0.6],
-    [1.88, 0.5],
-    [1.99, 0.41],
+    [-1.97, 0.845],
+    [-1.82, 0.949],
+    [-1.44, 0.967],
+    [-0.57, 0.925],
+    [0.44, 0.887],
+    [1.05, 0.864],
+    [1.49, 0.811],
+    [1.87, 0.739],
+    [1.99, 0.676],
   ]),
   Low = quick([
-    [-1.97, 0.36],
-    [-1.75, 0.27],
-    [-1.35, 0.205],
-    [0, 0.185],
-    [1.35, 0.195],
-    [1.7, 0.225],
-    [1.99, 0.31],
+    [-1.97, 0.26],
+    [-1.5, 0.21],
+    [0, 0.174],
+    [1.6, 0.192],
+    [1.99, 0.238],
   ]),
   Wide = quick([
-    [-1.97, 0.5],
-    [-1.84, 0.62],
-    [-1.5, 0.715],
-    [-1, 0.752],
-    [0, 0.765],
-    [0.9, 0.745],
-    [1.4, 0.685],
-    [1.75, 0.575],
-    [1.99, 0.43],
+    [-1.97, 0.624],
+    [-1.88, 0.736],
+    [-1.63, 0.799],
+    [-1.21, 0.819],
+    [-0.53, 0.812],
+    [0.33, 0.811],
+    [1.15, 0.82],
+    [1.66, 0.784],
+    [1.99, 0.629],
   ]);
-const W0 = [0.592, 1.585, 0.59],
-  W1 = [0.61, 0.62, 0.575],
-  W2 = [0.632, -0.35, 0.56],
-  W3 = [0.622, -0.42, 0.575],
-  W4 = [0.6, -1.12, 0.6],
-  W5 = [0.54, -1.62, 0.56];
 export function hull(x, y, z) {
   const ax = Math.abs(x),
     yy = clamp(y, -1.97, 1.99),
@@ -163,7 +152,7 @@ export function hull(x, y, z) {
     h = (t - b) / 2,
     u = ax / w,
     v = Math.abs(z - m) / h,
-    n = 3.4 - 1.0 * sst(1.0, 1.95, Math.abs(yy)),
+    n = 5.7 - 1.3 * sst(1.4, 1.95, Math.abs(yy)),
     A = u > 1e-6 ? Math.exp(n * Math.log(u)) : 0,
     B = v > 1e-6 ? Math.exp(n * Math.log(v)) : 0,
     S = A + B;
@@ -176,16 +165,12 @@ export function hull(x, y, z) {
       gz = (k * B) / (v + 1e-6) / h;
     d = (G - 1) / Math.sqrt(gx * gx + gz * gz);
   }
-  d = smax(d, Math.abs(y - 0.01) - 1.975, 0.2);
-  // wings: they begin behind the lamps, run back over the wheels and sink into the doors
-  let f = limb(ax, y, z, W0, W1, 0.188, 0.17);
-  f = smin(f, limb(ax, y, z, W1, W2, 0.17, 0.14), 0.08);
-  const r = smin(
-    limb(ax, y, z, W3, W4, 0.15, 0.196),
-    limb(ax, y, z, W4, W5, 0.196, 0.178),
-    0.06,
-  );
-  d = smin(d, smin(f, r, 0.1), 0.15);
+  d = smax(d, Math.abs(y - 0.01) - 1.975, 0.075);
+  // A pressed character line and the rising crease over the rear wheel.
+  d -=
+    0.009 *
+    Math.exp(-(((z - 0.733 + 0.026 * y) / 0.03) ** 2)) *
+    sst(0.65, 0.79, ax);
   // the floor is flat, sills tuck under
   d = smax(d, 0.178 - z, 0.05);
   return d;
@@ -212,21 +197,9 @@ export function shell(x, y, z) {
       c = Math.max(r - 0.372, 0.455 - ax);
     d = smax(d, -c, 0.014);
   }
-  // mouth in the nose
-  d = smax(
-    d,
-    -Math.max(ell(x, y - 1.99, z - 0.425, 0.335, 0.2, 0.082), -(y - 1.8)),
-    0.018,
-  );
-  // two low humps behind the seats carry the line of the head on to the tail
   return d;
 }
-const humps = (x, y, z) => {
-  const ax = Math.abs(x) - 0.33;
-  return ell(ax, y + 1.02, z - 0.79, 0.175, 0.52, 0.165);
-};
-export const coach = (x, y, z) =>
-  smin(shell(x, y, z), Math.max(humps(x, y, z), y + 0.63), 0.07);
+export const coach = shell;
 const pad = (x, y, z) => {
   const q = box(
       x,
@@ -405,12 +378,12 @@ export const face = (x, y, z) => {
   );
   d = smin(
     d,
-    limb(X, Y, Z, [0, 0.086, 0.022], [0, 0.108, -0.0205], 0.0072, 0.0112),
+    limb(X, Y, Z, [0, 0.086, 0.022], [0, 0.103, -0.0205], 0.0086, 0.0118),
     0.013,
   );
   d = smin(
     d,
-    ell(X - 0.0115, Y - 0.0945, Z + 0.0265, 0.008, 0.0105, 0.0072),
+    ell(X - 0.012, Y - 0.093, Z + 0.0265, 0.009, 0.0105, 0.0072),
     0.008,
   );
   d = smax(
@@ -461,65 +434,21 @@ export const face = (x, y, z) => {
   );
   return d;
 }; // ears
-const helm = (x, y, z) => {
-  const X = Math.abs(x - SK[0]),
+// Crop the hair at the temples, let the fringe sweep to the left.
+const hair = (x, y, z) => {
+  const X = x - SK[0],
     Y = y - SK[1],
-    Z = z - SK[2],
-    o = ell(X, Y + 0.016, Z - 0.034, 0.121, 0.144, 0.124),
-    i = ell(X, Y + 0.012, Z - 0.03, 0.096, 0.117, 0.101);
-  let d = smax(o, -i, 0.01);
-  const front = box(X, Y - 0.15, Z + 0.03, 0.3, 0.128, 0.1, 0.045);
-  d = smax(d, -front, 0.014);
-  d = smax(d, -0.082 - Z - 0.3 * (Y + 0.02) * 0, 0.014);
-  d = smax(d, -(Z + 0.03 + 0.62 * (Y + 0.055)) - 0.045, 0.012);
-  return d;
-};
-const lining = (x, y, z) => {
-  const X = Math.abs(x - SK[0]),
-    Y = y - SK[1],
-    Z = z - SK[2],
-    o = ell(X, Y + 0.012, Z - 0.03, 0.0965, 0.1175, 0.1015),
-    i = ell(X, Y + 0.012, Z - 0.03, 0.0765, 0.097, 0.087);
-  let d = smax(o, -i, 0.006);
-  d = smax(d, -box(X, Y - 0.15, Z + 0.03, 0.3, 0.12, 0.094, 0.04), 0.006);
-  d = smax(d, -0.074 - Z, 0.008);
-  return smin(
-    d,
-    smax(
-      limb(
-        X,
-        Y,
-        Z,
-        [0.074, 0.018, -0.04],
-        [0.022, 0.04, -0.128],
-        0.0085,
-        0.0085,
-      ),
-      Math.abs(X * 0 + Y - 0.018 - (Z + 0.04) * -0.25) - 0.012,
-      0.003,
-    ),
-    0.002,
-  );
-};
-const glasses = (x, y, z) => {
-  const X = Math.abs(x - SK[0]),
-    Y = y - SK[1],
-    Z = z - SK[2],
-    cv = 0.1035 - 0.0032 * (X / 0.02) ** 2 * 0.55,
-    l = smax(
-      Math.abs(Y - cv + (Z - 0.008) * 0.12) - 0.0016,
-      box(
-        X - 0.0335,
-        0,
-        Z - 0.007 - 0.05 * (X - 0.03),
-        0.0265,
-        0.1,
-        0.02,
-        0.013,
-      ),
-      0.002,
-    );
-  return l;
+    Z = z - SK[2];
+  const crown = ell(X, Y + 0.019, Z - 0.046, 0.088, 0.107, 0.09);
+  const fringe = ell(X + 0.018, Y - 0.039, Z - 0.09, 0.069, 0.058, 0.039);
+  const line =
+    Z -
+    0.009 -
+    0.71 * Y -
+    0.12 * X +
+    0.004 * Math.sin(98 * X) +
+    0.004 * vn3(X * 95, Y * 110, Z * 140);
+  return smax(smin(crown, fringe, 0.019), -line, 0.009);
 };
 const frame = (x, y, z) => {
   const X = Math.abs(x - SK[0]),
@@ -751,16 +680,318 @@ const lathe = (P, m, occ = 1) => {
       M.quad(j * N + i, j * N + i + 1, (j + 1) * N + i + 1, (j + 1) * N + i);
   return M;
 };
-// goes from outside along a way until the coachwork is met
-const meet = (p, d) => {
-  const q = p.slice();
-  for (let i = 0; i < 90; i++) {
-    const s = coach(...q);
-    if (s < 0.0004) break;
-    for (let k = 0; k < 3; k++) q[k] += d[k] * clamp(s * 0.6, 0.0004, 0.05);
+// Five-door city hatch. Glazing, rubber returns and pillars share the same
+// four edges. Sample the crown in metres so both detail levels seal.
+function hatch(F, G, fine) {
+  const coarse = fine > 1;
+  const tube = (kind, points, r, sides = 8) => {
+    const m = new Mesh();
+    m.tube(
+      points,
+      points.map(() => r),
+      coarse ? 5 : sides,
+      () => [0, 0, 1, 0],
+      true,
+    );
+    F.mesh(m, kind, 0);
+  };
+  const strip = (kind, fn, cols, rows, lamp = false) => {
+    const m = new Mesh();
+    const nx = coarse ? Math.max(2, Math.ceil(cols / 3)) : cols;
+    const ny = coarse ? Math.max(2, Math.ceil(rows / 3)) : rows;
+    for (let j = 0; j <= ny; j++)
+      for (let i = 0; i <= nx; i++) {
+        const u = i / nx,
+          v = j / ny;
+        const du = sub(fn(u + 0.001, v), fn(u - 0.001, v));
+        const dv = sub(fn(u, v + 0.001), fn(u, v - 0.001));
+        const normal = nrm(cross(du, dv));
+        const k = m.add(
+          fn(u, v),
+          normal,
+          lamp ? [2 * u - 1, 2 * v - 1, 1, 0] : [u, v, 1, 0],
+        );
+        if (i && j) m.quad(k - nx - 2, k - nx - 1, k, k - 1);
+      }
+    (kind === K.glass ? G : F).mesh(m, kind, 0);
+  };
+  const curve = (kind, fn, radius) =>
+    tube(
+      kind,
+      Array.from({ length: coarse ? 8 : 21 }, (_, i) =>
+        fn(i / (coarse ? 7 : 20)),
+      ),
+      radius,
+    );
+  const blob = (kind, x, y, z, w, d, h, r) => {
+    const sample = (a, b, c) => box(a - x, b - y, c - z, w, d, h, r);
+    const pad = 0.026;
+    F.net(
+      skin(
+        sample,
+        [x - w - pad, y - d - pad, z - h - pad],
+        [x + w + pad, y + d + pad, z + h + pad],
+        Math.min(0.013, Math.max(0.005, r * 0.48)) * fine,
+        { loose: 1.4 },
+      ),
+      kind,
+      0,
+    );
+  };
+  const sideX = (v) => 0.748 - 0.126 * v + 0.025 * Math.sin(Math.PI * v);
+  const aft = (v) => -1.735 + 0.315 * v;
+  const fore = (v) => 0.861 - 0.723 * v;
+  const bottom = (t) => 0.908 - 0.097 * t;
+  const side = (s, t, v) => [
+    s * sideX(v),
+    mix(aft(v), fore(v), t),
+    mix(bottom(t), 1.372, v),
+  ];
+  for (const s of [-1, 1]) {
+    const panel = (kind, a, b) =>
+      strip(kind, (u, v) => side(s, mix(a, b, s > 0 ? u : 1 - u), v), 12, 9);
+    panel(K.paint, 0, 0.092);
+    panel(K.glass, 0.092, 0.491);
+    panel(K.black, 0.491, 0.552);
+    panel(K.glass, 0.552, 0.962);
+    panel(K.paint, 0.962, 1);
+    for (const t of [0.092, 0.491, 0.552, 0.962])
+      curve(K.black, (v) => side(s, t, v), 0.014);
+    for (const v of [0, 1]) curve(K.black, (t) => side(s, t, v), 0.018);
+    // Shoulder and rain channel, including the curved rear quarter.
+    strip(
+      K.paint,
+      (u, v) => {
+        const t = s > 0 ? u : 1 - u,
+          p = side(s, t, 0);
+        return [p[0] + s * 0.051 * (1 - v), p[1], p[2] - 0.162 * (1 - v)];
+      },
+      36,
+      5,
+    );
+    curve(K.paint, (t) => side(s, t, 1), 0.049);
+    for (const y of [-1.12, -0.34]) {
+      const h = 0.795 - 0.033 * y;
+      tube(
+        K.black,
+        [
+          [s * 0.791, y - 0.078, h],
+          [s * 0.808, y, h],
+          [s * 0.791, y + 0.078, h],
+        ],
+        0.023,
+      );
+      tube(
+        K.chrome,
+        [
+          [s * 0.806, y - 0.072, h],
+          [s * 0.824, y, h],
+          [s * 0.806, y + 0.072, h],
+        ],
+        0.013,
+      );
+    }
+    tube(
+      K.black,
+      [
+        [s * 0.738, 0.52, 0.854],
+        [s * 0.83, 0.51, 0.907],
+        [s * 0.9, 0.51, 0.928],
+      ],
+      0.033,
+    );
+    blob(K.paint, s * 0.906, 0.525, 0.94, 0.108, 0.069, 0.057, 0.045);
+    blob(K.black, s * 0.907, 0.466, 0.94, 0.091, 0.017, 0.044, 0.016);
+    tube(
+      K.black,
+      [
+        [s * 0.76, -0.69, 0.243],
+        [s * 0.794, -0.6, 0.213],
+        [s * 0.794, 0.64, 0.213],
+        [s * 0.77, 0.71, 0.23],
+      ],
+      0.027,
+    );
   }
-  return { p: q, n: grad(coach, ...q, 0.012) };
-};
+  for (const s of [-1, 1]) {
+    const pane = (u, v) => {
+      const k = s * (1 - 2 * u),
+        edge = side(1, s > 0 ? 1 : 0, v);
+      return [
+        sideX(v) * k,
+        edge[1] + s * (1 - k * k) * (0.153 - 0.066 * v),
+        edge[2] + (1 - k * k) * (0.046 + 0.014 * v),
+      ];
+    };
+    strip(K.glass, pane, 30, 14);
+    for (const u of [0, 1]) {
+      curve(K.paint, (v) => pane(u, v * 1.027 - 0.026), s > 0 ? 0.049 : 0.078);
+      const [x, y, z] = pane(u, 0);
+      blob(K.black, x, y, z - 0.013, 0.057, 0.089, 0.039, 0.03);
+    }
+    for (const v of [0, 1]) curve(K.black, (u) => pane(u, v), 0.025);
+    strip(
+      K.paint,
+      (u, v) => {
+        const p = pane(u, 0);
+        return [
+          p[0] + (1 - v) * s * 0.045 * (1 - 2 * u),
+          p[1] + s * 0.045 * (1 - v),
+          p[2] - 0.16 * (1 - v),
+        ];
+      },
+      26,
+      6,
+    );
+    const wiper = (u, v) => {
+      const p = pane(u, v);
+      p[1] += s * 0.018;
+      p[2] += 0.012;
+      return p;
+    };
+    for (const u of s > 0 ? [0.07, 0.48] : [0.2]) {
+      tube(K.black, [wiper(u + 0.36, 0.012), wiper(u + 0.19, 0.103)], 0.012);
+      curve(K.black, (t) => wiper(u + t * 0.375, 0.093 + t * 0.039), 0.009);
+    }
+  }
+  strip(
+    K.paint,
+    (u, v) => {
+      const x = 2 * u - 1;
+      return [
+        0.622 * x,
+        mix(aft(1), fore(1), v) + (2 * v - 1) * 0.087 * (1 - x * x),
+        1.372 + (1 - x * x) * (0.06 + 0.043 * Math.sin(v * Math.PI)),
+      ];
+    },
+    32,
+    25,
+  );
+  // Rear visor, high brake light, parcel shelf and head restraints.
+  curve(
+    K.paint,
+    (t) => [
+      1.24 * t - 0.62,
+      -1.497 - 0.073 * Math.sin(t * Math.PI),
+      1.389 + 0.046 * Math.sin(t * Math.PI),
+    ],
+    0.044,
+  );
+  tube(
+    K.tail,
+    [
+      [-0.182, -1.607, 1.429],
+      [0.182, -1.607, 1.429],
+    ],
+    0.013,
+  );
+  tube(
+    K.black,
+    [
+      [0, -1.147, 1.46],
+      [0, -1.34, 1.659],
+    ],
+    0.006,
+  );
+  for (const x of [-0.33, 0.33]) {
+    blob(K.black, x, -0.592, 1.01, 0.124, 0.071, 0.122, 0.058);
+    blob(K.black, x, -1.27, 0.972, 0.122, 0.069, 0.092, 0.052);
+  }
+  blob(K.black, 0, -1.31, 0.85, 0.62, 0.31, 0.069, 0.045);
+  blob(K.black, 0, 0.556, 0.813, 0.619, 0.216, 0.045, 0.035);
+  // Sculpted wraparound lamps. Lens coordinates drive the reflector relief.
+  for (const s of [-1, 1])
+    for (const end of [-1, 1]) {
+      const rear = end < 0;
+      const lens = (t, v, offset) => {
+        // Project the lens onto the stamped corner, including its changing
+        // width at each height. A fixed arc would sink into the quarter panel.
+        const x = (rear ? 0.39 : 0.342) + t * 0.429,
+          y = 2.018 - 0.39 * t ** 3;
+        const z = (rear ? 0.632 : 0.53) + 0.074 * t + (0.174 - 0.042 * t) * v;
+        const dx = 0.08 + 0.86 * t * t,
+          dy = 1 - 0.84 * t * t;
+        let depth = 0;
+        for (let i = 0; i < 12; i++)
+          depth += 0.83 * hull(x - dx * depth, end * (y - dy * depth), z);
+        const proud = 0.012 + offset + 0.009 * Math.sin(Math.PI * v) - depth;
+        return [s * (x + dx * proud), end * (y + dy * proud), z];
+      };
+      const surface = (u, v) => lens(-s * end > 0 ? u : 1 - u, v, 0);
+      strip(rear ? K.tail : K.head, surface, 24, 9, true);
+      for (const v of [0, 1]) curve(K.black, (u) => surface(u, v), 0.011);
+      for (const u of [0, 1]) curve(K.black, (v) => surface(u, v), 0.011);
+      curve(
+        rear ? K.chrome : K.amber,
+        (t) => lens(0.08 + 0.62 * t, 0.36, 0.005),
+        0.015,
+      );
+      if (rear) {
+        curve(K.tail, (t) => lens(0.11 + 0.73 * t, 0.76, 0.003), 0.009);
+        tube(
+          K.amber,
+          [
+            [s * 0.517, -1.971, 0.356],
+            [s * 0.68, -1.93, 0.369],
+          ],
+          0.014,
+        );
+      }
+    }
+  blob(K.black, 0, 1.962, 0.507, 0.464, 0.041, 0.187, 0.04);
+  for (let i = 0; i < 6; i++) {
+    const w = 0.327 + 0.015 * i;
+    curve(
+      i === 5 ? K.chrome : K.black,
+      (t) => [
+        (2 * t - 1) * w,
+        2.004 + 0.008 * Math.sin(t * Math.PI),
+        0.372 + 0.058 * i,
+      ],
+      i === 5 ? 0.015 : 0.009,
+    );
+  }
+  blob(K.black, 0, -1.935, 0.275, 0.647, 0.054, 0.074, 0.046);
+  for (const end of [-1, 1]) {
+    const z = end < 0 ? 0.606 : 0.491,
+      y = end < 0 ? -1.99 : 2.024;
+    blob(K.black, 0, y - end * 0.017, z, 0.235, 0.015, 0.077, 0.014);
+    strip(
+      K.plate,
+      (u, v) => [(u - 0.5) * end * 0.432, y, z + (0.5 - v) * 0.128],
+      4,
+      2,
+    );
+    curve(
+      K.chrome,
+      (t) => [
+        (2 * t - 1) * 0.381,
+        end * 1.981,
+        0.765 - 0.028 * Math.sin(Math.PI * t),
+      ],
+      0.014,
+    );
+    curve(
+      K.chrome,
+      (t) => [
+        0.059 * Math.cos(2 * Math.PI * t),
+        end * 1.995,
+        0.773 + 0.041 * Math.sin(2 * Math.PI * t),
+      ],
+      0.009,
+    );
+    tube(
+      K.chrome,
+      [
+        [-0.03, end * 1.996, 0.755],
+        [0, end * 1.998, 0.79],
+        [0.03, end * 1.996, 0.755],
+      ],
+      0.006,
+    );
+  }
+}
+
 // turns something made round x so that it looks along n
 const look = (P, n, roll = 0) => {
   const r = Math.abs(n[2]) > 0.95 ? [0, 1, 0] : [0, 0, 1],
@@ -1026,397 +1257,7 @@ export function hero(say = () => {}) {
       F.mesh(disc, K.under, b, at);
       F.mesh(drum, K.under, b, at);
     }
-    // ---------- bright parts
-    const chrome = (P, R, m = 10, flat = 1) => {
-      const M = new Mesh();
-      M.tube(P, R, m, () => [0, 0, 1, 0]);
-      F.mesh(M, K.chrome, 0);
-    };
-    const bow = (y, s, z, half, back) => {
-      const P = [],
-        n = fine > 1 ? 13 : 29;
-      for (let i = 0; i < n; i++) {
-        const t = (i / (n - 1)) * 2 - 1,
-          x = t * half;
-        P.push([x, y - s * back * Math.abs(t) ** 2.6, z]);
-      }
-      return P;
-    };
-    for (const [y, s, z, h, b] of [
-      [2.045, 1, 0.395, 0.7, 0.3],
-      [-2.03, -1, 0.425, 0.705, 0.27],
-    ]) {
-      const P = bow(y, s, z, h, b),
-        n = P.length,
-        half = (x, yy, zz) => {
-          let d = 9;
-          for (let i = 0; i + 1 < n; i++)
-            d = Math.min(
-              d,
-              limb(
-                x,
-                yy,
-                zz * 0.55,
-                [P[i][0], P[i][1], 0],
-                [P[i + 1][0], P[i + 1][1], 0],
-                0.019,
-              ),
-            );
-          return d;
-        };
-      F.net(
-        skin(
-          (x, yy, zz) =>
-            smax(
-              half(x, yy, zz - z),
-              -(s * (yy - (y - s * b * Math.abs(x / h) ** 2.6)) + 0.006),
-              0.006,
-            ),
-          [-0.74, Math.min(y, y - s * 0.36) - 0.03, z - 0.05],
-          [0.74, Math.max(y, y - s * 0.36) + 0.03, z + 0.05],
-          0.0092 * c,
-          { loose: 2.2 },
-        ),
-        K.chrome,
-        0,
-      );
-      for (const x of [-0.3, 0.3])
-        F.net(
-          skin(
-            (a, b2, d) =>
-              ell(
-                a - x,
-                b2 - (y + s * 0.004 - s * b * Math.abs(x / h) ** 2.6),
-                d - z - 0.012,
-                0.021,
-                0.032,
-                0.078,
-              ),
-            [x - 0.03, y - 0.09, z - 0.08],
-            [x + 0.03, y + 0.09, z + 0.1],
-            0.0085 * c,
-            { loose: 2 },
-          ),
-          K.chrome,
-          0,
-        );
-      for (const x of [-0.36, 0.36])
-        chrome(
-          [
-            [x, y - s * (0.02 + b * 0.18), z],
-            [x, y - s * 0.26, z],
-          ],
-          [0.012, 0.012],
-          7,
-        );
-    }
-    // lamps, fitted where the coachwork is met
-    const ring = (r, d) =>
-        lathe(
-          [
-            [-0.02, r * 1.02],
-            [0.004, r * 1.09],
-            [0.013, r * 1.06],
-            [0.016, r * 0.985],
-            [0.008, r * 0.955],
-          ],
-          seg(44),
-        ),
-      dome = (r, h) => {
-        const P = [];
-        for (let i = 0; i <= 8; i++) {
-          const a = ((i / 8) * Math.PI) / 2;
-          P.push([0.008 + h * Math.sin(a), r * 0.965 * Math.cos(a)]);
-        }
-        const m = lathe(P, seg(40));
-        for (let i = 0; i < m.n; i++) {
-          m.v[i * 10 + 6] = m.v[i * 10 + 1] / r;
-          m.v[i * 10 + 7] = m.v[i * 10 + 2] / r;
-          m.v[i * 10 + 8] = 1;
-        }
-        return m;
-      };
-    for (const x of [-1, 1]) {
-      const h = meet([0.598 * x, 2.2, 0.632], [0, -1, 0]),
-        hn = [h.n[0] * 0.12, 1, h.n[2] * 0.22],
-        hl = Math.hypot(...hn),
-        H = look(
-          [h.p[0], h.p[1] - 0.022, h.p[2]],
-          hn.map((v) => v / hl),
-        );
-      F.mesh(ring(0.088), K.chrome, 0, H);
-      F.mesh(dome(0.088, 0.03), K.head, 0, H);
-      const a = meet([0.505 * x, 2.3, 0.47], [0, -1, 0]),
-        A = look(a.p, a.n);
-      F.mesh(ring(0.031), K.chrome, 0, A);
-      F.mesh(dome(0.031, 0.014), K.amber, 0, A);
-      for (const [tx, tz, r, k] of [
-        [0.56, 0.6, 0.047, K.tail],
-        [0.56, 0.492, 0.033, K.amber],
-      ]) {
-        const t = meet([tx * x, -2.3, tz], [0, 1, 0]),
-          R = look(t.p, t.n);
-        F.mesh(ring(r), K.chrome, 0, R);
-        F.mesh(dome(r, 0.022), k, 0, R);
-      }
-      // door handle, and the mirror on the driver's wing
-      const d = meet([1.2 * x, -0.27, 0.69], [-x, 0, 0]);
-      chrome(
-        [
-          [d.p[0] + 0.004 * x, -0.335, 0.69],
-          [d.p[0] + 0.024 * x, -0.322, 0.691],
-          [d.p[0] + 0.026 * x, -0.25, 0.692],
-          [d.p[0] + 0.004 * x, -0.235, 0.69],
-        ],
-        [0.006, 0.008, 0.0075, 0.005],
-        8,
-      );
-      const e = meet([0.7 * x, 0.6, 1.2], [0, 0, -1]);
-      chrome(
-        [
-          [e.p[0], 0.6, e.p[2] - 0.004],
-          [e.p[0] + 0.012 * x, 0.592, e.p[2] + 0.05],
-          [e.p[0] + 0.022 * x, 0.585, e.p[2] + 0.085],
-        ],
-        [0.01, 0.0065, 0.006],
-        8,
-      );
-      F.net(
-        skin(
-          (a, b, q) =>
-            smax(
-              ell(
-                a - e.p[0] - 0.024 * x,
-                b - 0.59,
-                q - e.p[2] - 0.105,
-                0.056,
-                0.045,
-                0.047,
-              ),
-              0.57 - b,
-              0.006,
-            ),
-          [e.p[0] + 0.024 * x - 0.07, 0.55, e.p[2] + 0.04],
-          [e.p[0] + 0.024 * x + 0.07, 0.65, e.p[2] + 0.17],
-          0.0072 * c,
-          { loose: 2 },
-        ),
-        (p, n) => (n[1] < -0.8 ? K.tail + 20 : K.chrome),
-        0,
-      );
-    }
-    // fuel cap, bonnet catch, wiper arms, badge, twin pipes
-    {
-      const g = meet([0.36, 0.92, 1.3], [0, 0, -1]);
-      F.mesh(
-        lathe(
-          [
-            [-0.01, 0.042],
-            [0.012, 0.042],
-            [0.018, 0.036],
-            [0.02, 0],
-          ],
-          seg(30),
-        ),
-        K.chrome,
-        0,
-        look(g.p, g.n),
-      );
-      for (const x of [0.3, 0.375]) {
-        const m = new Mesh();
-        m.tube(
-          [
-            [x, -1.55, 0.272],
-            [x, -1.85, 0.282],
-            [x, -1.985, 0.284],
-          ],
-          [0.024, 0.024, 0.026],
-          seg(18),
-          () => [0, 0, 0.35, 0],
-        );
-        F.mesh(m, K.rim, 0);
-        const q = new Mesh();
-        q.tube(
-          [
-            [x, -1.984, 0.284],
-            [x, -1.9, 0.283],
-          ],
-          [0.022, 0.02],
-          seg(18),
-          () => [0, 0, 0.12, 0],
-          true,
-        );
-        F.mesh(q, K.under, 0);
-      }
-      const sil = skin(
-        (x, y, z) => box(x - 0.2, y + 1.62, z - 0.235, 0.26, 0.1, 0.06, 0.05),
-        [-0.1, -1.76, 0.15],
-        [0.5, -1.48, 0.31],
-        0.018 * c,
-      );
-      F.net(sil, K.under, 0);
-    }
-    // number plates
-    {
-      const m = new Mesh();
-      m.face(
-        [
-          [-0.215, 0, -0.061],
-          [0.215, 0, -0.061],
-          [0.215, 0, 0.061],
-          [-0.215, 0, 0.061],
-        ],
-        [
-          [0, 1, 1, 0],
-          [1, 1, 1, 0],
-          [1, 0, 1, 0],
-          [0, 0, 1, 0],
-        ],
-        [0, -1, 0],
-      );
-      F.mesh(m, K.plate, 0, (p, n) => [
-        [p[0], p[1] - 2.017 - p[2] * 0.1, p[2] + 0.555],
-        n,
-      ]);
-      const b = new Mesh();
-      b.box(-0.222, 0.222, -2.01, -2.004, 0.487, 0.623, [0, 0, 0.8, 0]);
-      F.mesh(b, K.black, 0);
-      chrome(
-        [
-          [-0.1, -1.99, 0.637],
-          [-0.05, -2.022, 0.641],
-          [0.05, -2.022, 0.641],
-          [0.1, -1.99, 0.637],
-        ],
-        [0.011, 0.013, 0.013, 0.011],
-        8,
-      );
-      const f = new Mesh();
-      f.face(
-        [
-          [0.215, 0, -0.061],
-          [-0.215, 0, -0.061],
-          [-0.215, 0, 0.061],
-          [0.215, 0, 0.061],
-        ],
-        [
-          [0, 1, 1, 0],
-          [1, 1, 1, 0],
-          [1, 0, 1, 0],
-          [0, 0, 1, 0],
-        ],
-        [0, 1, 0],
-      );
-      F.mesh(f, K.plate, 0, (p, n) => [[p[0], p[1] + 2.071, p[2] + 0.392], n]);
-    }
-    // bars in the mouth
-    for (const z of [0.385, 0.425, 0.465]) {
-      const w = 0.31 * Math.sqrt(Math.max(0, 1 - ((z - 0.425) / 0.078) ** 2)),
-        P = [];
-      for (let i = 0; i < 9; i++) {
-        const t = i / 4 - 1;
-        P.push([t * w, 1.945 - 0.055 * t * t, z]);
-      }
-      chrome(
-        P,
-        P.map(() => 0.0062),
-        7,
-      );
-    }
-    // ---------- windscreen: frame, and the glass that is drawn after everything else
-    {
-      const base = (x) => {
-          const t = x / 0.6;
-          return [
-            x,
-            0.575 - 0.235 * t * t,
-            Math.max(0.8, surf(x, 0.575 - 0.235 * t * t)),
-          ];
-        },
-        n = fine > 1 ? 13 : 25,
-        B = [],
-        Tp = [];
-      for (let i = 0; i < n; i++) {
-        const x = ((i / (n - 1)) * 2 - 1) * 0.6,
-          b = base(x),
-          t = x / 0.6;
-        B.push(b);
-        Tp.push([
-          x * 0.945,
-          b[1] - 0.15 + 0.02 * t * t,
-          1.158 - 0.034 * t * t * t * t,
-        ]);
-      }
-      chrome(
-        Tp,
-        Tp.map(() => 0.0075),
-        8,
-      );
-      chrome(
-        B.map((p) => [p[0], p[1], p[2] + 0.004]),
-        B.map(() => 0.0075),
-        8,
-      );
-      for (const i of [0, n - 1])
-        chrome(
-          [B[i], lerp3(B[i], Tp[i], 0.5), Tp[i]],
-          [0.0095, 0.0085, 0.0078],
-          8,
-        );
-      const m = new Mesh(),
-        R = 6;
-      for (let j = 0; j <= R; j++)
-        for (let i = 0; i < n; i++) {
-          const p = lerp3(B[i], Tp[i], j / R),
-            a = lerp3(B[Math.max(0, i - 1)], Tp[Math.max(0, i - 1)], j / R),
-            b = lerp3(
-              B[Math.min(n - 1, i + 1)],
-              Tp[Math.min(n - 1, i + 1)],
-              j / R,
-            ),
-            e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-            g = [Tp[i][0] - B[i][0], Tp[i][1] - B[i][1], Tp[i][2] - B[i][2]],
-            v = [
-              e[1] * g[2] - e[2] * g[1],
-              e[2] * g[0] - e[0] * g[2],
-              e[0] * g[1] - e[1] * g[0],
-            ],
-            l = Math.hypot(...v) * (v[1] < 0 ? -1 : 1);
-          m.add(
-            p,
-            v.map((q) => q / l),
-            [i / (n - 1), j / R, 1, 0],
-          );
-        }
-      for (let j = 0; j < R; j++)
-        for (let i = 0; i + 1 < n; i++)
-          m.quad(
-            j * n + i,
-            j * n + i + 1,
-            (j + 1) * n + i + 1,
-            (j + 1) * n + i,
-          );
-      G.mesh(m, K.glass, 0);
-      chrome(
-        [
-          [0, 0.425 + 0.0, 1.155],
-          [0, 0.395, 1.118],
-        ],
-        [0.004, 0.004],
-        6,
-      );
-      F.net(
-        skin(
-          (x, y, z) => box(x, y - 0.385, z - 1.1, 0.07, 0.01, 0.021, 0.009),
-          [-0.08, 0.36, 1.07],
-          [0.08, 0.41, 1.13],
-          0.0075 * c,
-          { loose: 2 },
-        ),
-        (p, n) => (n[1] < -0.8 ? K.tail + 20 : K.black),
-        0,
-      );
-    }
+    hatch(F, G, fine);
     // ---------- steering wheel
     {
       const m = new Mesh(),
@@ -1554,7 +1395,7 @@ export function hero(say = () => {}) {
       (p) => [0, 0],
     );
     const headAll = (x, y, z) =>
-      Math.min(face(x, y, z), helm(x, y, z), frame(x, y, z));
+      Math.min(face(x, y, z), hair(x, y, z), frame(x, y, z));
     F.net(
       skin(
         face,
@@ -1569,7 +1410,7 @@ export function hero(say = () => {}) {
     );
     F.net(
       skin(
-        helm,
+        hair,
         [S - 0.13, -0.54, 1.0],
         [S + 0.13, -0.2, 1.29],
         fine > 1.5 ? 0.013 : 0.007,
@@ -1579,16 +1420,6 @@ export function hero(say = () => {}) {
       PART.skull,
       (p) => [p[0] - SK[0], p[1] - SK[1]],
     );
-    if (fine < 1.5)
-      F.net(
-        skin(lining, [S - 0.11, -0.52, 0.96], [S + 0.11, -0.24, 1.26], 0.0068, {
-          shade: headAll,
-          reach: 0.03,
-          loose: 2,
-        }),
-        K.lining,
-        PART.skull,
-      );
     {
       const m = new Mesh(),
         nr = fine > 1 ? 4 : 8,
@@ -1707,15 +1538,6 @@ export function hero(say = () => {}) {
     },
     HB: out.done(),
   };
-}
-function surf(x, y) {
-  let z = 1.1;
-  for (let i = 0; i < 60; i++) {
-    const s = coach(x, y, z);
-    if (s < 0.001) break;
-    z -= clamp(s * 0.6, 0.0008, 0.05);
-  }
-  return z;
 }
 function meetDash(x, z) {
   let y = 0.12;

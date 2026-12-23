@@ -15,6 +15,7 @@ import {
   dot,
 } from "./world.js";
 import { AXLE, TRACK } from "./build/hero.js";
+import { ARMADA } from "./armada.js";
 const { sin, cos, abs, hypot, min, max, sign } = Math,
   MASS = 1,
   IN = [1.35, 0.34, 1.5],
@@ -97,7 +98,7 @@ export class Tumble {
         p = path.at(f.s),
         ds = q.s - f.s,
         du = q.u - f.u,
-        ow = 1.64 - abs(du),
+        ow = (q.w ?? 1.6) + 0.04 - abs(du),
         head = sst(0.05, 0.55, ow),
         F = [sin(p.h), cos(p.h), -p.g],
         R = [cos(p.h), -sin(p.h), 0],
@@ -111,7 +112,7 @@ export class Tumble {
             add(mul(R, clamp(du / 2, -0.7, 0.7)), [0, 0, -0.12]),
           ),
         );
-      this.strike(at, n, f.car || [0, 0, 0], 1, 0.16, 0.35);
+      this.strike(at, n, f.car || [0, 0, 0], 1 / (ARMADA[q.jenis || 0].berat), 0.16, 0.35);
     } else if (f.rock) {
       const q = f.rock,
         p = path.at(f.s),
@@ -288,16 +289,17 @@ export class Tumble {
           dy = q[1] - a.P[1],
           X = dx * C - dy * S,
           Y = dx * S + dy * C;
-        if (q[2] - 0.4 > a.P[2] + 1.35 || q[2] + 1 < a.P[2]) continue;
-        const px = clamp(X, -0.84, 0.84),
-          py = clamp(Y, -2.12, 2.12);
+        const [w, h] = a.half;
+        if (q[2] - 0.4 > a.P[2] + a.tinggi - 0.07 || q[2] + 1 < a.P[2]) continue;
+        const px = clamp(X, -w, w),
+          py = clamp(Y, -h, h);
         let ex = X - px,
           ey = Y - py,
           l = hypot(ex, ey),
           o;
         if (l < 1e-4) {
-          const a1 = 0.84 - abs(X),
-            b1 = 2.12 - abs(Y);
+          const a1 = w - abs(X),
+            b1 = h - abs(Y);
           if (a1 < b1) {
             ex = sign(X) || 1;
             ey = 0;
@@ -315,7 +317,7 @@ export class Tumble {
           sub(q, mul(n, 0.74)),
           n,
           [S * a.v, C * a.v, 0],
-          0.8,
+          0.8 / a.berat,
           0.08,
           0.35,
         );

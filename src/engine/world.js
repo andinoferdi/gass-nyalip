@@ -45,6 +45,7 @@ export function fbm(x, y, o = 5) {
 export let RUN, COURSE, TOP, FINISH, PARK, JOINT, hillAt, ledgeAt, profile;
 export const use = (run) => {
   RUN = run;
+  let road = null;
   ({ COURSE, TOP, FINISH, PARK, JOINT, hillAt, ledgeAt, profile } = run.make({
     RHW,
     clamp,
@@ -52,6 +53,8 @@ export const use = (run) => {
     sst,
     noise,
     fbm,
+    // the road itself, for ground that depends on where it runs. it is laid out when it is first asked for
+    road: () => (road ??= new Path()),
   }));
 };
 use(coast);

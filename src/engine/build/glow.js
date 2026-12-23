@@ -147,7 +147,8 @@ export class Glow {
     return out;
   }
   // ---------- sun: how high the shade reaches over every place, swept once from the sun's side across a grid that lies along its rays
-  shade(x0, x1, y0, y1, c, beyond, lead) {
+  // close: beyond this many metres from the road the heights of the coarser grid are good enough
+  shade(x0, x1, y0, y1, c, beyond, lead, close = 0) {
     const [ax, ay] = this.ax,
       P = [
         [x0, y0],
@@ -180,7 +181,12 @@ export class Glow {
       }
       for (let i = na - 1; i >= 0; i--) {
         const A = a0 + i * c,
-          z = this.land.h(A * ax + B * ay, A * ay - B * ax);
+          x = A * ax + B * ay,
+          y = A * ay - B * ax,
+          z =
+            (close && this.land.away(x, y) > close
+              ? this.height(beyond, x, y)
+              : null) ?? this.land.h(x, y);
         H[o + i] = z;
         h -= drop;
         d += c;
@@ -229,7 +235,7 @@ export class Glow {
   }
   rasters() {
     const [x0, x1, y0, y1] = this.land.box;
-    this.G2 = this.shade(-2600, 9000, -3200, 12000, 85, null, 9000);
+    this.G2 = this.shade(x0 - 9000, x1 + 9000, y0 - 9000, y1 + 9000, 85, null, 9000);
     this.G1 = this.shade(
       x0 - 520,
       x1 + 900,
@@ -247,6 +253,7 @@ export class Glow {
       2.6,
       this.G1,
       60,
+      75,
     );
   }
   // 0 in the shade .. 1 in the sun, for a place at height z

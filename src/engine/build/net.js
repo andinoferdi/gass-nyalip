@@ -58,6 +58,9 @@ export function skin(
   c,
   { shade = null, loose = 1.5, e = 0.003, reach = 0.16 } = {},
 ) {
+  // no face is made for the outermost cells, so the solid has to end at least one cell short of them. with wide cells the box a caller gives is too tight for that: the car far away had no left flank
+  lo = lo.map((v) => v - 1.5 * c);
+  hi = hi.map((v) => v + 1.5 * c);
   const n = [0, 1, 2].map((i) => Math.ceil((hi[i] - lo[i]) / c) + 1),
     [nx, ny, nz] = n,
     V = new Float32Array(nx * ny * nz).fill(1),

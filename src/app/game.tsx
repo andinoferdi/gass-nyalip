@@ -17,7 +17,7 @@ export function Game() {
       <canvas
         id="c"
         ref={canvas}
-        aria-label="Gass Nyalip, balapan menuruni Jalur Kidul di Gunungkidul"
+        aria-label="Gass Nyalip, balapan di Jalur Lintas Selatan Tulungagung"
       />
       <div id="veil" />
       <div id="speed" className="hud">
@@ -64,9 +64,9 @@ export function Game() {
         </p>
       </div>
       <div id="tip" className="hud off">
-        <p className="route">Jalur Kidul · Gunungkidul · 17.10 WIB</p>
+        <p className="route">JLS Tulungagung · Jawa Timur · 17.10 WIB</p>
         <h1>Gass Nyalip</h1>
-        <p>Salip Nico sebelum finis di teluk.</p>
+        <p>Dlodo–Sine · 5,2 km. Salip Nico!</p>
         <p className="keys">
           <kbd>←</kbd> <kbd>→</kbd> belok &nbsp; tahan <kbd>↑</kbd> gas penuh
           &nbsp; <kbd>spasi</kbd> ketuk untuk ngepot, tahan untuk mengerem
@@ -82,7 +82,7 @@ export function Game() {
           <span id="hx" hidden>
             <kbd>X</kbd> HDR &nbsp;{" "}
           </span>
-          <kbd>H</kbd> sembunyikan petunjuk
+          <kbd>H</kbd> tutup petunjuk
         </p>
       </div>
       <div id="card" hidden>
@@ -97,7 +97,7 @@ export function Game() {
       </div>
       <pre id="fps" hidden />
       <div id="msg" role="status">
-        Memuat Jalur Kidul
+        Memuat JLS Tulungagung
       </div>
     </main>
   );
