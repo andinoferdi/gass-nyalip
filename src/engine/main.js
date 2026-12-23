@@ -266,7 +266,7 @@ async function boot() {
     return b;
   };
   // ---------- everything on disk
-  phase("Membangun Jalur Kidul");
+  phase("Membangun JLS Tulungagung");
   const job = [
     load("sky.bin").then((b) => make(0, "world", 14, b)),
     make(1, "hero", 14),
@@ -295,7 +295,7 @@ async function boot() {
         label: l,
       }),
     line = (s) => {
-      const a = "const LINE=1088.;";
+      const a = "const LINE=0.;";
       if (!s.includes(a)) throw new Error("no finish line in the shaders");
       return s
         .replace(a, `const LINE=${FINISH.toFixed(1)};`)
@@ -648,7 +648,8 @@ async function boot() {
       [/^bit/, 170],
       [/^(stone|chip)/, 38],
       [/^(rock|shard)/, 90],
-      [/^(sign|chev)/, 220],
+      [/^(sign|chev|arah)/, 220],
+      [/^(pedagang|pembeli|nelayan|ilalang)$/, 105],
       [/^(selokan|akses|gang|motor|singkong|pikap|patok)$/, 135],
     ])
       if (r.test(k)) return d;
@@ -786,7 +787,7 @@ async function boot() {
         spill[k]?.data ||
         (q.all
           ? See.round(
-              (RUN.EVEN || k === "perahu" ? (x) => x : mixed)(
+              (RUN.EVEN || k.startsWith("perahu") ? (x) => x : mixed)(
                 new Uint32Array(WB, q.off, q.n * 7),
               ),
               ...RUN.MIDDLE,
@@ -823,7 +824,7 @@ async function boot() {
         bins: spill[k]?.bins || q.bins,
         all: q.all,
         far: REACH(k),
-        back: /tree|fir|boul|block|crag|rumah|limas|ronda|warung|ikan|kelapa|jati/.test(
+        back: /tree|fir|boul|block|crag|rumah|limas|ronda|warung|ikan|tpi|gapura|kelapa|cemara|jati/.test(
           k,
         )
           ? 11
@@ -1623,8 +1624,9 @@ async function boot() {
   }
   mkP((p) => (P.cliff = p), pl(bgl), wM, "vsI", "fsCliff", cb, ds());
   mkP((p) => (P.cliffS = p), pl(sbgl), wM, "vsIS", null, ib, sh);
-  const wg = wagon(),
-    car = { vb: buf(wg.v, BU.VERTEX), ib: buf(wg.i, BU.INDEX), n: wg.i.length };
+  const fleet = [wagon(), wagon(true)].map(({v,i}) => ({
+    vb: buf(v, BU.VERTEX), ib: buf(i, BU.INDEX), n: i.length,
+  }));
   mkP((p) => (P.car = p), pl(bgl), wM, "vsCar", "fsCar", [ib[0]], ds());
   // gulls over the water (RUN.GULLS): for each one its place, circle, speed and size
   const gulls = (() => {
@@ -1874,19 +1876,19 @@ async function boot() {
   // ---------- pose: the two cars with whoever sits in them (chassis.js), and what becomes of the player's in a crash (tumble.js)
   const LOOK = [
     {
-      paint: [0.205, 0.315, 0.375],
+      paint: [0.72, 0.70, 0.62],
       who: 0,
-      shirt: [0.62, 0.57, 0.47],
+      shirt: [0.028, 0.108, 0.134],
       shell: [0.66, 0.61, 0.5],
-      stripe: 1,
+      stripe: 0,
       trim: [0.03, 0.052, 0.085],
     },
     {
-      paint: [0.3, 0.05, 0.024],
+      paint: [0.53, 0.032, 0.016],
       who: 1,
       shirt: [0.27, 0.075, 0.042],
       shell: [0.6, 0.56, 0.47],
-      stripe: 1,
+      stripe: 0,
       trim: [0.26, 0.045, 0.022],
     },
   ];
@@ -2905,10 +2907,15 @@ async function boot() {
       lastM = !!mt;
       if (cur.cars?.length && on("CAR")) {
         k.setPipeline(P.car);
-        k.setVertexBuffer(0, car.vb);
-        k.setIndexBuffer(car.ib, "uint32");
-        k.drawIndexed(car.n, cur.cars.length);
-        stats.tris += (car.n / 3) * cur.cars.length;
+        // Stable traffic IDs survive sorting and keep both velocity samples
+        // on the same vehicle. The collision footprint is shared.
+        cur.cars.forEach(({id}, i) => {
+          const car = fleet[id % 3 === 2 ? 1 : 0];
+          k.setVertexBuffer(0, car.vb);
+          k.setIndexBuffer(car.ib, "uint32");
+          k.drawIndexed(car.n, 1, 0, 0, i);
+          stats.tris += car.n / 3;
+        });
       }
       if (loose.n && on("LOOSE")) {
         k.setVertexBuffer(1, loose.buf);

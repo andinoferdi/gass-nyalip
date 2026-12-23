@@ -3,13 +3,13 @@ import { clamp, mix, sst, gn, gf } from "./kit.js";
 import { RHW } from "../world.js";
 export const SEA = -150;
 // where the coast runs beyond both ends of the road: compass direction and distance from the middle of the course, height of the bluff over the sea
-const FROM = [300, 400],
+const FROM = [655, 835],
   AHEAD = [
-    [44, 760, 48],
-    [52, 1150, 34],
-    [52, 1650, 40],
-    [43, 2300, 52],
-    [36, 3000, 96],
+    [46, 1360, 41],
+    [51, 1620, 78],
+    [45, 1810, 44],
+    [46, 2120, 61],
+    [34, 2860, 115],
     [39, 4300, 70],
     [30, 6000, 170],
     [33, 8600, 120],
@@ -18,7 +18,7 @@ const FROM = [300, 400],
     [15, 26000, 320],
   ],
   BACK = [
-    [0, -260, 262],
+    [0, -260, 358],
     [-20, -700, 250],
     [90, -1500, 215],
     [-120, -2600, 190],
@@ -340,6 +340,14 @@ export class Land {
       gf(x / 19, y / 19, 3, 31) * 2.2 * sst(4, 22, d) -
       10 * sst(0.45, 0.8, R) * sst(10, 60, d) +
       6 * (R - 0.4) * sst(10, 60, d);
+    // Shore platform below the cut. Vary the width with the coastal bench,
+    // tapering to near-vertical rock at exposed points and a shoal in coves.
+    const shore = z - SEA;
+    const shelf =
+      sst(-45, -14, shore) *
+      sst(25, 4, shore) *
+      sst(0.22, 0.88, o[3] + 0.2 * R);
+    z = mix(z, SEA + 1.15 + 0.16 * shore + 0.45 * n, shelf);
     if (z < SEA + 2) {
       const q = SEA + 2 - z;
       z = SEA + 2 - 42 * (1 - Math.exp(-q / 46));

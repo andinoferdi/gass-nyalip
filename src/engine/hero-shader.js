@@ -26,8 +26,8 @@ fn mirrorH(p:vec3f,d:vec3f,R:vec3f,r:f32)->vec3f{let up=env(vec3f(0.,0.,1.),0);l
  // whoever drives beside it slides along its doors
  let rp=F.mate[0].xyz-H.m[0][3].xyz;if(F.mate[0].w>0.&&dot(rp,rp)<60.){let a=hl(rp);let f=hl(F.mate[1].xyz);let D=normalize(d);let li=up*.9+F.sunE.rgb*.05;c=mix(c,vec3f(.10,.05,.04)*li,.85*near2(p,D,a+vec3f(0.,0.,.42)-f*1.5,a+vec3f(0.,0.,.42)+f*1.5,.42,.10));}
  return c;}
-// AB 1426 WK. Five pixels by seven per glyph, one row per five bits.
-const HGL=array<vec2u,8>(vec2u(0x631fc62eu,0x4u),vec2u(0xe317c62fu,0x3u),vec2u(0x884210c4u,0x3u),vec2u(0x11f4a988u,0x2u),vec2u(0xc444422eu,0x7u),vec2u(0xa317842eu,0x3u),vec2u(0x775ac631u,0x4u),vec2u(0x52519531u,0x4u));
+// AG 1426 WK. Five pixels by seven per glyph, one row per five bits.
+const HGL=array<vec2u,8>(vec2u(0x631fc62eu,0x4u),vec2u(0xa31e862eu,0x3u),vec2u(0x884210c4u,0x3u),vec2u(0x11f4a988u,0x2u),vec2u(0xc444422eu,0x7u),vec2u(0xa317842eu,0x3u),vec2u(0x775ac631u,0x4u),vec2u(0x52519531u,0x4u));
 fn hgl(i:u32,p:vec2f)->f32{if(p.x<0.||p.x>4.||p.y<0.||p.y>6.){return 0.;}let k=u32(p.y)*5u+u32(p.x);let g=HGL[i];return f32((select(g.x,g.y,k>=32u)>>(k%32u))&1u);}
 fn hplate(uv:vec2f,e:f32)->vec3f{let q=vec2f((uv.x-.06)/.88*8.,uv.y);let ce=clamp(floor(q.x),0.,7.);let f=vec2f((q.x-ce-.5)*6.4+2.,(q.y-.14)/.72*7.-.5);let i=select(u32(ce),7u-u32(ce),H.paint.w>.5 && ce>=2. && ce<6.);let b=floor(f);let r=f-b;
  let v=mix(mix(hgl(i,b),hgl(i,b+vec2f(1.,0.)),r.x),mix(hgl(i,b+vec2f(0.,1.)),hgl(i,b+vec2f(1.,1.)),r.x),r.y);let ink=mix(v,smoothstep(.36,.52,v),smoothstep(.02,.006,e));let ed=min(min(uv.x,1.-uv.x)*.43,min(uv.y,1.-uv.y)*.122);let fr=1.-smoothstep(.0022,.0030+e,abs(ed-.0050));return mix(vec3f(.82,.81,.75),vec3f(.01,.009,.008),max(ink,fr*.8));}
@@ -38,15 +38,19 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
  switch(kd){
  case 0:{ // paint: thin gaps where doors, bonnet and boot lid close, a little dust on it, more of it low down and behind the wheels
   alb=H.paint.rgb;let side=smoothstep(.40,.62,abs(rn.x));let top=smoothstep(.45,.70,rn.z);let beh=smoothstep(.62,.30,wd)*step(r.y,wy+.06);
-  if(H.shell.w>0.){let st=max(ln(ax-.085,.052,e)*step(rn.z,2.)*max(top,step(.35,abs(rn.y))),0.);alb=mix(alb,H.trim.rgb,st*step(.42,r.z)*step(.5,abs(r.y+.10)));}
+  if(who==1u && r.z>1.33){alb=vec3f(.014,.016,.019);}
   let dn=grime;let dirt=sat(smoothstep(.62,.14,r.z)*(.22+.95*dn)*.95+beh*side*(.35+.6*fb2(r.yz*vec2f(6.,17.)+3.))*.8+.12*fb2(r.yx*5.)*(1.-side)+.07*vn2(r.yz*90.)*side);
   alb=mix(alb,vec3f(.27,.215,.150),dirt*.55);rg=mix(.36,.78,dirt);coat=1.-.85*dirt;
   // where the shut lines run, and how far off the nearest one is
-  let dr=bx(vec2f(r.y,r.z),vec2f(-.06,.52),vec2f(.40,.27),.075);let bn=bx(vec2f(r.x,r.y),vec2f(0.,1.215),vec2f(.40,.56),.10);let bt=bx(vec2f(r.x,r.y),vec2f(0.,-1.42),vec2f(.40,.34),.10);let fl=length(vec2f(r.y+1.17,r.z-.665))-.058;
-  var g=9.;if(side>.5&&r.z<.80){g=dr;if(r.x>0.&&abs(fl)<abs(g)){g=fl;}}else if(top>.3){if(r.y>.5){g=bn;}else if(r.y<-1.0){g=bt;}}
+  let frontDoor=bx(r.yz,vec2f(.02,.59),vec2f(.55,.322),.062);
+  let backDoor=bx(r.yz,vec2f(-.944,.6),vec2f(.414,.325),.073);
+  let hatchGap=bx(r.xz,vec2f(0.,.824),vec2f(.568,.335),.065);
+  let fuel=length(vec2f(r.y+1.53,r.z-.714))-.069;
+  var g=9.;
+  if(side>.5&&r.z<.90){g=min(abs(frontDoor),abs(backDoor));if(r.x<0.){g=min(g,abs(fuel));}}
+  else if(r.y< -1.76 && r.z<.93){g=hatchGap;}
+  else if(top>.3 && r.y>.93){g=bx(r.xy,vec2f(0.,1.433),vec2f(.56,.465),.118);}
   let ga=ln(g,.0020,e*.7)*min(1.,.0040/e+.18);alb*=1.-.93*ga;coat*=1.-ga;occ*=1.-.75*ga;occ*=1.-.30*exp(-sq(g/.010));let li=exp(-sq((abs(g)-.0050)/.0024))*fine;hgt=-.0011*exp(-sq(g/.0045))*fine;occ*=1.-.0*li;
-  // rivets of the little racing screens, the handle's dish
-  let hd=bx(vec2f(r.y,r.z),vec2f(-.36,.660),vec2f(.050,.011),.010);if(side>.5&&hd<.02){let dp=1.-smoothstep(-.004,.004+e,hd);f0=mix(f0,vec3f(.60,.58,.55),dp);alb=mix(alb,vec3f(.02),dp);rg=mix(rg,.12,dp);coat*=1.-dp;hgt+=.004*smoothstep(.0,-.010,hd);occ*=1.-.4*exp(-sq((hd-.004)/.004));}
   // sheet metal is never quite flat
   let pw=vec2f(r.y*2.1+f32(who)*3.,r.z*4.7);N=normalize(N+hw(vec3f(0.,.009*sin(pw.x*2.7+pw.y*.8),.009*sin(pw.y*1.6-pw.x*1.9)))*side);
   // inside of arches and floor: bare and dirty
@@ -62,14 +66,14 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
  }case 6:{alb=vec3f(.300,.150,.068);if(H.paint.w>.5){alb=vec3f(.052,.043,.036);}let gr=vn2(r.xz*420.+r.y*300.);let wr=fb2(r.xy*vec2f(9.,13.)+r.z*11.);alb*=.70+.42*wr;f0=vec3f(.040);rg=.44+.16*wr;hgt=.00022*gr*fine;
    if(o.a.y<1.5){let u=fract(o.a.y/.046)-.5;let in_=step(o.a.y,.205)*smoothstep(-.2,.3,rn.y+rn.z);let s=exp(-sq(u/.13))*in_;hgt-=.0045*s;occ*=1.-.45*s;alb*=1.-.3*s;let sti=ln(abs(u)-.20,.05,e*20.)*step(.45,fract((r.y+r.z)*170.))*fine*in_;alb=mix(alb,vec3f(.42,.33,.22),sti*.5);}
    alb=mix(alb,vec3f(.30,.24,.17),.10*smoothstep(.5,.9,rn.z)*wr);
- }case 7:{skin_=1.;let dk=select(vec3f(.400,.235,.150),vec3f(.300,.165,.100),who==1u);alb=dk;rg=.46;f0=vec3f(.028);let q=r-SK;
+ }case 7:{skin_=1.;let dk=select(vec3f(.346,.151,.072),vec3f(.28,.122,.063),who==1u);alb=dk;rg=.46;f0=vec3f(.028);let q=r-SK;
    let po=vn2(r.xz*1500.)*.5+vn2(r.xz*700.+r.y*500.)*.5;hgt=.00010*po*fine;alb*=.93+.14*vn2(r.xz*90.+r.y*40.);
    if(o.a.y<.5&&o.a.z>.5){let X=abs(q.x);// lips, beard shadow, cheeks and the shade under brow and nose
      let lip=max(1.-smoothstep(.0,.010,length(vec2f(max(X-.012,0.)*.7,(q.z+.0585)*1.15))-.0035),0.)*step(.06,q.y);alb=mix(alb,vec3f(.300,.110,.085)*select(1.,.8,who==1u),lip*.85);occ*=1.-.55*exp(-sq((q.z+.0585)/.0014))*step(X,.024)*step(.06,q.y);
-     let bd=smoothstep(-.030,-.060,q.z+.25*max(X-.035,0.))*smoothstep(-.03,.03,q.y)*(1.-lip);let hr=smoothstep(.35,.75,vn2(vec2f(q.x*900.,q.z*620.+q.y*500.)));alb=mix(alb,vec3f(.075,.052,.040),bd*mix(.36,.30+.45*hr,fine));
+     let bd=smoothstep(-.030,-.060,q.z+.25*max(X-.035,0.))*smoothstep(-.03,.03,q.y)*(1.-lip);let hr=smoothstep(.35,.75,vn2(vec2f(q.x*900.,q.z*620.+q.y*500.)));alb=mix(alb,vec3f(.075,.052,.040),bd*mix(.28,.22+.32*hr,fine)*select(.45,1.,who==1u));
      alb=mix(alb,alb*vec3f(1.16,.88,.84),exp(-sq((X-.045)/.020)-sq((q.z+.018)/.020))*.6);alb=mix(alb,alb*vec3f(1.12,.90,.86),exp(-sq(q.x/.012)-sq((q.z+.015)/.016))*.5*step(.08,q.y));
      occ*=1.-.40*exp(-sq((q.z+.036)/.006)-sq(X/.015));let br=exp(-sq((q.z-.030-.10*X+2.2*sq(X-.02))/.0042))*smoothstep(.046,.036,X)*smoothstep(.006,.012,X)*step(.05,q.y);alb=mix(alb,vec3f(.045,.028,.018),br*.85);
-     // hair at the temples, before the helmet begins
+     // short hair at the temples
      let tp=smoothstep(.030,.012,q.y)*smoothstep(-.012,.012,q.z)*step(.055,X)*step(X,.0785);alb=mix(alb,vec3f(.050,.032,.021),tp*.8);}
    else if(o.a.y>.5){let hs=vec2f(r.x*380.,r.y*70.+r.z*60.);alb=mix(alb,vec3f(.13,.075,.045),.22*smoothstep(.62,.80,vn2(hs))*fine);}
  }case 8:{cloth=1.;alb=H.shirt.rgb;rg=.92;f0=vec3f(.03);sheen=alb*.05+.006;let w=sin(r.x*2600.)*sin((r.z+r.y)*2600.);hgt=.00010*w*smoothstep(.0011,.0005,e)+.0022*(fb2(vec2f(r.x*19.+r.y*11.,r.z*17.-r.y*6.))-.5)*smoothstep(.02,.004,e);alb*=.93+.12*fb2(r.xz*60.+r.y*30.);
@@ -78,14 +82,14 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
    {let q=r-vec3f(.33,-.29,.80);let sl=abs(abs(r.x-.33)-.17);alb*=1.-.16*ln(sl,.0022,e)*fine;} // the seam at the shoulder
  }case 9:{cloth=1.;let tw=sin((r.x*1.2+r.y)*2100.);alb=vec3f(.050,.070,.125)*(.72+.55*fb2(r.xy*vec2f(20.,9.)+r.z*7.))+vec3f(.045,.050,.060)*smoothstep(.55,.95,rn.z)*smoothstep(.2,.7,vn2(r.xy*vec2f(14.,6.)));alb*=1.+.20*tw*smoothstep(.0014,.0006,e);if(H.paint.w>.5){let l=dot(alb,vec3f(.3,.5,.2));alb=vec3f(.31,.235,.150)*(.4+l*7.);}rg=.93;f0=vec3f(.03);hgt=.0030*(fb2(r.xy*vec2f(15.,7.)+3.)-.5)*smoothstep(.02,.004,e);
    alb*=1.-.45*ln(abs(abs(o.a.y)-.098)-.052,.0016,e)*fine;
- }case 10:{alb=H.shell.rgb;coat=1.;rg=.30;let u=o.a.y;let st=ln(u,.0165,e);let s2=ln(abs(u)-.0235,.0022,e);alb=mix(alb,H.trim.rgb,max(st,s2)*step(-.04,r.z-SK.z));let q=r-SK;let low=q.z+.082;let tr=max(ln(low-.004,.0060,e),0.);alb=mix(alb,vec3f(.018),tr);coat*=1.-tr;alb*=.93+.10*fb2(q.xz*26.+q.y*17.);
+ }case 10:{let q=r-SK;let locks=vn2(vec2f(q.x*421.+q.y*234.-q.z*164.,q.z*72.+q.y*38.));alb=mix(vec3f(.008,.006,.005),vec3f(.036,.021,.013),locks);rg=.53;sheen=vec3f(.036,.025,.019);hgt=.0007*locks*fine;
  }case 11:{alb=vec3f(.036,.026,.019)*(.7+.6*vn2(r.xz*160.));rg=.8;if(r.z<SK.z-.05){alb=vec3f(.075,.040,.021);rg=.55;}
  }case 12:{alb=vec3f(.006,.0062,.0066);f0=vec3f(.075,.066,.052);rg=.075;coat=.0;spec=1.;
  }case 13:{let q=o.a.yz;let l=length(q);let g=abs(fract(q*vec2f(4.2,4.2))-.5)*2.;let nr=fine;let rb=1.-nr*.5*max(sq(g.x*g.x),sq(g.y*g.y));let bw=mix(.30,1.,smoothstep(1.05,.15,l));alb=vec3f(.30,.0075,.005)*bw*rb;f0=vec3f(.05);rg=.09;coat=1.;occ=1.;hgt=.0009*(g.x*g.x+g.y*g.y)*nr;let st=H.go.x;
    emi=(vec3f(1.,.040,.012)*(.016*bw+st*(.10*bw+.75*exp(-l*l*6.)))+vec3f(1.,.32,.12)*st*st*1.05*exp(-l*l*34.))*E.g*rb*(.35+.65*sat(dot(gn,V)));
  }case 14:{let q=o.a.yz;let l=length(q);let D0=-hl(V);let sl=D0.xz/max(-D0.y,.18);let p2=q*.088+sl*.045*(1.-l*l)+vec2f(sin(q.x*38.)*.003*fine,0.);let n2=normalize(vec3f(-p2.x*7.,1.,-p2.y*7.));let R2=reflect(D0,n2);let sk=mirrorH(r,R2,hw(R2),.10);let l2=length(p2);alb=vec3f(.012);f0=vec3f(.05);rg=.05;occ=1.;coat=1.;let cap=1.-smoothstep(.012-e,.012+e,l2);let rib=1.-.34*fine*ln(abs(fract(q.x*7.)-.5)-.5,.12,.10);
    emi=sk*.85*mix(vec3f(1.,.98,.94),vec3f(.35),cap)*rib+vec3f(1.,.86,.62)*(3.2*exp(-l2*l2*5200.)+.25*exp(-l2*l2*700.)+.03)*pow(sat(-D0.y),4.)*E.g*.15;
- }case 15:{alb=hplate(vec2f(o.a.y,o.a.z),e);rg=.42;coat=.35;alb=mix(alb,vec3f(.27,.215,.15),.16+.25*grime*smoothstep(.40,.9,o.a.z));occ=max(occ,.7);
+ }case 15:{alb=hplate(vec2f(1.-o.a.y,o.a.z),e);rg=.42;coat=.35;alb=mix(alb,vec3f(.27,.215,.15),.16+.25*grime*smoothstep(.40,.9,o.a.z));occ=max(occ,.7);
  }case 16:{alb=vec3f(.050,.043,.035)*(.6+.8*grime);f0=vec3f(.06);rg=.75;
  }case 17:{let q=o.a.yz;let g=abs(fract(q*3.6)-.5)*2.;alb=vec3f(.75,.21,.012)*(1.-.45*fine*max(sq(g.x*g.x),sq(g.y*g.y)));f0=vec3f(.05);rg=.10;coat=1.;occ=1.;emi=vec3f(1.,.33,.025)*E.g*.020;
  }case 18:{alb=vec3f(.030,.027,.025)*(.6+.8*vn2(r.xy*500.));rg=.95;f0=vec3f(.02);
@@ -121,5 +125,5 @@ fn hbump(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cros
 struct GO{@location(0) c:vec4f,@location(1) v:vec4f};
 @fragment fn fsGlass(o:HO)->GO{let V=normalize(F.cam.xyz-o.w);var N=normalize(o.n);if(dot(N,V)<0.){N=-N;}let L=F.sun.xyz;let nv=max(dot(N,V),.02);let f=.05+.95*pow(1.-nv,5.);let R=reflect(-V,N);let vis=shadowW(o.w,N,noiseT(o.p.xy),4,1.)*carS(o.w);let m=mirrorH(o.r,hl(R),R,.03);
  let q=vec2f(o.r.x,(o.r.z-.80)*1.05);var wp=1.;for(var i=0;i<2;i++){let l=length(q-vec2f(select(-.42,.10,i==1),-.02));wp*=1.-(1.-smoothstep(.300,.306,l))*smoothstep(.06,.07,l);}let d=(.012+.030*fb2(o.r.xz*vec2f(7.,9.)))*(.35+.65*wp)+.05*smoothstep(.05,.0,o.a.z)+.03*smoothstep(.45,.5,abs(o.a.y-.5));
- let gl=pow(sat(dot(-V,L)),6.);let ed=smoothstep(.985,1.,abs(o.a.y*2.-1.));var c=m*f+sunSpec(N,V,L,.06,vec3f(.04))*F.sunE.rgb*vis;c+=vec3f(.34,.29,.22)*d*(F.sunE.rgb*vis*(.10+1.3*gl)+env(vec3f(0.,0.,1.),0)*.9);let a=sat(f+d*1.6+.05+.25*ed);var g:GO;g.c=vec4f(fog(c/max(a,.02),o.w)*a,a);g.v=vec4f(0.);return g;}
+ let gl=pow(sat(dot(-V,L)),6.);let ed=smoothstep(.985,1.,abs(o.a.y*2.-1.));var c=m*f+sunSpec(N,V,L,.06,vec3f(.04))*F.sunE.rgb*vis;c+=vec3f(.34,.29,.22)*d*(F.sunE.rgb*vis*(.10+1.3*gl)+env(vec3f(0.,0.,1.),0)*.9);let tint=select(.32,.81,o.r.y<-.61);let a=sat(f+d*1.4+tint+.24*ed);c+=vec3f(.012,.024,.027)*tint;var g:GO;g.c=vec4f(fog(c/max(a,.02),o.w)*a,a);g.v=vec4f(0.);return g;}
 `;

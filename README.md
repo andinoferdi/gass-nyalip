@@ -1,10 +1,14 @@
 # Gass Nyalip
 
-Race Nico down **Jalur Kidul**, a fictional road through Gunungkidul in
-Yogyakarta, Indonesia. At 17.10 the rain has passed. The route winds through
-teak, a hillside village and limestone bends before opening onto a fishing bay.
-Traffic keeps left and the cars are right-hand drive. The damp road shader
-changes the reflections while tyre grip stays the same.
+Race Nico west along **Jalur Lintas Selatan Tulungagung**, East Java.
+The 2.4 km course compresses the coast from Dlodo to Klatak. Pass the Sine
+fish landing, the Brumbun overlooks and the coastal trees at Gemah.
+It's 17.10 WIB after a shower. Traffic keeps left, both hatchbacks are
+right-hand drive and wet reflections leave tyre grip unchanged.
+
+The [world design note](docs/jls-tulungagung.md) explains the geography,
+sources and creative choices. The physics test uses the recorded road's
+original curvature and gradients so it can still compare every sampled state.
 
 The game runs in a Next.js app using WebGPU. The in-game text is in Indonesian.
 
@@ -21,8 +25,7 @@ npm start
 
 Open http://localhost:3000. For development, use `npm run dev`.
 
-The game builds its world when the page opens. On the laptop it was made on
-(GeForce RTX 3050 Laptop) that takes about 15 seconds.
+The game builds the world in workers when the page opens. First load time depends on the device.
 
 ## Controls
 
@@ -51,7 +54,7 @@ go for full throttle.
 | `tests`            | `npm test`                                                                               |
 
 No model files are used. The shapes are computed in Web Workers each time the
-page loads. The motor, insects, birdsong, scooter and distant conversation are
+page loads. The motor, insects, birdsong, scooter, fishing boat, rolling stones and distant conversation are
 synthesized with Web Audio. Other sounds, including the surf and gulls,
 use the recordings under `public/drive`.
 

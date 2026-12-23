@@ -1,5 +1,5 @@
-// The first run: a downhill run through Gunungkidul after rain, falling toward the sea. A run hands the game everything that belongs to one place, and only that:
-//   name, title                    how it is called in the address (?run=coast) and on the page
+// Westbound from Pucanglaban toward Besuki, Indian Ocean on the left.
+//   name, title                    how it is called in the address (?run=jls-tulungagung) and on the page
 //   dir, own                       which of the files lie in a folder of its own. all others come from assets/
 //   make(kit)                      COURSE, TOP, FINISH, PARK, JOINT (see Path in world.js), hillAt(s), ledgeAt(s), profile(s,u). the kit holds the arithmetic of world.js
 //   START, OPEN, ENTRY             where a ride begins: metre, speed in m/s, metres right of the middle. ENTRY 'tuck': folded up, on a straight. left out: dropping into the first slide, and the picture opens a moment later, at OPEN
@@ -8,7 +8,8 @@
 //   MEET, PAIRS                    places where one sees far enough. from the second ride on the cars are drawn anew from these, each a little earlier or later. PAIRS: where one may be overtaken just as another comes the other way
 //   EVENTS                         what else a ride may hold: one of these, with calm road around it. rocks: falls worth having, found by build/falls.mjs: where, which throw of the dice, after how many seconds everything lies, between which places across the road one gets past, and how fast riders usually come up to it
 //                                  the best places for rocks are the outer side of a bend: there one looks straight at the slope. works: cones close the left lane. slow: somebody creeps through a bend. queue: two cars going the rider's way
-//   FLOCKS, GULLS                  where gulls stand on the seaward edge of the road. GULLS: where the road turns to face the sea: from which place on it the gulls over the water are looked at, then for each one compass direction, height and distance, and circle//   FLY                            where the camera flies while the rider is tucked, by place on the road: metres to the rider's right, height, metres behind. it glides from one to the next
+//   FLOCKS, GULLS                  where gulls stand on the seaward edge of the road. GULLS: where the road turns to face the sea: from which place on it the gulls over the water are looked at, then for each one compass direction, height and distance, and circle
+//   FLY                            where the camera flies while the rider is tucked, by place on the road: metres to the rider's right, height, metres behind. it glides from one to the next
 //   MIDDLE                         the middle of the course, x and y. far things are put in order as seen from there
 //   PLACES, TWICE, SURVEY, TEST    places drawn once before the start, those of them that are drawn as on the second ride, those that are timed, and those in the speed test (key T)
 //   STOP                           where a rider who is through the finish has rolled to a stop
@@ -27,61 +28,132 @@ const RIGHT = [1.95, 1.08, 2.6],
   BEHIND = [-0.7, 1.08, 2.95],
   SEA = [1.95, 1.34, 2.5],
   COAST = [1.95, 1.14, 2.5];
+// Shared by the scenery, vegetation clearances and positional audio.
+// Distance along the road, signed offset from its centre, building type.
+export const parcels = [
+  [148, 11, "warung"],
+  [161, -11, "warung"],
+  [178, 10, "rumah"],
+  [319, 10, "rumah"],
+  [331, -10, "ronda"],
+  [345, 11, "limas"],
+  [360, 11, "rumah"],
+  [374, -11, "warung"],
+  [400, 11, "limas"],
+  [418, -11, "ikan"],
+  [426, 11, "rumah"],
+  [441, 11, "warung"],
+  [459, -12, "tpi"],
+  [473, 11, "ikan"],
+  [490, 11, "limas"],
+  [506, -9, "ronda"],
+  [522, 11, "rumah"],
+  [539, 11, "limas"],
+  [760, -11, "warung"],
+  [772, -11, "ikan"],
+  [786, -11, "warung"],
+  [821, 10, "ronda"],
+  [1093, 10, "rumah"],
+  [1110, 11, "limas"],
+  [1126, -11, "warung"],
+  [1139, -11, "ikan"],
+  [1155, -11, "warung"],
+  [1168, 11, "rumah"],
+  [1185, 11, "limas"],
+  [1200, 10, "ronda"],
+  [1761, 11, "rumah"],
+  [1778, -10, "ronda"],
+  [1803, 11, "warung"],
+  [1815, 11, "rumah"],
+  [1832, -11, "ikan"],
+  [1845, 11, "limas"],
+  [1866, 11, "rumah"],
+  [1880, 11, "warung"],
+  [1900, 11, "rumah"],
+  [1920, 11, "limas"],
+  [1947, -11, "warung"],
+  [1961, -11, "ikan"],
+  [1976, 11, "rumah"],
+  [1992, 10, "ronda"],
+  [2337, 11, "limas"],
+  [2352, 11, "warung"],
+  [2370, 11, "ikan"],
+  [2392, 10, "rumah"],
+  [2424, 11, "ronda"],
+  [2510, 11, "limas"],
+];
+
 export default {
-  name: "coast",
-  title: "Jalur Kidul",
+  name: "jls-tulungagung",
+  PAR: 118,
+  title: "Jalur Lintas Selatan Tulungagung",
+  STOPS: [
+    ["Dlodo", 95],
+    ["Sine", 525],
+    ["Brumbun", 1160],
+    ["Gemah", 1870],
+    ["Klatak", 2410],
+  ],
   dir: "assets/",
   own: null,
   LOD: [
-    [/^(rumah|ronda|warung|ikan|limas)$/, [92]],
-    [/^(jati|kelapa|pisang|singkong)$/, [68]],
+    [/^(rumah|ronda|warung|ikan|limas|tpi)$/, [92]],
+    [/^ilalang$/, [29]],
+    [/^(jati|kelapa|pisang|singkong|cemara)$/, [68]],
   ],
   BENDS: [
-    { at: 322, end: 470, v: 20 },
-    { at: 480, end: 625, v: 18.5 },
+    { at: 201, end: 315, v: 21 },
+    { at: 579, end: 705, v: 20 },
+    { at: 875, end: 996, v: 19 },
+    { at: 1280, end: 1408, v: 20 },
+    { at: 1520, end: 1640, v: 19 },
+    { at: 2060, end: 2225, v: 20 },
   ],
   TIPS: [146, 180],
   MILD: [143, 205],
   CROWNS: [
-    [150, 405],
-    [595, 690],
+    [310, 540],
+    [1000, 1180],
+    [1720, 2030],
   ],
-  // the picture opens fully sideways, with the sun coming out from behind the rock, filmed from close by and low down, so that the rider stands against the sun
   START: [65, 22.5, 0.9],
   OPEN: 73.4,
   OPENING: { up: 0.4, back: 2.5, level: 0.6, room: 0.45 },
   CARS: [
-    { at: 117, dir: -1, v: 14, col: [0.34, 0.045, 0.028] }, // round the first bend, in the middle of the opening slide
-    { at: 204, dir: -1, v: 15, col: [0.4, 0.4, 0.38] },
-    { at: 356, dir: -1, v: 14, col: [0.58, 0.52, 0.4] }, // out of the sun, between the trees
-    { at: 650, dir: -1, v: 15, col: [0.03, 0.13, 0.16] },
-    { at: 914, dir: 1, v: 12.5, col: [0.52, 0.21, 0.025] }, // the last straight: one to overtake just as another comes the other way
-    { at: 914, dir: -1, v: 15, col: [0.05, 0.1, 0.05] },
+    { at: 125, dir: -1, v: 14, col: [0.33, 0.036, 0.014] },
+    { at: 340, dir: -1, v: 15, col: [0.62, 0.62, 0.6] },
+    { at: 474, dir: 1, v: 12, col: [0.04, 0.047, 0.052] },
+    { at: 745, dir: -1, v: 14, col: [0.5, 0.52, 0.53] },
+    { at: 1030, dir: -1, v: 13, col: [0.026, 0.063, 0.084] },
+    { at: 1220, dir: 1, v: 11, col: [0.38, 0.32, 0.24] },
+    { at: 1440, dir: -1, v: 15, col: [0.56, 0.55, 0.51] },
+    { at: 1870, dir: -1, v: 13, col: [0.027, 0.03, 0.033] },
+    { at: 2000, dir: 1, v: 12.5, col: [0.56, 0.58, 0.56] },
+    { at: 2310, dir: -1, v: 15, col: [0.06, 0.09, 0.12] },
   ],
-  MEET: [204, 330, 480, 560, 650, 780, 914, 1000],
-  PAIRS: [914, 1000, 650],
+  MEET: [
+    190, 340, 475, 570, 745, 845, 1030, 1160, 1245, 1440, 1510, 1710, 1870,
+    2000, 2260, 2380,
+  ],
+  PAIRS: [475, 845, 1245, 1870, 2310],
   EVENTS: {
     rocks: [
-      {
-        at: 716,
-        n: 13,
-        seed: 229,
-        skip: 4,
-        t: 3.84,
-        free: [-3.63, -0.12],
-        v: 22,
-      },
-      { at: 810, n: 13, seed: 229, t: 3.67, free: [-3.63, 0.36], v: 25 },
-      { at: 816, n: 13, seed: 666, t: 3.63, free: [-3.63, 0.25], v: 25 },
+      { at: 1680, n: 13, seed: 229, t: 3.67, free: [-3.63, -0.95], v: 25 },
     ],
     works: [
-      { at: 300, len: 42, u: -0.75 },
-      { at: 872, len: 42, u: -0.7 },
+      { at: 390, len: 42, u: -0.75 },
+      { at: 1810, len: 42, u: -0.7 },
     ],
-    slow: [{ at: 592, v: 7.5 }],
-    queue: [{ at: 726, len: 42 }],
+    slow: [
+      { at: 820, v: 7.5 },
+      { at: 1940, v: 8 },
+    ],
+    queue: [
+      { at: 1120, len: 42 },
+      { at: 2260, len: 42 },
+    ],
   },
-  FLOCKS: [985, 872, 655],
+  FLOCKS: [545, 1142, 1830, 2340],
   GULLS: [
     [
       82,
@@ -94,7 +166,7 @@ export default {
       ],
     ],
     [
-      448,
+      510,
       [
         [-30, 5, 70, 16],
         [-43, 3.4, 110, 22],
@@ -102,7 +174,7 @@ export default {
       ],
     ],
     [
-      558,
+      1855,
       [
         [27, 5.8, 82, 17],
         [41, 6.2, 104, 22],
@@ -111,7 +183,7 @@ export default {
       ],
     ],
     [
-      1102,
+      2375,
       [
         [25, 13, 88, 18],
         [38, 11.5, 116, 24],
@@ -135,65 +207,111 @@ export default {
     [884, BEHIND],
     [936, BEHIND],
     [972, RIGHT],
+    [1050, SEA],
+    [1200, SEA],
+    [1270, LOW],
+    [1390, LOW],
+    [1430, BEHIND],
+    [1540, BEHIND],
+    [1600, RIGHT],
+    [1750, COAST],
+    [1840, BEHIND],
+    [2010, BEHIND],
+    [2080, RIGHT],
+    [2230, RIGHT],
+    [2270, SEA],
+    [2465, SEA],
   ],
-  MIDDLE: [300, 400],
-  PLACES: [60, 150, 300, 430, 560, 720, 725, 900, 1040],
-  TWICE: [720],
-  SURVEY: [0, 210, 430, 600, 850],
-  TEST: [70, 210, 330, 430, 600, 850, 1030],
-  STOP: 1178,
+  MIDDLE: [655, 835],
+  PLACES: [60, 300, 475, 700, 925, 1170, 1410, 1670, 1880, 2140, 2400],
+  TWICE: [1670],
+  SURVEY: [0, 475, 925, 1170, 1880, 2400],
+  TEST: [70, 340, 475, 925, 1170, 1500, 1880, 2140, 2400],
+  STOP: 2555,
   NICO: {
-    FIRST: 46.2,
-    FASTEST: 38.9,
-    SLOWEST: 52,
-    NEAR: [39, 43],
-    TIGHT: [38.9, 42],
-    DEMO: 45.1,
-    OWN: [480, 700],
-    RISE: [60, 260],
-    TIRE: [620, 1000],
+    FIRST: 108,
+    FASTEST: 94,
+    SLOWEST: 126,
+    MOST: 180,
+    NEAR: [95, 104],
+    TIGHT: [94, 102],
+    DEMO: 104,
+    OWN: [1100, 1550],
+    RISE: [60, 360],
+    TIRE: [1580, 2340],
   },
-  make({ RHW, clamp, mix, sst, noise, fbm }) {
-    // ---------- the course: [length, curvature at the end (1/m, + = right), grade at the end]
-    const COURSE = [
-      [34, 0, 0.12],
-      [28, 0, 0.17],
-      [16, 1 / 44, 0.17],
-      [50, 1 / 44, 0.145],
-      [22, 0, 0.16],
-      [46, 0, 0.215],
-      [24, -1 / 72, 0.2],
-      [40, -1 / 72, 0.16],
-      [22, 0, 0.145],
-      [34, 0, 0.15],
-      [78, 0, 0.225],
-      [18, -1 / 36, 0.18],
-      [38, -1 / 36, 0.13],
-      [20, 0, 0.15],
-      [34, 0, 0.21],
-      [20, 1 / 38, 0.17],
-      [80, 1 / 38, 0.125],
-      [24, 0, 0.15],
-      [40, 0, 0.22],
-      [20, -1 / 58, 0.19],
-      [44, -1 / 58, 0.155],
-      [22, 0, 0.17],
-      [30, 0, 0.18],
-      [18, -1 / 64, 0.165],
-      [14, -1 / 64, 0.165],
-      [20, 0, 0.18],
-      [30, 0, 0.165],
-      [62, 0, 0.215],
-      [22, 1 / 70, 0.19],
-      [4, 1 / 70, 0.185],
-      [24, 0, 0.18],
-      [60, 0, 0.205],
-      [72, 0, 0.155],
-      [30, 0, 0.23],
-      [70, 0, 0.25],
+  make({ RHW, mix, sst, fbm }) {
+    // Station, signed bend radius (positive right, zero tangent), downhill grade.
+    // Path interpolates curvature and grade smoothly between survey points.
+    const stations = [
+      [43, 0, 0.14],
+      [69, 54, 0.17],
+      [105, 54, 0.155],
+      [129, 0, 0.14],
+      [193, 0, 0.195],
+      [220, -68, 0.165],
+      [289, -68, 0.12],
+      [315, 0, 0.135],
+      [338, 95, 0.145],
+      [382, 95, 0.12],
+      [412, 0, 0.1],
+      // Sine approach, long sightline over the landing.
+      [505, 0, 0.1],
+      [557, 0, 0.18],
+      [591, 52, 0.145],
+      [641, 52, 0.12],
+      [666, 0, 0.13],
+      [705, -86, 0.17],
+      [766, -86, 0.155],
+      [792, 0, 0.16],
+      [868, 0, 0.19],
+      [896, -49, 0.17],
+      [941, -49, 0.11],
+      [971, 0, 0.145],
+      // Brumbun saddle. A short rising lip interrupts the descent.
+      [998, 81, 0.155],
+      [1062, 81, 0.145],
+      [1094, 0, 0.085],
+      [1150, 0, -0.024],
+      [1174, 0, -0.024],
+      [1230, 0, 0.17],
+      [1274, 0, 0.207],
+      [1302, 60, 0.17],
+      [1355, 60, 0.13],
+      [1388, 0, 0.155],
+      [1414, -98, 0.18],
+      [1472, -98, 0.15],
+      [1497, 0, 0.2],
+      [1532, -50, 0.16],
+      [1579, -50, 0.12],
+      [1608, 0, 0.16],
+      [1641, 85, 0.19],
+      [1708, 85, 0.145],
+      [1738, 0, 0.13],
+      // The Gemah shelf, then two final turns around the rocks of Klatak.
+      [1820, 0, 0.1],
+      [1900, 0, 0.1],
+      [1930, 108, 0.115],
+      [1990, 108, 0.145],
+      [2020, 0, 0.19],
+      [2066, 0, 0.18],
+      [2100, -63, 0.155],
+      [2176, -63, 0.13],
+      [2207, 0, 0.155],
+      [2240, 87, 0.19],
+      [2323, 87, 0.145],
+      [2355, 0, 0.1],
+      [2465, 0, 0.085],
+      [2530, 0, 0.03],
+      [2630, 0, 0.005],
     ];
-    const TOP = 108; // the road starts this high above the level the land was first drawn to, the sea lies 150 m below that level
-    const FINISH = 1088; // where a ride ends, still heading into the sun: the road beyond goes over a crest
+    const COURSE = stations.map(([s, radius, grade], i) => [
+      s - (stations[i - 1]?.[0] ?? 0),
+      radius ? 1 / radius : 0,
+      grade,
+    ]);
+    const TOP = 222;
+    const FINISH = 2465;
     const PARK = [FINISH + 21, -(RHW + 1.72)]; // a car waits here, off the road
     const tab = (T, s) => {
       let i = 0;
@@ -203,40 +321,58 @@ export default {
       return mix(b, d, sst(a, c, s));
     };
     const HILL = [
-      [0, 1],
-      [150, 1],
-      [195, 0.85],
-      [230, 0.7],
-      [268, 0.34],
-      [300, 0.14],
-      [375, 0.08],
-      [440, 0.07],
-      [478, 0.12],
-      [515, 0.45],
-      [545, 1],
-      [620, 1],
-      [690, 0.9],
-      [740, 0.55],
-      [790, 0.45],
-      [838, 0.55],
-      [900, 0.42],
-      [960, 0.36],
-      [1010, 0.22],
-      [1090, 0.1],
-      [1240, 0.04],
-    ]; // how high the land side stands
+      [0, 0.84],
+      [170, 0.94],
+      [270, 0.46],
+      [340, 0.14],
+      [520, 0.12],
+      [596, 0.96],
+      [723, 1],
+      [824, 0.64],
+      [921, 1],
+      [1010, 0.83],
+      [1090, 0.27],
+      [1210, 0.12],
+      [1300, 0.88],
+      [1410, 1],
+      [1460, 0.54],
+      [1540, 0.92],
+      [1670, 1],
+      [1760, 0.34],
+      [1860, 0.07],
+      [2000, 0.1],
+      [2100, 0.79],
+      [2190, 1],
+      [2270, 0.53],
+      [2370, 0.2],
+      [2630, 0.08],
+    ];
     const LEDGE = [
-      [0, 0],
-      [262, 0],
-      [292, 1],
-      [384, 1],
-      [412, 0],
-      [835, 0],
-      [880, 0.8],
-      [1040, 0.7],
-      [1110, 0.45],
-      [1240, 0.45],
-    ]; // how far the seaward side stays level
+      [0, 0.2],
+      [105, 0.05],
+      [170, 0.72],
+      [244, 0.1],
+      [315, 0.86],
+      [464, 1],
+      [536, 0.55],
+      [660, 0.05],
+      [768, 0.68],
+      [829, 0.65],
+      [904, 0],
+      [1075, 0.19],
+      [1125, 0.9],
+      [1200, 0.97],
+      [1310, 0],
+      [1490, 0.1],
+      [1650, 0.03],
+      [1760, 0.8],
+      [1960, 1],
+      [2030, 0.69],
+      [2100, 0],
+      [2260, 0.09],
+      [2380, 0.54],
+      [2630, 0.73],
+    ];
     const hillAt = (s) => tab(HILL, s),
       ledgeAt = (s) => tab(LEDGE, s);
     // ---------- ground shape beside the road: height above the road edge at lateral offset u (right +), at distance s
@@ -244,11 +380,13 @@ export default {
       const w = RHW + 0.35;
       if (u >= -w && u <= w)
         return -0.02 - 0.05 * sst(RHW - 0.05, w, Math.abs(u));
-      // Benches cut into the slope for the two settlements. Ease back to
-      // the original bank outside each yard, keeping the road crown intact.
       const village = Math.max(
-        sst(245, 262, s) * sst(428, 404, s),
-        sst(850, 884, s) * sst(1160, 1134, s),
+        sst(118, 142, s) * sst(206, 189, s),
+        sst(280, 310, s) * sst(574, 546, s),
+        sst(720, 752, s) * sst(871, 837, s),
+        sst(1050, 1085, s) * sst(1250, 1220, s),
+        sst(1710, 1755, s) * sst(2050, 2010, s),
+        sst(2290, 2330, s) * sst(2580, 2540, s),
       );
       const yard =
         village * sst(4.1, 5, Math.abs(u)) * sst(19, 14, Math.abs(u));
@@ -262,8 +400,8 @@ export default {
           1 -
           0.93 *
             sst(1, 5, d) *
-            (Math.exp(-Math.pow((s - 46) / 8, 4)) +
-              Math.exp(-Math.pow((s - 487) / 7, 4)));
+            (Math.exp(-Math.pow((s - 86) / 8, 4)) +
+              Math.exp(-Math.pow((s - 920) / 7, 4)));
         const ditch = -0.16 * Math.exp(-Math.pow((d - 0.55) / 0.35, 2)),
           st = (0.8 + 0.5 * n) * A * gul;
         const hgt =

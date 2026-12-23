@@ -1,7 +1,12 @@
-// Distant sounds on Jalur Kidul. Generate once, on audio unlock. Each loop
+// Distant sounds on JLS Tulungagung. Generate once, on audio unlock. Each loop
 // starts and ends in silence and shares the game's master and ducking buses.
-import { sst } from "./world.js";
+import { sst, RUN, hillAt } from "./world.js";
 
+import { parcels } from "./run-coast.js";
+
+const shops = parcels.filter(([, , type]) =>
+  ["warung", "ikan", "tpi", "ronda"].includes(type),
+);
 const rate = 16000;
 const tau = Math.PI * 2;
 
@@ -68,6 +73,59 @@ function warung(call) {
   }
 }
 
+// Slow, uneven four-stroke exhaust drifting up from the fish landing.
+function outboard(call) {
+  for (let t = 0.12; t < 6.86; t += 0.058 + 0.007 * Math.sin(3.7 * t)) {
+    const load = 0.62 + 0.24 * Math.sin(3 * t) + 0.09 * Math.sin(23 * t);
+    call(t, 0.073, 93 + 20 * load, -74, load, true);
+    call(t + 0.009, 0.032, 235, -130, 0.21 * load);
+  }
+}
+
+// Two washes per loop. Short, differently pitched impacts die away as the
+// backwash loses the energy to turn the pebbles.
+function pebbles(call) {
+  for (const start of [0.4, 4.86]) {
+    for (let i = 1; i <= 87; i++) {
+      const t = (i * 0.618034) % 1;
+      const f = 465 + 1320 * ((i * 0.41421) % 1);
+      call(
+        start + 2.83 * t,
+        0.018 + 0.02 * t,
+        f,
+        -0.35 * f,
+        0.29 * (1 - t) ** 2,
+        true,
+      );
+    }
+  }
+}
+
+export function soundscape(s) {
+  const [, [, sine], [, brumbun], [, gemah], [, klatak]] = RUN.STOPS;
+  const around = (at, range) => sst(range, range * 0.21, Math.abs(s - at));
+  const landing = around(sine - 64, 142);
+  const shore = Math.max(
+    0.43 * around(95, 180),
+    landing,
+    0.58 * around(brumbun, 172),
+    0.89 * around(gemah, 194),
+    sst(2180, klatak, s),
+  );
+  let nearest = shops[0];
+  for (const shop of shops)
+    if (Math.abs(s - shop[0]) < Math.abs(s - nearest[0])) nearest = shop;
+  return {
+    shore,
+    landing,
+    stones: sst(2210, klatak, s),
+    cliff: sst(0.45, 0.96, hillAt(s)),
+    distance: Math.abs(nearest[0] - s),
+    side: Math.sign(nearest[1]),
+    bikeAt: (s - nearest[0]) / 12,
+  };
+}
+
 export function ambience({ a, F, G, line, bed, motorF }, loop) {
   function layer(buffer, pan) {
     const src = a.createBufferSource(),
@@ -78,10 +136,12 @@ export function ambience({ a, F, G, line, bed, motorF }, loop) {
     p.pan.value = pan;
     line(src, gain, p, bed);
     src.start();
-    return gain.gain;
+    return { level: gain.gain, pan: p.pan };
   }
   const cicadas = layer(field(a, 8, grove), -0.34);
   const voices = layer(field(a, 6, warung), 0.48);
+  const fishing = layer(field(a, 7, outboard), -0.71);
+  const stones = layer(field(a, 8, pebbles), -0.64);
   const spray = loop("wind_a", bed, F("highpass", 2900));
   // Four-stroke single heard from the roadside, with a small Doppler shift.
   const bike = a.createOscillator(),
@@ -96,25 +156,28 @@ export function ambience({ a, F, G, line, bed, motorF }, loop) {
   line(motorF, delay, F("lowpass", 1700), reflection, bed);
   return (S, g, speed, slow) => {
     const { s, u } = g;
-    const cliff = sst(394, 448, s) * sst(857, 772, s);
-    const shore = sst(829, 996, s);
-    const distance = Math.min(
-      Math.abs(s - 282),
-      Math.abs(s - 348),
-      Math.abs(s - 933),
-      Math.abs(s - 1005),
-    );
-    const bikeAt = (s - 281) / 14;
+    const {
+      shore,
+      cliff,
+      landing,
+      stones: surf,
+      distance,
+      side: shopSide,
+      bikeAt,
+    } = soundscape(s);
+    S(fishing.level, 0.18 * landing, 0.24);
+    S(stones.level, 0.42 * surf, 0.19);
     const edge =
       sst(1.65, 3.52, Math.abs(u) + 0.76) * sst(4.65, 3.8, Math.abs(u));
-    S(cicadas, 0.105 * (1 - 0.85 * shore) * (1 - 0.62 * cliff), 0.34);
-    S(voices, 0.26 * sst(41, 5, distance), 0.12);
-    S(level.gain, 0.17 / (1 + bikeAt * bikeAt));
+    S(cicadas.level, 0.105 * (1 - 0.85 * shore) * (1 - 0.62 * cliff), 0.34);
+    S(voices.level, 0.26 * sst(41, 5, distance), 0.12);
+    S(level.gain, (0.15 * sst(33, 15, distance)) / (1 + bikeAt * bikeAt));
     S(
       bike.frequency,
       (42 - 8 * Math.tanh(bikeAt) + 2 * Math.sin(s * 0.22)) * slow,
     );
-    S(side.pan, 0.61 - 0.21 * Math.tanh(bikeAt));
+    S(voices.pan, shopSide * 0.48, 0.12);
+    S(side.pan, shopSide * (0.61 - 0.21 * Math.tanh(bikeAt)), 0.11);
     S(spray.g, speed * edge * (0.35 + 0.16 * Math.sin(s * 1.82)), 0.035);
     S(spray.r, (0.87 + 0.28 * speed) * slow);
     S(reflection.gain, 0.22 * cliff, 0.18);

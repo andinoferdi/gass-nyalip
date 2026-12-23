@@ -40,7 +40,7 @@ var<private> stn:i32=0;
 fn near_(x:f32,j:f32){stn=clamp(i32(floor(x+j)),0,i32(F.brd.y)-1);}
 fn env(d:vec3f,l:i32)->vec3f{return textureSampleLevel(envT,sW,vec2f(sph(d).x,(f32(l)+clamp(.5+asin(clamp(d.z,-1.,1.))/PI,.02,.98))/6.),stn,0.).rgb;}
 fn envR(d:vec3f,r:f32)->vec3f{let x=1.+clamp(r,0.,1.)*4.;let i=i32(floor(min(x,4.999)));return mix(env(d,i),env(d,min(i+1,5)),fract(min(x,4.999)));}
-fn fog(c:vec3f,P:vec3f)->vec3f{let v=P-F.cam.xyz;let d=length(v);let dir=v/max(d,1e-3);let low=mix(1.,1.9,smoothstep(40.,-150.,P.z)*smoothstep(300.,1500.,d));let to=sat(dot(dir.xy,F.sun.xy)/max(length(dir.xy)*length(F.sun.xy),1e-4));let g=to*to*to;let hi=smoothstep(-149.,-125.,P.z);let e=mix(vec3f(5.2e-5,6.6e-5,9.5e-5),vec3f(5.6e-5,6.5e-5,8.0e-5),hi)*2.35*low*d*mix(1.,mix(.40,.78,g),hi*(1.-smoothstep(900.,5500.,d)))*(1.-.62*smoothstep(.30,.95,dot(dir.xy,F.sun.xy)/max(length(dir.xy)*length(F.sun.xy),1e-4)));let k=1.-exp(-e);var hz=sky(normalize(vec3f(dir.xy,max(dir.z,.015))));let land=hi*smoothstep(150.,900.,d);hz=mix(hz,dot(hz,vec3f(.2126,.7152,.0722))*vec3f(.90,1.,1.17)*mix(1.,1.25,sat(dot(dir.xy,F.sun.xy)*1.5)),land*(.66-.34*g));return mix(c,mix(hz,dot(hz,vec3f(.2126,.7152,.0722))*vec3f(1.02,1.,.94),.80*g)*(1.-.32*g),k);}
+fn fog(c:vec3f,P:vec3f)->vec3f{let v=P-F.cam.xyz;let d=length(v);let dir=v/max(d,1e-3);let low=mix(1.,2.18,smoothstep(68.,-150.,P.z)*smoothstep(265.,1570.,d));let to=sat(dot(dir.xy,F.sun.xy)/max(length(dir.xy)*length(F.sun.xy),1e-4));let g=to*to*to;let hi=smoothstep(-149.,-125.,P.z);let e=mix(vec3f(5.2e-5,6.6e-5,9.5e-5),vec3f(5.6e-5,6.5e-5,8.0e-5),hi)*2.35*low*d*mix(1.,mix(.40,.78,g),hi*(1.-smoothstep(900.,5500.,d)))*(1.-.62*smoothstep(.30,.95,dot(dir.xy,F.sun.xy)/max(length(dir.xy)*length(F.sun.xy),1e-4)));let k=1.-exp(-e);var hz=sky(normalize(vec3f(dir.xy,max(dir.z,.015))));let land=hi*smoothstep(150.,900.,d);hz=mix(hz,dot(hz,vec3f(.2126,.7152,.0722))*vec3f(.78,.965,1.19)*mix(1.,1.19,sat(dot(dir.xy,F.sun.xy)*1.5)),land*(.66-.34*g));return mix(c,mix(hz,dot(hz,vec3f(.2126,.7152,.0722))*vec3f(1.02,1.,.94),.80*g)*(1.-.32*g),k);}
 fn D_ggx(nh:f32,a:f32)->f32{let a2=a*a;let d=nh*nh*(a2-1.)+1.;return a2/(PI*d*d);}
 fn V_ggx(nl:f32,nv:f32,a:f32)->f32{let a2=a*a;return .5/max(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2),1e-5);}
 fn fres(f0:vec3f,u:f32)->vec3f{return f0+(1.-f0)*pow(1.-u,5.);}
@@ -452,7 +452,7 @@ let up=soft(sk,o.w,vec3f(0.,0.,1.));
  var fo:FO;fo.c=vec4f(fog(c,o.w),1.);let a=o.c.xy/o.c.w;let b=o.q.xy/o.q.w;fo.v=vec4f((a-b)*vec2f(.5,-.5),.985,0.);if(F.dbg.x==1.){fo.c=vec4f(vec3f(open),1.);}if(F.dbg.x==2.){fo.c=vec4f(N*.5+.5,1.);}if(F.dbg.x==6.){fo.c=vec4f(fract(f32(o.id)*vec3f(.37,.61,.83)+.1),1.);}return fo;}`;
 export const WORLD = /*wgsl*/ `
 const DEEP=false; // whether land far toward the sun, on other legs of the road or on the hills behind it, throws its shade as well. main.js puts in what the run says (RUN.SHADE)
-const LINE=1088.; // the metre of the road the finish is painted on. main.js puts in that of the run
+const LINE=0.; // the metre of the road the finish is painted on. main.js puts in that of the run
 struct VI{@location(0) p:vec3f,@location(1) n:vec3f,@location(2) a:vec4f};
 struct IN{@location(3) i0:vec4f,@location(4) i1:vec4f,@location(5) l:vec4f};
 struct VO{@invariant @builtin(position) p:vec4f,@location(0) w:vec3f,@location(1) n:vec3f,@location(2) a:vec4f,@location(3) c:vec4f,@location(4) q:vec4f,@location(5) sd:vec3f,@location(6) l:vec4f};
@@ -576,7 +576,10 @@ fn prop(o:VO,ff:bool,plant:bool)->FO{let V=normalize(F.cam.xyz-o.w);let L=F.sun.
  // one kind of stone all the way down the road: the scans bring their light and dark, and only a hint of their own colours, which are pink, teal and orange side by side
  var alb=min(mix(vec3f(lu)*mix(vec3f(1.05,.99,.89),vec3f(1.13,.985,.82),o.sd.x),tx,.13)*(.68+.20*o.sd.x)*dl,vec3f(.60));alb*=mix(vec3f(1.),vec3f(.52,.49,.46),smoothstep(.52,.80,str_)*.85);alb*=mix(vec3f(1.),vec3f(1.07,.93,.79),smoothstep(.50,.68,pat)*.75);alb=mix(alb,vec3f(.235,.228,.180)*(.7+.6*spk),smoothstep(.60,.78,spk*.55+pat*.62)*.45);alb*=1.-.55*deep_;
  // Exposed limestone and moss on the ledges
- alb*=vec3f(1.26,1.31,1.23);
+ // Chalkier beds alternate with iron-stained seams along the cut.
+ let bed=vn2(vec2f(o.w.x*.074+o.w.y*.022,(o.w.z+.17*o.w.y)*1.84));
+ let chalk=smoothstep(.23,.75,bed)*smoothstep(.04,.46,lu);
+ alb*=mix(vec3f(1.24,1.25,1.09),vec3f(1.84,1.85,1.75),chalk);
  let top=smoothstep(.62,.92,N.z);alb=mix(alb,vec3f(.119,.161,.044)*(.6+.8*vn2(o.w.xy*9.)),top*.55);
  let nl=dot(N,L);let sh=shadowW(o.w,G,noiseT(o.p.xy),6,o.l.w)*shadowR(o.w,G,o.p.xy).x*step(-.05,dot(G,L));let nv=max(dot(N,V),.03);
  let dir=clamp(lum3(env(N,0))/max(lum3(env(G,0)),1e-5),.45,1.9);let cav=.45+.55*tn.z;let li=lift(o.l.rgb,o.w);let am=alb*mix(vec3f(lum3(li))*vec3f(1.07,1.,.90),li,.35)*facing(N.z)*dir*cav*(1.+.75*(1.-sh));
@@ -608,8 +611,9 @@ fn roadAt(q:vec2f,e:vec2f,ms:vec2f,gx:vec2f,gy:vec2f,det:vec3f,h:f32,j:f32)->Rd{
  // dust the wind has left along the edge
  let du=smoothstep(2.75,3.85,ay+.55*c2.x+.5*c1.x)*.60;a=mix(a,vec3f(.262,.232,.190)*mix(vec3f(1.),det,.6),du);
  // paint: tyres and sun have worn it thin, the stones come through
- let yl=stripe(q.y,.075,e.y);let wl=stripe(ay-3.38,.055,e.y);if(yl+wl>0.){let w=sat(.90-.30*smoothstep(-.1,.6,c2.x+.6*c1.z)-1.1*max(det.g-1.05,0.)-.30*max(h,0.)-.45*smoothstep(.25,.6,c2.z));let k=max(yl,wl)*w;
-  a=mix(a,vec3f(.65,.646,.614)*(.86+.14*det.g)*(1.+.12*c2.x),k);o.p=k;}
+ let yl=stripe(q.y,.084,e.y);let wl=stripe(ay-3.38,.055,e.y);if(yl+wl>0.){let w=sat(.90-.30*smoothstep(-.1,.6,c2.x+.6*c1.z)-1.1*max(det.g-1.05,0.)-.30*max(h,0.)-.45*smoothstep(.25,.6,c2.z));let k=max(yl,wl)*w;
+  let pigment=mix(vec3f(.65,.646,.614),vec3f(.96,.52,.036),yl);
+  a=mix(a,pigment*(.86+.14*det.g)*(1.+.12*c2.x),k);o.p=k;}
  // the finish: four rows of checks from line to line
  if(abs(q.x-(LINE+.9))<1.3){var ck=0.;for(var i=0;i<4;i++){let b=vec2f((q.x+ms.x*(f32(i)-1.5)*.25-LINE)/.45,(q.y+3.38)/.4507);ck+=.25*step(0.,b.x)*step(b.x,4.)*select(-1.,1.,fract(floor(b.x)*.5+floor(b.y)*.5)<.5);}let k=stripe(q.y,3.38,e.y)*(.86+.2*c2.x);a=mix(a,vec3f(.58,.57,.53)*(.8+.2*det.g),max(ck,0.)*k);a=mix(a,vec3f(.022),max(-ck,0.)*k);}
  // the edge: broken asphalt, gravel and blown sand
@@ -716,7 +720,10 @@ fn caps(P:vec2f,cell:vec2f,sz:vec2f,g:f32,t:f32,f:vec2f,lace:f32,seed:f32)->f32{
  // seen this flat, the far waves show mostly their near faces: tilt the mirror up with roughness
  let R=normalize(vec3f(R0.xy,abs(R0.z)+1.25*sqrt(ms)+.03));let fr=.02+.98*pow(1.-max(nv,sqrt(ms)*.55),5.);
  // the shore map counts as land some ground beside the rock that lies under water. from the road one never looks there; to somebody who has fallen down the bank it is water, not a sheet of foam. from high on the bank the water seen beyond a sunlit slope would be black: there it is lifted
- let su=(P-1500.)/8000.+.5;let dp0=select(200.,textureSampleLevel(tGN,sW,su,8,0.).r*200.,all(abs(su-.5)<vec2f(.495)));let dp=mix(dp0,max(dp0,9.),F.sunE.w*smoothstep(3.,.4,dp0));let deep=mix(vec3f(.022,.143,.118),vec3f(.004,.028,.036),smoothstep(0.,26.,dp));let body=deep*(env(vec3f(0.,0.,1.),0)*1.25+E*L.z*.8)+vec3f(.004,.020,.016)*E*sat(a.z*.5+.1)*pow(sat(dot(-V,L)*.5+.5),4.)*.35;
+ let su=(P-1500.)/8000.+.5;let dp0=select(200.,textureSampleLevel(tGN,sW,su,8,0.).r*200.,all(abs(su-.5)<vec2f(.495)));let dp=mix(dp0,max(dp0,9.),F.sunE.w*smoothstep(3.,.4,dp0));// Attenuate warm sediment colour first as the path through the water grows.
+ let optical=dp/max(.46,sqrt(.435+.565*nv*nv));
+ let bed=vec3f(.108,.155,.088)*(.72+.56*vn2(P*.036+e.xy*.2));
+ let deep=vec3f(.003,.032,.052)+bed*exp(-optical*vec3f(.34,.132,.096));let body=deep*(env(vec3f(0.,0.,1.),0)*1.25+E*L.z*.8)+vec3f(.004,.020,.016)*E*sat(a.z*.5+.1)*pow(sat(dot(-V,L)*.5+.5),4.)*.35;
  let f0=fwidth(P);let fq=vec2f(abs(SW1.x)*f0.x+abs(SW1.y)*f0.y,abs(SW1.y)*f0.x+abs(SW1.x)*f0.y)*F.cF.w;
  // the rocks out there stand mirrored in the swell, drawn out toward the eye, and keep the sun off a long strip of water
  var mir=1.;var sunny=1.;if(NSTK>0&&all(P>STKB.xy)&&all(P<STKB.zw)){mir=past_(P,R,.10);sunny=past_(P,L,.012);}
@@ -724,7 +731,11 @@ fn caps(P:vec2f,cell:vec2f,sz:vec2f,g:f32,t:f32,f:vec2f,lace:f32,seed:f32)->f32{
  // foam: caps on the highest waves where it gusts, and lines of surf that run in to the shore
  var lc=fb2(P*.42+e.xy*.6);if(d<900.){let l2=fb2(P*1.7+e.xy*1.5+b.xy);lc=mix(lc,sat((lc*.45+l2*.75-.60)*2.1+.42),smoothstep(900.,350.,d));} // torn into strands and holes, or from the slope above they look like lily pads
  let Pc=P+e.xy*2.2+b.xy*3.;let cap=min(caps(Pc,vec2f(38.,46.),vec2f(2.4,9.),gust,t,fq,lc,0.)+caps(Pc,vec2f(17.,21.),vec2f(1.,3.1),gust,t,fq,lc,40.),1.);let far=sat(d/2600.);var ln=0.;
- if(dp<34.){let wsh=dp*mix(.42,.27,far)-t*.55+3.4*vn2(P*.012)+1.3*vn2(P*.041+7.);ln=pow(sat(sin(wsh)*.5+.5),mix(5.,2.6,far))*smoothstep(9.+21.*far,1.,dp)*(.55+.75*smoothstep(.30,.62,vn2(P*.0085+t*.01)))+smoothstep(2.6+15.*far*(.25+1.3*vn2(P*.013)),.2,dp);if(NSTK>0&&all(P>STKB.xy)&&all(P<STKB.zw)){ln*=.03+1.2*smoothstep(.50,.70,vn2(P*.045+vec2f(t*.05,3.))*.6+vn2(P*.17-vec2f(t*.09))*.4);}} // round a rock the surf breaks here and there, not on every side
+ if(dp<34.){let wsh=dp*mix(.53,.34,far)+t*.72+3.4*vn2(P*.012)+1.3*vn2(P*.041+7.);ln=pow(sat(sin(wsh)*.5+.5),mix(5.,2.6,far))*smoothstep(9.+21.*far,1.,dp)*(.55+.75*smoothstep(.30,.62,vn2(P*.0085+t*.01)))+smoothstep(2.6+15.*far*(.25+1.3*vn2(P*.013)),.2,dp);if(NSTK>0&&all(P>STKB.xy)&&all(P<STKB.zw)){ln*=.03+1.2*smoothstep(.50,.70,vn2(P*.045+vec2f(t*.05,3.))*.6+vn2(P*.17-vec2f(t*.09))*.4);}} // round a rock the surf breaks here and there, not on every side
+ // A second broken line lingers behind each running breaker.
+ let recede=sin(dp*.59+t*.72+2.6*vn2(P*.028));
+ let wash=smoothstep(.36,.93,recede)*smoothstep(19.,1.,dp)*(.20+.34*lc);
+ ln=sat(ln+wash);
  var foam=0.;if(ln+cap>.004){let lace=fb2(P*.09+a.xy*2.);foam=sat(cap+sat(ln*1.5)*smoothstep(.30-.22*far,.62-.18*far,lace+.22*ln));}
  let fa=vec3f(.76,.79,.80);c=mix(c,fa/PI*mix(E,vec3f(lum3(E)),.55)*(sat(L.z)*.9+.17+.30*pow(sat(dot(-V,L)),4.))*o.l.w*sunny+fa*env(vec3f(0.,0.,1.),0)*.9,foam*.92);
  fo.v=vel(o,1.,0.);fo.c=vec4f(mix(c,fog(c,o.w),mix(.50,.86,smoothstep(5000.,16000.,d))),1.);return fo;}
@@ -779,6 +790,10 @@ fn scrub(p:vec2f,dens:f32,to:vec2f,ey:vec2f,st:f32,w:f32)->vec4f{let b=floor(p-.
  if(!stk){
    let green=mix(vec3f(.26,.62,.175),vec3f(.64,.9,.33),n2);
    alb=mix(alb,green*lum3(alb),smoothstep(.20,.74,G.z)*smoothstep(3.,18.,o.a.x)*.94);
+   // Volcanic grains below Dlodo give way to a warmer strand at Gemah.
+   let strand=smoothstep(6.8,1.2,o.a.x)*smoothstep(.58,.92,G.z);
+   let sand=mix(vec3f(.054,.048,.043),vec3f(.49,.324,.158),smoothstep(-160.,710.,P.x));
+   alb=mix(alb,sand*(.72+.53*n3)*mix(.4,1.,smoothstep(.2,2.2,o.a.x)),strand);
  }
  N=normalize(N-cd.yzw*(2.3*veg+.22+1.7*rock)*.256+nn*mix(.55,1.,rock)+(vec3f(-V.y,V.x,0.)*cr.z+vec3f(0.,0.,cr.w))*1.1);
  let sh=o.l.w*smoothstep(-.02,.06,dot(G,L));let am=alb*select(calm(o.l.rgb,mix(.88,.34,smoothstep(1100.,5200.,d))),calm(o.l.rgb,.72)*(.62+.45*sat(dot(N,vec3f(L.xy*.8,.6)))),stk)*mix(1.,.58+.90*sat(dot(N,normalize(vec3f(L.xy*.75,.6)))*.55+.45),select(smoothstep(3200.,700.,d)*.9,0.,stk))*(1.-.35*max(cr.y*(1.-cr.x),cutb*.6))*(1.-.30*veg*smoothstep(.62,.30,ch))*clamp(1.+1.15*dot(nn,vec3f(-.45,-.45,.55)),.45,1.75)*mix(vec3f(1.),vec3f(1.12,.96,.70),nr*select(1.,0.,stk));var c=alb/PI*E*sat(dot(N,L))*sh*(1.-.78*cr.y*(1.-cr.x))+am;if(surf>0.){c=mix(c,vec3f(.74,.76,.77)*(E/PI*(.10+.55*sat(dot(G,L)*.6+.4)*o.l.w)+env(vec3f(0.,0.,1.),0)*.95),surf*.92);}var fo:FO;fo.v=vel(o,1.,0.);let fg=fog(c,select(o.w,vec3f(o.w.xy,-150.),stk));fo.c=vec4f(select(fg,mix(c,mix(fg,lum3(fg)*vec3f(1.04,1.,.97),.6),.60),stk),1.);return fo;} // the haze before the sea rocks has the colour of the horizon behind them, not the blue of the hills, and is thin enough to show their beds
@@ -858,6 +873,7 @@ fn sail(q:vec2f,e:f32)->vec3f{let p=vec2f(q.x*.78,q.y*3.6);var c=mix(vec3f(.62,.
      m.alb*=.81+.24*sin(o.w.z*33.+2.*grime);
    }
  }
+ else if(abs(o.a.z-28.)<.1){m.alb=vec3f(o.a.x,o.a.y,o.a.w);m.rough=.42;glow=2.35;}
  else if(abs(o.a.z-9.)<.1){m.alb=vec3f(o.a.x,o.a.y,o.a.w);m.rough=.45;} // painted
  else if(abs(o.a.z-9.5)<.1){m.alb=plate(q,distance(F.cam.xyz,o.w)*F.cR.w*.8);m.rough=.42;glow=2.5;}   // the yellow sheet of a real sign is bright even in the shade
  else if(abs(o.a.z-9.7)<.05){m.alb=arrow(q,distance(F.cam.xyz,o.w)*F.cR.w*.8);m.rough=.42;glow=2.5;}
@@ -928,7 +944,7 @@ fn air(P:vec3f)->bool{return sin(P.x*2.1+1.6*sin(P.y*1.7+P.z*.6))*sin(P.z*2.3+1.
  let lf=smoothstep(.84,.94,t.g/max(t.r,1e-4));let b=o.sd.x;let alb=leafy(t.rgb,o.a.xy,b,lf)*.92;let ao=clamp(q.z*1.3,.08,1.)*(.35+.65*smoothstep(0.,.45,o.a.w));let nl=dot(S,L);
  let sh=o.l.w;let am=alb*mix(o.l.rgb,env(normalize(S+vec3f(0.,0.,.35)),0)*clamp(lum3(o.l.rgb)/up0(),.35,1.3),.5)*ao;let back=pow(sat(dot(-V,L)),5.);let thin=smoothstep(.30,.92,1.-abs(dot(C,V)));
  let c=(alb*sat(nl*.85+.15)+alb*vec3f(.98,1.12,.55)*lf*(mix(.16,.34,thin)*sat(-nl*.7+.3)+mix(.14,1.15,thin)*back))/PI*E*sh*(.30+.70*smoothstep(-.70,.40,dot(C,L)))*(.20+.80*ao)+am;var fo:FO;fo.v=vel(o,1.,0.);fo.v.z=.97;fo.c=vec4f(fog(c,o.w),1.);return fo;}
-// ---------- the station wagon: everything on the shell is drawn from where the point sits on the car
+// ---------- the MPV and the goods truck: everything on the shell is drawn from where the point sits on the car
 struct CV{@builtin(position) p:vec4f,@location(0) w:vec3f,@location(1) n:vec3f,@location(2) r:vec3f,@location(3) rn:vec3f,@location(4) c:vec4f,@location(5) q:vec4f,@location(6) @interpolate(flat) k:vec2f};
 fn carW(a:vec4f,g:f32,p:vec3f)->vec3f{let s=sin(a.w);let c=cos(a.w);let f=normalize(vec3f(s,c,-g));let r=vec3f(c,-s,0.);return a.xyz+r*p.x+f*p.y+cross(r,f)*p.z;}
 @vertex fn vsCar(v:VI,@builtin(instance_index) ii:u32)->CV{var o:CV;let i=i32(ii);let a=F.carA[i];let g=F.carC[i].w;let W=vec4f(carW(a,g,v.p),1.);o.w=W.xyz;o.p=F.vp*W;o.c=F.vpN*W;o.q=F.vpP*vec4f(carW(F.carB[i],g,v.p),1.);o.n=carW(vec4f(0.,0.,0.,a.w),g,v.n);o.r=v.p;o.rn=v.n;o.k=vec2f(v.a.x,f32(i));return o;}
@@ -956,10 +972,10 @@ fn near2(o:vec3f,d:vec3f,a:vec3f,b:vec3f,r:f32,w:f32)->f32{let u=b-a;let v=a-o;l
 fn bar(o:vec3f,d:vec3f,a:vec3f,b:vec3f,r:f32)->vec2f{let ba=b-a;let oa=o-a;let bb=dot(ba,ba);let bd=dot(ba,d);let bo=dot(ba,oa);let A=bb-bd*bd;let B=bb*dot(d,oa)-bo*bd;let h=B*B-A*(bb*dot(oa,oa)-bo*bo-r*r*bb);if(h<0.){return vec2f(-1.);}let t=(-B-sqrt(h))/A;let y=bo+t*bd;if(y<0.||y>bb){return vec2f(-1.);}return vec2f(t,y/bb);}
 // the same for an egg with half-axes e
 fn egg(o:vec3f,d:vec3f,c:vec3f,e:vec3f)->f32{let q=(o-c)/e;let k=d/e;let A=dot(k,k);let B=dot(q,k);let h=B*B-A*(dot(q,q)-1.);if(h<0.){return -1.;}return (-B-sqrt(h))/A;}
-const GLY=array<u32,32>(0xa33ae62eu,0x3u,0x884210c4u,0x3u,0xc226422eu,0x7u,0xa306422eu,0x3u,0x11f4a988u,0x2u,0xa3083c3fu,0x3u,0xa317842eu,0x3u,0x8422221fu,0x0u,0xa317462eu,0x3u,0xa10f462eu,0x3u,0x52519531u,0x4u,0xc2108421u,0x7u,0x5257c62fu,0x4u,0x842109fu,0x1u,0x1518c631u,0x1u,0x631fc631u,0x4u);
+const GLY=array<u32,36>(0xa33ae62eu,0x3u,0x884210c4u,0x3u,0xc226422eu,0x7u,0xa306422eu,0x3u,0x11f4a988u,0x2u,0xa3083c3fu,0x3u,0xa317842eu,0x3u,0x8422221fu,0x0u,0xa317462eu,0x3u,0xa10f462eu,0x3u,0x52519531u,0x4u,0xc2108421u,0x7u,0x5257c62fu,0x4u,0x842109fu,0x1u,0x1518c631u,0x1u,0x631fc631u,0x4u,0x631fc62eu,0x4u,0xa31e862eu,0x3u);
 fn gly(i:u32,p:vec2f)->f32{if(p.x<0.||p.x>4.||p.y<0.||p.y>6.){return 0.;}let k=u32(p.y)*5u+u32(p.x);return f32((GLY[i*2u+k/32u]>>(k%32u))&1u);}
-// a plate with a digit, three letters and three digits. p: metres from its upper left corner as one reads it
-fn plateC(ci:i32,p:vec2f,e:f32)->vec3f{let q=vec2f(p.x/.256*7.,p.y/.062);let ce=floor(q.x);let f=vec2f((fract(q.x)-.5)*6.6+2.,q.y*7.-.5);var ink=0.;if(ce>=0.&&ce<7.){let u=h21(vec2f(f32(ci)*17.+3.,ce*7.+1.));let gi=select(u32(u*9.99),10u+u32(u*5.99),ce>.5&&ce<3.5);
+// AG, four digits and a local suffix. p: metres from its upper left corner as one reads it
+fn plateC(ci:i32,p:vec2f,e:f32)->vec3f{let q=vec2f(p.x/.256*8.,p.y/.062);let ce=floor(q.x);let f=vec2f((fract(q.x)-.5)*6.6+2.,q.y*7.-.5);var ink=0.;if(ce>=0.&&ce<8.){let u=h21(vec2f(f32(ci)*17.+3.,ce*7.+1.));let gi=select(select(u32(u*9.99),10u+u32(u*5.99),ce>5.5),16u+u32(ce),ce<2.);
     let b0=floor(f);let fr=f-b0;let v=mix(mix(gly(gi,b0),gly(gi,b0+vec2f(1.,0.)),fr.x),mix(gly(gi,b0+vec2f(0.,1.)),gly(gi,b0+vec2f(1.,1.)),fr.x),fr.y);ink=smoothstep(.36,.50,v);}return mix(vec3f(.60,.58,.50),vec3f(.02,.035,.09),ink*smoothstep(.02,.006,e));}
 // the bonnet a body has fallen onto: sheet metal gives way in a few flat faces that meet in sharp creases. xy: how steep the face is here, z: how deep
 fn hollow(p:vec2f)->vec3f{let D=.046*F.hurt.z;let q=p-F.hurt.xy+(vec2f(vn2(p*4.3+3.),vn2(p*4.3+17.))-.5)*.17+(vec2f(vn2(p*13.+5.),vn2(p*13.+31.))-.5)*.022;
@@ -987,7 +1003,7 @@ fn hollow(p:vec2f)->vec3f{let D=.046*F.hurt.z;let q=p-F.hurt.xy+(vec2f(vn2(p*4.3
   {let cr=(r.z-.742)/.012;let k1=exp(-cr*cr)*side;let hd=(ax-.40+.05*(r.y-1.13))/.018;let k2=exp(-hd*hd)*step(1.14,r.y)*step(.6,rn.z);N=normalize(N+carW(vec4f(0.,0.,0.,F.carA[ci].w),0.,vec3f(sign(r.x)*k2*.17,0.,-k1*.34)));}
   if(F.hurt.z>0.&&i32(F.hurt.w)==ci&&r.y>1.14&&rn.z>.5){let h=hollow(r.xy);flat_=vec4f(N,sat(h.z*60.));N=normalize(N-carW(vec4f(0.,0.,0.,F.carA[ci].w),0.,vec3f(h.xy,0.)));occ*=1.-.25*sat(h.z*14.);rg=min(rg+.13*sat(h.z*60.),.8);} // stretched paint goes dull
   // glass, seen as where the windows are cut out of the shell
-  let yf=.34+(1.392-r.z)*1.82;let yr=-1.93-(1.380-r.z)*.76;var g=1.;if(abs(rn.x)>.55){g=max(max(.968-r.z,r.z-1.312),max(r.y-yf+.19,yr+.19-r.y));g=max(g,max(.056-abs(r.y+.44),.052-abs(r.y+1.16)));}else if(rn.y>.18&&r.y<1.14){g=max(max(.990-r.z,r.z-1.360),ax-.742+.30*(r.z-.975));}else if(rn.y<-.2&&r.z>.96){g=max(max(1.03-r.z,r.z-1.345),ax-.725+.30*(r.z-.975));}
+  let yf=.34+(1.628-r.z)*1.15;let yr=-1.93-(1.623-r.z)*.47;var g=1.;if(abs(rn.x)>.55){g=max(max(.968-r.z,r.z-1.545),max(r.y-yf+.19,yr+.19-r.y));g=max(g,max(.056-abs(r.y+.44),.052-abs(r.y+1.16)));}else if(rn.y>.18&&r.y<1.14){g=max(max(.990-r.z,r.z-1.59),ax-.742+.30*(r.z-.975));}else if(rn.y<-.2&&r.z>.96){g=max(max(1.03-r.z,r.z-1.562),ax-.725+.30*(r.z-.975));}
   gl=1.-smoothstep(-e,e,g);let ru=(1.-smoothstep(.021-e,.021+e,g))*(1.-gl);
   if(ch>.01){N=normalize(N+vec3f(0.,0.,.55*ch));alb=mix(alb,vec3f(.02),ch);f0=mix(f0,vec3f(.58,.57,.55),ch);rg=mix(rg,.22,ch);coat*=1.-ch;}
   if(ru>.01){alb=mix(alb,vec3f(.012),ru);rg=mix(rg,.7,ru);coat*=1.-ru;}
@@ -1029,11 +1045,11 @@ fn hollow(p:vec2f)->vec3f{let D=.046*F.hurt.z;let q=p-F.hurt.xy+(vec2f(vn2(p*4.3
   if(r.y>2.3&&ax<.155){// seen from in front the plate's left is the car's right
    alb=plateC(ci,vec2f(.128-r.x,.465-r.z),e);alb*=1.-.8*step(.149,ax);f0=vec3f(.04);rg=.45;}}
  else if(kd==3){alb=vec3f(.012);rg=.6;coat=0.;}else if(kd==4){alb=vec3f(.02);f0=vec3f(.40);rg=.35;coat=0.;occ=1.;}else if(kd==6){alb=vec3f(.02);f0=vec3f(.60,.585,.56);rg=.17+.12*vn2(r.yz*60.);coat=0.;occ=select(1.,smoothstep(2.235,2.262,r.y),r.y>2.1);}
- else{let st=ln(r.x,.004,e);let pn=ln(ax-.095-.03*sin(r.y*2.),.012,e);alb=mix(vec3f(.66,.62,.52),vec3f(.40,.07,.03),pn);alb=mix(alb,vec3f(.12,.05,.02),st);rg=.25;occ=1.;}
+ else{let weave=vn2(r.yz*162.+r.x*37.);alb=vec3f(.026,.108,.221)*(.78+.36*weave);rg=.56;occ=.91;}
  // through the windows: a dark cabin with a driver, seats and wheel, and the far windows bright behind them
- if(gl>.01){let D=-carP(ci,V);let lo=vec3f(-.72,-1.96,.70);let hi=vec3f(.72,1.02,1.36);let a=max((lo-r)/D,(hi-r)/D);let t1=min(min(a.x,a.y),a.z);let q=r+D*t1;var in_=vec3f(.030,.026,.022);var lit=.30;
+ if(gl>.01){let D=-carP(ci,V);let lo=vec3f(-.72,-1.96,.70);let hi=vec3f(.72,1.02,1.582);let a=max((lo-r)/D,(hi-r)/D);let t1=min(min(a.x,a.y),a.z);let q=r+D*t1;var in_=vec3f(.030,.026,.022);var lit=.30;
   // what the ray leaves by: glass if it is at window height, trim if not
-  let wy=smoothstep(1.00,1.02,q.z)*(1.-smoothstep(1.315,1.33,q.z));let sideW=a.x<=min(a.y,a.z);let pil=select(1.,smoothstep(.05,.065,abs(q.y+.44))*smoothstep(.05,.065,abs(q.y+1.16)),sideW);let endW=a.y<min(a.x,a.z);var op=wy*pil*select(0.,1.,sideW||endW);
+  let wy=smoothstep(1.00,1.02,q.z)*(1.-smoothstep(1.54,1.57,q.z));let sideW=a.x<=min(a.y,a.z);let pil=select(1.,smoothstep(.05,.065,abs(q.y+.44))*smoothstep(.05,.065,abs(q.y+1.16)),sideW);let endW=a.y<min(a.x,a.z);var op=wy*pil*select(0.,1.,sideW||endW);
   var tn=t1;for(var i=0;i<2;i++){let ys=select(-1.22,-.28,i==0);let tt=(ys-r.y)/D.y;if(tt>0.&&tt<tn){let h=r+D*tt;let sx=abs(abs(h.x)-.36);let seat=select(bx(vec2f(h.x,h.z),vec2f(0.,.76),vec2f(.64,.29),.06),min(bx(vec2f(sx,h.z),vec2f(0.,.80),vec2f(.24,.29),.09),bx(vec2f(sx,h.z),vec2f(0.,1.15),vec2f(.115,.080),.045)),i==0);if(seat<0.){tn=tt;op=0.;in_=vec3f(.052,.050,.041);lit=.45;}}}
   // the driver, on the right, no more than a dark shape behind the mirrored sky (seen clearly, a man of round bars looks like a dummy): a cap with a peak, face in its shade, dark glasses, a canvas jacket down to the wrists, both hands closed round the wheel. light comes in from the front and from above
   if(F.carC[ci].x+1.>0.){let c0=vec3f(.36,-.06,0.);let two=ci==1;let skin=select(vec3f(.340,.205,.125),vec3f(.215,.125,.075),two);let coat_=select(vec3f(.082,.066,.044),vec3f(.044,.056,.074),two);let cap_=select(vec3f(.115,.030,.020),vec3f(.150,.140,.115),two);var m=vec3f(0.);var nq=vec3f(0.,1.,0.);var hitD=false;
@@ -1050,7 +1066,7 @@ fn hollow(p:vec2f)->vec3f{let D=.046*F.hurt.z;let q=p-F.hurt.xy+(vec2f(vn2(p*4.3
     let w_=mix(b,h_,.86);let k2=bar(r,D,b,w_,.041);if(k2.x>0.&&k2.x<tn){tn=k2.x;hitD=true;let h=r+D*tn;nq=normalize(h-mix(b,w_,k2.y));m=coat_*(.7+.6*vn2(vec2f(k2.y*15.,h.x*30.+5.)))*(1.-.4*step(.90,k2.y));}
     let t3=egg(r,D,h_,vec3f(.026,.030,.037));if(t3>0.&&t3<tn){tn=t3;hitD=true;let h=r+D*tn-h_;nq=normalize(h/vec3f(.026,.030,.037));m=skin*.58*(1.-.35*ln(fract((h.z+h.x*g*.5)/.0165)-.5,.10,.08)*step(0.,h.y));}} // knuckles
    if(hitD){op=0.;in_=m*.27;lit=.20+.80*sat(.05+.62*nq.y+.45*nq.z);}}
-  {let tw=(.40-r.y)/D.y;if(tw>0.&&tw<tn){let h=r+D*tw;let wr=length(vec2f(h.x+.36,(h.z-.93)*1.1));if(abs(wr-.180)<.013||(wr<.18&&abs(h.z-.925)<.016)){tn=tw;op=0.;in_=vec3f(.012);lit=.4;}}}
+  {let tw=(.40-r.y)/D.y;if(tw>0.&&tw<tn){let h=r+D*tw;let wr=length(vec2f(h.x-.36,(h.z-.93)*1.1));if(abs(wr-.180)<.013||(wr<.18&&abs(h.z-.925)<.016)){tn=tw;op=0.;in_=vec3f(.012);lit=.4;}}}
   // the dashboard, a slab under the windscreen
   {let td=(.955-r.z)/D.z;if(td>0.&&td<tn){let h=r+D*td;if(h.y>.46&&abs(h.x)<.74){tn=td;op=0.;in_=vec3f(.020,.018,.016);lit=.55;}}}
   let W=normalize(vec3f(-V.xy,-V.z+.03));let ls=carP(ci,L);let sunin=smoothstep(.0,.25,ls.y)*step(r.y+D.y*tn,.9)*smoothstep(.80,1.05,r.z+D.z*tn);let up_=env(vec3f(0.,0.,1.),0);thru=mix(in_*(mix(up_,vec3f(lum3(up_))*vec3f(1.10,1.,.90),.72)*lit*1.9+E*sunin*.085),env(W,1)*select(vec3f(.075,.090,.092),vec3f(.20,.22,.20),rn.y>.18),op);film=.008+.012*fb2(r.xz*vec2f(7.,5.)+r.y)+.025*smoothstep(1.06,.97,r.z);if(rn.y>.18){let wz=(r.z-.975)*1.9;let a1=length(vec2f(r.x+.52,wz));let a2=length(vec2f(r.x-.12,wz));let wp=max((1.-smoothstep(.60,.612,a1))*smoothstep(.13,.14,a1),(1.-smoothstep(.60,.612,a2))*smoothstep(.13,.14,a2))*step(-.02,wz);film=mix(.020+.030*fb2(r.xz*6.),.008+.008*vn2(vec2f(min(a1,a2)*150.,2.)),wp);}else if(rn.y<-.2){film=.022+.035*fb2(r.xz*vec2f(5.,9.))+.06*smoothstep(1.11,1.03,r.z);}
@@ -1073,6 +1089,9 @@ struct SO{@builtin(position) p:vec4f,@location(0) q:vec2f};
 @fragment fn fsSky(o:SO)->FO{let d=normalize(F.cF.xyz+F.cR.xyz*o.q.x+F.cU.xyz*o.q.y);var c=sky(vec3f(d.xy,max(d.z,.0)));let cs=dot(d,F.sun.xyz);let el=max(asin(clamp(d.z,-1.,1.)),0.);
  // the clouds of a real evening sky, kept as what the soft sky lacks
  c*=exp2((textureSampleLevel(tSkyD,sW,vec2f(sph(d).x,clamp(1.-sqrt(el/(PI*.5)),.5/1280.,1.-.5/1280.)),0.).rgb-.5)*3.);let a=acos(clamp(cs,-1.,1.));let disc=1.-smoothstep(.0044,.0052,a);
+ // Humid horizon under the photographic cloud layer, preserving the sun disc.
+ let belt=exp(-el*8.)*(.10+.09*pow(sat(cs),6.));
+ c=mix(c,sky(normalize(vec3f(d.xy,.018)))*vec3f(1.04,1.,.965),belt);
  c+=F.sunE.rgb*disc*900.;var fo:FO;fo.c=vec4f(c,1.);let P=F.cam.xyz+d*1e5;let b=F.vpP*vec4f(P,1.);fo.v=vec4f((o.q-b.xy/b.w)*vec2f(.5,-.5),1.,1.);return fo;}`;
 const WIDE = /*wgsl*/ `
 // how much longer than the shutter things streak: more so toward the edges, and the more the faster the ride. at the height of the road most, there the speed is felt. above it hardly, or trees and rocks beside the road smear until neither trunk nor mass is left

@@ -11,7 +11,8 @@ import {
   FINISH,
 } from "../world.js";
 import { Mesh, Store, dice, clamp, mix, sst, half, e9, gf, gn } from "./kit.js";
-import { jalur, parcels } from "./jalur.js";
+import { parcels } from "../run-coast.js";
+import { jalur, drains } from "./jalur.js";
 import { Land, SEA } from "./land.js";
 import { Glow } from "./glow.js";
 import { stone, cliff, stack } from "./stone.js";
@@ -33,112 +34,92 @@ const LAYOUT = {
     cliffA: [
       [71, 7.6, 0.74],
       [118, 7.4, 0.78],
-      [227, 8, 0.7],
-      [536, 7.5, 0.76],
-      [605, 7.7, 0.69],
-      [685, 7.8, 0.84],
+      [623, 8, 0.7],
+      [932, 7.5, 0.76],
+      [1350, 7.7, 0.69],
+      [2135, 7.8, 0.84],
     ],
     cliffD: [
       [64, 7.6, 0.69],
       [92, 7.6, 0.72],
-      [163, 7.6, 0.68],
-      [529, 7.9, 0.66],
-      [561, 7.4, 0.67],
-      [676, 8.1, 0.75],
-      [724, 7.4, 0.67],
+      [582, 7.6, 0.68],
+      [906, 7.9, 0.66],
+      [1548, 7.4, 0.67],
+      [1668, 8.1, 0.75],
+      [2170, 7.4, 0.67],
     ],
     cliffB: [
       [20, 9.7, 1.06],
       [105, 9.2, 1],
-      [140, 9.3, 1.09],
-      [217, 9.1, 0.9],
-      [242, 9.1, 0.97],
-      [549, 9.3, 0.99],
-      [576, 9.3, 1.11],
-      [618, 9, 0.9],
-      [711, 8.7, 0.88],
+      [231, 9.3, 1.09],
+      [599, 9.1, 0.9],
+      [892, 9.1, 0.97],
+      [980, 9.3, 0.99],
+      [1322, 9.3, 1.11],
+      [1585, 9, 0.9],
+      [2196, 8.7, 0.88],
     ],
     cliffC: [
-      [189, 9.8, 0.82],
-      [655, 9, 0.83],
+      [655, 9.8, 0.82],
+      [1640, 9, 0.83],
     ],
     faceA: [
-      [153, 17.3, 0.91],
-      [186, 29.6, 1.01],
-      [198, 15.6, 1.47],
-      [554, 20.9, 0.88],
-      [652, 21.3, 1.4],
-      [675, 25, 1.41],
-      [691, 14, 0.77],
-      [754, 12.8, 1.17],
-      [862, 21, 1.6],
-      [925, 14.6, 1.03],
+      [90, 17.3, 0.91],
+      [216, 29.6, 1.01],
+      [619, 15.6, 1.47],
+      [687, 20.9, 0.88],
+      [925, 21.3, 1.4],
+      [969, 25, 1.41],
+      [1305, 14, 0.77],
+      [1537, 12.8, 1.17],
+      [1680, 21, 1.6],
+      [2180, 14.6, 1.03],
     ],
     faceB: [
-      [595, 13, 0.83],
-      [599, 8.2, 1.92],
-      [619, 20.4, 1.45],
+      [565, 13, 0.83],
+      [1404, 8.2, 1.92],
+      [2118, 20.4, 1.45],
     ],
   },
-  poles: { from: 18, every: 41, n: 29, u: 5.15 },
-  signL: [
-    [165, 4.9],
-    [345, 4.9],
-    [632, 4.9],
-    [750, 4.9],
-  ],
-  signR: [
-    [32, 4.9],
-    [462, 4.9],
-  ],
-  chevL: [
-    [409, 4.8],
-    [419, 4.8],
-    [430, 4.8],
-    [440, 4.8],
-    [451, 4.8],
-    [461, 4.8],
-  ],
-  chevR: [
-    [520, -4.6],
-    [532, -4.6],
-    [545, -4.6],
-    [557, -4.6],
-    [569, -4.6],
-    [581, -4.6],
-    [594, -4.6],
-    [606, -4.6],
-  ],
+  poles: { from: 18, every: 41, u: 5.15 },
+  signL: [177, 678, 850, 1401, 1504, 2040].map((s) => [s, 4.9]),
+  signR: [32, 542, 977, 1250, 1612, 1915, 2206].map((s) => [s, 4.9]),
+  chevL: [224, 893, 1539, 2109].flatMap((s) =>
+    Array.from({ length: 6 }, (_, i) => [s + 11 * i, 4.8]),
+  ),
+  chevR: [70, 592, 1302, 1654, 2246].flatMap((s) =>
+    Array.from({ length: 5 }, (_, i) => [s + 11 * i, -4.6]),
+  ),
   flag: [-13, 1, 14].flatMap((d) => [
     [FINISH + d, -5.3],
     [FINISH + d, 4.5],
   ]),
-  stacks: STACKS(),
+  // Waterline centres, radius and exposed height. The offshore row
+  // protects the landing. The last group follows the Klatak headland.
+  stacks: [
+    [-306, 420, 22, 39],
+    [-290, 440, 12, 24],
+    [-241, 455, 7, 12],
+    [-120, 785, 23, 45],
+    [-90, 810, 14, 32],
+    [-52, 822, 8, 13],
+    [268, 1140, 18, 33],
+    [294, 1150, 10, 17],
+    [325, 1185, 6, 9],
+    [713, 1420, 18, 27],
+    [756, 1431, 7, 13],
+    [784, 1465, 6, 8],
+    [1004, 1570, 14, 20],
+    [1034, 1582, 8, 9],
+    [1060, 1597, 7, 8],
+    [1145, 1685, 12, 24],
+    [1178, 1695, 9, 16],
+    [1192, 1684, 7, 10],
+    [1264, 1710, 15, 21],
+    [1286, 1704, 9, 13],
+    [1315, 1713, 6, 7],
+  ],
 };
-function STACKS() {
-  return [
-    [593.1, 1251.4, 13.5, 37],
-    [623.4, 1237.9, 7.5, 33.3],
-    [650, 1226, 6.5, 27],
-    [706, 1334, 16.8, 24],
-    [681, 1112, 5.3, 14],
-    [566, 1262, 7.4, 9],
-    [495.5, 1545.1, 16.1, 19.9],
-    [514.5, 1518.9, 16.1, 19.9],
-    [455, 1508, 8.6, 30],
-    [752, 1452, 11.5, 31],
-    [432, 1192, 6.7, 8],
-    [672, 1318, 5, 7],
-    [-625.4, 1385.8, 23.8, 57],
-    [-660.6, 1364.2, 23.8, 57],
-    [-512, 1420, 11, 46],
-    [-657.4, 1234.1, 12.3, 12.3],
-    [-678.6, 1229.9, 12.3, 12.3],
-    [-228.2, 1487.2, 17.7, 40],
-    [-187.9, 1501.9, 9.9, 32],
-    [-150, 1520, 9.6, 17],
-  ];
-}
 // how many trees, bushes and crags stand in every 30 m of road (a word) and in every strip to its sides (a letter: 0-9a-z), after what d has there
 const STRIP = [-200, -60, -40, -25, -15, -10, -7, 7, 10, 15, 25, 40, 60, 200],
   DENSE = {
@@ -156,7 +137,7 @@ export async function raise(sky, say = () => {}) {
     R = dice(4711),
     W = new Store(1 << 25),
     P = new Store(1 << 23),
-    WJ = { mesh: {}, inst: {}, cliff: {}, ns: 61 },
+    WJ = { mesh: {}, inst: {}, cliff: {}, ns: Math.ceil(path.len / 20) + 1 },
     PJ = {};
   const T0 = performance.now(),
     took = [];
@@ -199,7 +180,7 @@ export async function raise(sky, say = () => {}) {
   {
     const U = [-4.1, -3.75, -2.48, -1.24, 0, 1.24, 2.48, 3.75, 4.1],
       ds = 0.5,
-      rows = 2418,
+      rows = path.n,
       n = rows * 9;
     const f = lit(n, (f, l) => {
       for (let j = 0; j < rows; j++) {
@@ -248,7 +229,7 @@ export async function raise(sky, say = () => {}) {
     ["terrR", 1, cols(55, 1.045), 0.6],
     ["terrL", -1, cols(60, 1.066), 0.6],
   ]) {
-    const rows = 2013,
+    const rows = Math.floor((path.len - 1) / ds) + 1,
       nc = C.length,
       n = rows * nc,
       X = new Float32Array(n * 3),
@@ -342,13 +323,13 @@ export async function raise(sky, say = () => {}) {
         const o = [];
         for (let v = a; v <= b; v += c) o.push(v);
         let d = c;
-        for (let v = a; v > lo; ) {
+        for (let v = a; v > lo;) {
           d *= rl;
           v -= d;
           o.unshift(v);
         }
         d = c;
-        for (let v = o[o.length - 1]; v < hi; ) {
+        for (let v = o[o.length - 1]; v < hi;) {
           d *= rh;
           v += d;
           o.push(v);
@@ -504,7 +485,7 @@ export async function raise(sky, say = () => {}) {
     const m = new Mesh(),
       na = 48,
       nr = 26,
-      O = [230, 330];
+      O = RUN.MIDDLE;
     for (let j = 0; j <= nr; j++) {
       const r = j ? 18 * Math.pow(42000 / 18, (j - 1) / (nr - 1)) : 0;
       for (let i = 0; i < na; i++) {
@@ -598,7 +579,7 @@ export async function raise(sky, say = () => {}) {
       f = new Float32Array(n * 7),
       b = new Uint8Array(f.buffer),
       h = new Uint16Array(f.buffer),
-      bins = new Array(305).fill(n);
+      bins = new Array(Math.ceil(path.len / 4) + 1).fill(n);
     for (let i = 0; i < n; i++) {
       const q = list[i],
         o = i * 28;
@@ -615,7 +596,7 @@ export async function raise(sky, say = () => {}) {
     }
     if (!all) {
       let i = 0;
-      for (let c = 0; c < 305; c++) {
+      for (let c = 0; c < bins.length; c++) {
         while (i < n && list[i].s < c * 4) i++;
         bins[c] = i;
       }
@@ -743,7 +724,7 @@ export async function raise(sky, say = () => {}) {
   for (const [s, u] of parcels) {
     taken.push([s - 5.6, s + 5.6, ...(u > 0 ? [4, 15] : [-15, -4])]);
   }
-  taken.push([286, 294, 4, 15], [260, 405, 4, 5.14], [880, 1085, 4, 5.14]);
+  taken.push([377, 385, 4, 15], ...drains.map(([a, b]) => [a, b, 4, 5.14]));
   const free = (s, u, m = 0) =>
     !taken.some(
       (q) => s > q[0] - m && s < q[1] + m && u > q[2] - m && u < q[3] + m,
@@ -768,13 +749,15 @@ export async function raise(sky, say = () => {}) {
       size,
       { gate = () => 1, dz = 0, lean = 0, ao = 1, off = 0, clear = 0.2 } = {},
     ) => {
+      // Retain the dense scanned verge while bounding far-instance cost.
+      n = Math.round((n * path.len) / 1430);
       const sum = [];
       let a = 0;
       for (const v of w) sum.push((a += v));
       const out = [];
       let tries = 0;
       while (out.length < n && tries++ < n * 14) {
-        const s = R() * 1207,
+        const s = R() * (path.len - 1),
           q = R() * a,
           j = sum.findIndex((v) => q < v),
           u =
@@ -853,14 +836,19 @@ export async function raise(sky, say = () => {}) {
     { gate = () => 1, dz = 0, lean = 0, clear = 0, least = 6 } = {},
   ) => {
     const L = kinds.map(() => []);
-    DENSE[name].split(" ").forEach((w, k) =>
+    const pattern = DENSE[name].split(" ");
+    Array.from(
+      { length: Math.ceil(path.len / 30) },
+      (_, i) =>
+        pattern[(i + 13 * Math.floor(i / pattern.length)) % pattern.length],
+    ).forEach((w, k) =>
       [...w].forEach((c, j) => {
         let n = parseInt(c, 36);
         for (let t = 0; n > 0 && t < n * 40 + 40; t++) {
           const s = (k + R()) * 30,
             u = mix(STRIP[j], STRIP[j + 1], R());
           if (
-            s > 1207 ||
+            s > path.len - 1 ||
             Math.abs(u) < least ||
             Math.abs(u) > land.lim[u > 0 ? 1 : 0][Math.round(s * 2)] * 0.97 ||
             !free(s, u, clear)
@@ -953,10 +941,12 @@ export async function raise(sky, say = () => {}) {
   // poles with their wires, signs, arrow boards, the sails at the finish
   const square = (s, u, o = {}) => near(s, u, 1, -path.at(s).h, -0.02, o),
     O = LAYOUT.poles,
-    pole = Array.from({ length: O.n }, (_, i) =>
-      square(O.from + i * O.every, O.u, {
-        lean: 128 + Math.round((R() - 0.5) * 3),
-      }),
+    pole = Array.from(
+      { length: Math.floor((path.len - O.from) / O.every) + 1 },
+      (_, i) =>
+        square(O.from + i * O.every, O.u, {
+          lean: 128 + Math.round((R() - 0.5) * 3),
+        }),
     );
   WJ.mesh.wires = W.mesh(wires(pole.map((q) => ({ ...q }))));
   WJ.inst.wires = { off: 0, n: 1, bins: [] };
@@ -983,7 +973,7 @@ export async function raise(sky, say = () => {}) {
     let got = 0,
       tries = 0;
     while (got < want && tries++ < want * 6) {
-      const s = R() * 1200,
+      const s = R() * (path.len - 1),
         sea = R() < 0.22,
         d = sea
           ? mix(26, 230, R() * R())
@@ -1026,7 +1016,7 @@ export async function raise(sky, say = () => {}) {
   {
     const U = [-3.6, -1.2, 1.2, 3.6],
       H = [0.22, 1.25],
-      n = 404,
+      n = Math.ceil(path.len / 3) + 1,
       o = new Uint32Array(n * 2 * 4 * 6),
       D = [
         [1, 0, 0],
@@ -1040,7 +1030,7 @@ export async function raise(sky, say = () => {}) {
       for (let h = 0; h < 2; h++)
         for (let j = 0; j < 4; j++)
           for (let k = 0; k < 6; k++) {
-            const c = G.at(Math.min(i * 3, 1205), U[j], ...D[k], L3),
+            const c = G.at(Math.min(i * 3, path.len - 1), U[j], ...D[k], L3),
               low = h ? 1 : k === 5 ? 0.8 : 0.93;
             o[((i * 2 + h) * 4 + j) * 6 + k] = e9(
               c[0] * low,
