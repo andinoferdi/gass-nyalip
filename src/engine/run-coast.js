@@ -1,5 +1,5 @@
 // The real Jalur Lintas Selatan of Tulungagung, westbound from Pantai Dlodo over the cliffs to Pantai Sine, Indian Ocean on the left. Bends, grades, hills and shore are measured, see jls-data.js.
-//   name, title                    how it is called in the address (?run=jls-tulungagung) and on the page
+//   name, title                    stable course ID for saved records, and display name
 //   dir, own                       which of the files lie in a folder of its own. all others come from assets/
 //   make(kit)                      COURSE, TOP, FINISH, PARK, JOINT (see Path in world.js), hillAt(s), ledgeAt(s), profile(s,u). the kit holds the arithmetic of world.js
 //   START, OPEN, ENTRY             where a ride begins: metre, speed in m/s, metres right of the middle. ENTRY 'tuck': folded up, on a straight. left out: dropping into the first slide, and the picture opens a moment later, at OPEN
@@ -16,7 +16,7 @@
 //   CROWNS                         where along the road trees stand in front of much of the picture, so that cutting their leaves out first saves work [from, to]. left out: everywhere
 //   BENDS, TIPS                    bends that a newcomer is warned of [at, end, v: fast enough to fall], and where the hints for tucking and sliding come up
 //   MILD                           [from, to]: up to the first place the wheels only shake under a rider who stays folded up in a bend, from the second on they let go. left out: they let go everywhere
-//   NICO                           what the other rider knows of this road, in seconds and metres. FIRST: his time on the very first ride, calibrated against a clean autopilot lap. FASTEST: what he can ride without being pushed. SLOWEST: he never sets out slower than that
+//   SUPRI                           what the other rider knows of this road, in seconds and metres. FIRST: his time on the very first ride, calibrated against a clean autopilot lap. FASTEST: what he can ride without being pushed. SLOWEST: he never sets out slower than that
 //                                  NEAR: best times between which he goes from a short lead to a larger lead. TIGHT: goal times between which his head start grows to all of it. DEMO: his goal while nobody is at the keys. NERVE: how late he brakes here, if not as in game.js
 //                                  OWN: where he stops waiting on the first road. RISE: where he builds up his head start. TIRE: where he loses it again. MOST: a time in which even the slowest is down, 75 if left out
 //   DRIVE                          the motor: how hard it pushes, m/s2, and how much of the slope is felt on top, 1 is all of it. left out: no motor, the slope alone drives and is felt 2.9 times
@@ -129,7 +129,7 @@ for (const [s, side, w, half] of yards) enter(s, side, w, half);
 export default {
   name: "jls-tulungagung",
   PAR: 260,
-  title: "Jalur Lintas Selatan Tulungagung",
+  title: "Jalur Lintas Selatan Tulungono",
   // the places along the way, by their real names
   STOPS: [
     ["Dlodo", 432],
@@ -298,7 +298,7 @@ export default {
   SURVEY: [0, 700, 1280, 2300, 2660, 3660, 4700, 5200],
   TEST: [70, 560, 1280, 2000, 2460, 3240, 3660, 4400, 4700, 4980],
   STOP: 5355,
-  NICO: {
+  SUPRI: {
     FIRST: 169,
     FASTEST: 154,
     SLOWEST: 176,

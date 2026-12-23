@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Gass Nyalip · JLS Tulungagung",
+  title: "Gass Nyalip · JLS Tulungono",
   description:
-    "Adu cepat dengan Nico di Jalur Lintas Selatan Tulungagung, Jawa Timur. Dari Dlodo ke Klatak lewat Sine, Brumbun, dan Gemah.",
+    "Adu cepat dengan Supri di Jalur Lintas Selatan Tulungono, Jawa Timur. Balapan 5,2 km dari Dlodo ke Sine.",
 };
 
 export const viewport: Viewport = {

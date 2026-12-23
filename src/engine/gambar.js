@@ -206,7 +206,7 @@ export function lukis(make) {
     fill(g, "#0f5a2c", w, h);
     frame(g, w, h, "#e9c23a", 12, 8);
     text(g, "SELAMAT DATANG", w / 2, 84, 84, "#ffffff", { max: w - 120 });
-    text(g, "DI PANTAI DLODO · TULUNGAGUNG", w / 2, 180, 66, "#f5d033", { max: w - 120 });
+    text(g, "DI PANTAI DLODO · TULUNGONO", w / 2, 180, 66, "#f5d033", { max: w - 120 });
     worn(g, w, h, 1);
   });
   on("selamat", (g, w, h) => {
@@ -253,7 +253,7 @@ export function lukis(make) {
     poly(g, [[0, 0], [w, 0], [w, 24], [0, 24]], "#0d5b9c");
     poly(g, [[0, h], [w, h], [w, h - 24], [0, h - 24]], "#0d5b9c");
     text(g, "TEMPAT PELELANGAN IKAN", w / 2, 96, 78, "#0b3d6e", { max: w - 80 });
-    text(g, "NELAYAN PANTAI SINE · KAB. TULUNGAGUNG", w / 2, 178, 44, "#1b1b1b", { max: w - 90, font: ROAD, bold: "bold" });
+    text(g, "NELAYAN PANTAI SINE · KAB. TULUNGONO", w / 2, 178, 44, "#1b1b1b", { max: w - 90, font: ROAD, bold: "bold" });
     worn(g, w, h, 7);
   });
   on("merdeka", (g, w, h) => {
@@ -313,7 +313,7 @@ export function lukis(make) {
     });
   };
   on("arahkota", (g, w, h) => {
-    green(g, w, h, [[-Math.PI / 2, "Tulungagung", "34"], [0, "Pantai Sine", "6"], [0, "Blitar", "58"]]);
+    green(g, w, h, [[-Math.PI / 2, "Tulungono", "34"], [0, "Pantai Sine", "6"], [0, "Blitar", "58"]]);
   });
   on("arahpantai", (g, w, h) => {
     fill(g, "#6b3d1c", w, h);

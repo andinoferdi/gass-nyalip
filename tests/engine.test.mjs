@@ -68,7 +68,7 @@ test("a race with traffic and a rival can be driven to the finish", () => {
       g.step(1 / 120, game.autopilot(g));
     assert.ok(g.done, `race ${number} stopped at ${g.s.toFixed(0)} m`);
     if (number === 1) {
-      assert.ok(g.mate.r.done?.t < g.done.t, "Nico should beat a clean autopilot lap");
+      assert.ok(g.mate.r.done?.t < g.done.t, "Supri should beat a clean autopilot lap");
       assert.ok(game.goalFor(g.done.t) < g.done.t, "challenge the recorded time");
     }
     assert.ok(g.done.t > 85, "expect a longer race");

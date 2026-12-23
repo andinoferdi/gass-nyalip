@@ -1,4 +1,4 @@
-// Distant sounds on JLS Tulungagung. Generate once, on audio unlock. Each loop
+// Distant sounds on JLS Tulungono. Generate once, on audio unlock. Each loop
 // starts and ends in silence and shares the game's master and ducking buses.
 import { sst, RUN, hillAt, FINISH } from "./world.js";
 

@@ -268,7 +268,7 @@ async function boot() {
     return b;
   };
   // ---------- everything on disk
-  phase("Membangun JLS Tulungagung");
+  phase("Membangun JLS Tulungono");
   const sky = load("sky.bin"),
     job = [
     sky.then((b) => make(0, "world", 14, b)),
