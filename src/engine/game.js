@@ -278,11 +278,11 @@ export const worth = (v, need = 9) =>
 // and what the time is worth at the line: nothing at a minute, and each second more than the one before, since the last ones are the hardest to find
 export const timeWorth = (t) =>
   round(max(0, (RUN.PAR || 60) - t) ** 2 * 2.5) * 10;
-// the time Nico sets out to ride. it belongs to the road: found once, when that road comes up, from the best time ridden so far, and kept until he is beaten there. the very first road has a time of its own, calibrated on the current course
+// the time Supri sets out to ride. it belongs to the road: found once, when that road comes up, from the best time ridden so far, and kept until he is beaten there. the very first road has a time of its own, calibrated on the current course
 // lost: how often he has come down first on this road. after PATIENCE of them he takes it a little easier each time
-// every number here that holds for one road only is in RUN.NICO, in that road's file (run-coast.js says what each one means)
+// every number here that holds for one road only is in RUN.SUPRI, in that road's file (run-coast.js says what each one means)
 export const goalFor = (best) => {
-    const { FIRST, FASTEST, SLOWEST, NEAR } = RUN.NICO;
+    const { FIRST, FASTEST, SLOWEST, NEAR } = RUN.SUPRI;
     return best
       ? clamp(
           best + mix(SPARE[0], SPARE[1], sst(NEAR[0], NEAR[1], best)),
@@ -294,7 +294,7 @@ export const goalFor = (best) => {
   goalOf = (goal, lost = 0) =>
     goal === undefined
       ? undefined
-      : clamp(goal, RUN.NICO.FASTEST, RUN.NICO.SLOWEST) +
+      : clamp(goal, RUN.SUPRI.FASTEST, RUN.SUPRI.SLOWEST) +
         min(max(0, lost - PATIENCE) * 0.2, 1.6);
 const SPARE = [-0.65, -1.4],
   PATIENCE = 8; // SPARE: offset from the best time, for somebody at the first and at the second time of NEAR: who rides that fast loses to the road more often than to him
@@ -515,7 +515,7 @@ export const fly = (s) => {
   const o = p.map((x, j) => mix(x, q[j], t));
   return [o[0] * 0.8, o[1] + LIFT, o[2] + BACK];
 };
-// ---------- the other rider, Nico: rides by the same rules as whoever plays, sees the same traffic, and never falls. he is quick on the straights: folded up as soon as a bend lets go of him. into the bends he comes too fast, throws the board late and slides round their outer half,
+// ---------- the other rider, Supri: rides by the same rules as whoever plays, sees the same traffic, and never falls. he is quick on the straights: folded up as soon as a bend lets go of him. into the bends he comes too fast, throws the board late and slides round their outer half,
 // which is the longer way. so the way past him is the inside of a bend, and on the straight he comes back
 // how he rides is one number, z: 0 takes it easy (stands up early, slides long), 1 is all he has. each z is a time for the road, see pace(). z follows a plan made before the start that brings him down in g.goal, see LEAD, and is picked again as he goes: what traffic cost him he makes up by riding harder, for everyone to see
 const AHEAD = 14,
@@ -563,13 +563,13 @@ export const carried = (r, fold, line, v, n, left = 1, right = 1) => {
   }
   return m;
 };
-const nico = (r, z, dt) => {
+const supri = (r, z, dt) => {
   const q =
     r.pose || (r.pose = { go: 2, tuck: false, t: 0, slide: true, st: 0 });
   r.wide = WIDE_ * (1 - 0.65 * z);
   r.room = 0.4;
   r.small = SMALL;
-  const { fear: FE, brake: BR, up: UP } = RUN.NICO.NERVE || NERVE;
+  const { fear: FE, brake: BR, up: UP } = RUN.SUPRI.NERVE || NERVE;
   r.brake = [99, 99, ...BR];
   const a = autopilot(r),
     top = mix(TOPS[0], TOPS[1], z),
@@ -680,8 +680,8 @@ const pace = (path) =>
       r.reset(START[0] + AHEAD, START[1] + 0.5, START[2] * 0.5);
       enter(r);
       r.tumble = stay(r);
-      for (let i = 0; i < (RUN.NICO.MOST || 75) * 120 && !r.done; i++) {
-        r.step(1 / 120, nico(r, z, 1 / 120));
+      for (let i = 0; i < (RUN.SUPRI.MOST || 75) * 120 && !r.done; i++) {
+        r.step(1 / 120, supri(r, z, 1 / 120));
         for (let k = t.length; k <= r.s; k++) t.push(r.time);
       }
       const end = r.done?.t ?? r.time;
@@ -761,7 +761,7 @@ export class Mate {
   step(dt) {
     const g = this.g,
       r = this.r,
-      { OWN, RISE, TIRE, TIGHT, DEMO } = RUN.NICO,
+      { OWN, RISE, TIRE, TIGHT, DEMO } = RUN.SUPRI,
       d = this.gap,
       cars = g.traffic.list.filter((q) => !q.parked);
     r.traffic.list = g.traffic.list;
@@ -921,7 +921,7 @@ export class Mate {
         pinned && !tight && d > -1.8
           ? (x) => (du < 0 ? min(x, max(g.u - 1.9, -2.95)) : x)
           : null;
-    const inp = nico(r, this.z, dt);
+    const inp = supri(r, this.z, dt);
     const clash =
       !g.crash && d < 4 && d > -7 && abs(du) < 2.1 && abs(inp.line - g.u) < 1.5;
     if (
@@ -1016,7 +1016,7 @@ export class Mate {
     }
     this.after(d);
   }
-  // over the line both slow down and roll on. two boards could do that in one lane, two cars cannot: Nico takes the lane beside, and whoever is behind brakes before he touches the other
+  // over the line both slow down and roll on. two boards could do that in one lane, two cars cannot: Supri takes the lane beside, and whoever is behind brakes before he touches the other
   roll(dt) {
     const g = this.g,
       r = this.r;
@@ -1123,7 +1123,7 @@ export class Ride {
       fall: null,
       near: null,
       gaze: 0,
-      feel: new Feel(this.alone ? STYLES.nico : STYLES.rider),
+      feel: new Feel(this.alone ? STYLES.supri : STYLES.rider),
       ps: s,
       events: [],
       chain: 0,
@@ -1839,7 +1839,7 @@ export class Ride {
     }
     this.hold(dt);
   }
-  // somebody rides behind with the camera in his hand. all of it is kept in c.h, which only view() reads: Nico keeps clear of the line from c.s and c.u through the rider, so those stay what the ride makes of them
+  // somebody rides behind with the camera in his hand. all of it is kept in c.h, which only view() reads: Supri keeps clear of the line from c.s and c.u through the rider, so those stay what the ride makes of them
   hold(dt) {
     const K = GRASP[HAND.k] || 0,
       Q = ROUGH[HAND.k],

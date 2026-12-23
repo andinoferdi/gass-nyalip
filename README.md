@@ -1,10 +1,10 @@
 # Gass Nyalip
 
-Race Nico west along **Jalur Lintas Selatan Tulungagung**, East Java.
+Race Supri west along **Jalur Lintas Selatan Tulungono**, East Java.
 The 5.2 km course goes from Dlodo past Tebing Sine and Kalibatur to Sine.
 On the first race, watch for falling rocks near the 4.2 km mark. They fall
 from one bank at a time, leaving the opposite lane open. The side can change
-when you retry. Nico adapts his target time to your best finish on later races.
+when you retry. Supri adapts his target time to your best finish on later races.
 It's 17.10 WIB after a shower. Traffic keeps left, both hatchbacks are
 right-hand drive and wet reflections leave tyre grip unchanged.
 

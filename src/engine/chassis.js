@@ -42,7 +42,7 @@ export const drift = (x, k) => {
 // roll, pitch: how far the body leans per m/s2. rough: how much of the road comes through
 export const STYLES = {
   rider: { roll: 0.0072, pitch: 0.0052, rough: 1 },
-  nico: { roll: 0.0085, pitch: 0.006, rough: 1.15 },
+  supri: { roll: 0.0085, pitch: 0.006, rough: 1.15 },
 };
 class Spring {
   constructor(f, z) {

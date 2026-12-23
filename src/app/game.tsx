@@ -17,7 +17,7 @@ export function Game() {
       <canvas
         id="c"
         ref={canvas}
-        aria-label="Gass Nyalip, balapan di Jalur Lintas Selatan Tulungagung"
+        aria-label="Gass Nyalip, balapan di Jalur Lintas Selatan Tulungono"
       />
       <div id="veil" />
       <div id="speed" className="hud">
@@ -39,7 +39,7 @@ export function Game() {
       {/* The letters stand here unseen from the start, or the first word of a race costs a frame while they are made. */}
       <div id="pop" className="hud" aria-live="polite">
         <b>Tahan spasi, Tikungan tajam, +0123456789</b>
-        <span>untuk ngepot di tikungan, Nyalip tipis, Nico tersalip</span>
+        <span>untuk ngepot di tikungan, Nyalip tipis, Supri tersalip</span>
       </div>
       <div id="end" className="hud off">
         <b id="e_who" />
@@ -64,9 +64,9 @@ export function Game() {
         </p>
       </div>
       <div id="tip" className="hud off">
-        <p className="route">JLS Tulungagung · Jawa Timur · 17.10 WIB</p>
+        <p className="route">JLS Tulungono · Jawa Timur · 17.10 WIB</p>
         <h1>Gass Nyalip</h1>
-        <p>Dlodo–Sine · 5,2 km. Salip Nico!</p>
+        <p>Dlodo–Sine · 5,2 km. Salip Supri!</p>
         <p className="keys">
           <kbd>←</kbd> <kbd>→</kbd> belok &nbsp; tahan <kbd>↑</kbd> gas penuh
           &nbsp; <kbd>spasi</kbd> ketuk untuk ngepot, tahan untuk mengerem
@@ -97,7 +97,7 @@ export function Game() {
       </div>
       <pre id="fps" hidden />
       <div id="msg" role="status">
-        Memuat JLS Tulungagung
+        Memuat JLS Tulungono
       </div>
     </main>
   );

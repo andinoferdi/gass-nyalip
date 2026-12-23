@@ -38,7 +38,7 @@ test("opposing traffic keeps right of the player and roadworks close the left la
   }
 });
 
-test("JLS Tulungagung has valid near and far meshes, clear shoulders and boats in water", () => {
+test("JLS Tulungono has valid near and far meshes, clear shoulders and boats in water", () => {
   const land = new Land(path, world);
   const groups = new Map();
   jalur({
@@ -115,7 +115,7 @@ test("JLS Tulungagung has valid near and far meshes, clear shoulders and boats i
     assert.ok(groups.get(key).length, key);
 });
 
-test("JLS Tulungagung runs 5.2 km from Dlodo to Sine", () => {
+test("JLS Tulungono runs 5.2 km from Dlodo to Sine", () => {
   assert.equal(world.FINISH - world.RUN.START[0], 5200);
   assert.deepEqual(
     world.RUN.STOPS.map(([name]) => name),

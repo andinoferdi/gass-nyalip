@@ -436,7 +436,7 @@ export async function play({
       pop(next ? "Balapan berikutnya" : "Balapan ulang", "", 1300);
     next = false;
   };
-  let next = false; // Nico was beaten, so another ride comes
+  let next = false; // Supri was beaten, so another ride comes
   // the words in the middle. their layer is there all the time, at least a trace of it, and only its opacity changes with the pictures: an animation that ends, or a layer that comes and goes over an HDR canvas, cost one picture of 65 ms each time
   let told = ["", -1e9],
     word = null,
@@ -488,7 +488,7 @@ export async function play({
       return true;
     };
   // ---------- the end of a ride: the world slows down while he rolls on into the sun, and the time and the points stand over it until a key starts the next one
-  // what is kept in the browser: t the best time, p the most points, r the road the person is on, g the time Nico rides there, l how often he has won there, s the number the cars come from, d how far down somebody got who has never come to the end. where that is not allowed it lasts until the page is closed, and a page that is steered from outside (window.HANDS) neither reads nor writes any of it
+  // what is kept in the browser: t the best time, p the most points, r the road the person is on, g the time Supri rides there, l how often he has won there, s the number the cars come from, d how far down somebody got who has never come to the end. where that is not allowed it lasts until the page is closed, and a page that is steered from outside (window.HANDS) neither reads nor writes any of it
   // A previous course can have a much shorter time and a different opponent target.
   const BEST = `gass-nyalip-best-${RUN.name}-2`;
   const top = (() => {
@@ -504,7 +504,7 @@ export async function play({
       } catch (e) {}
     };
   if (top.d && top.t === undefined) map.mark(START[0] + top.d);
-  // road: the ride the person is on, the same one until Nico is beaten there. it is kept too, with the number its cars come from
+  // road: the ride the person is on, the same one until Supri is beaten there. it is kept too, with the number its cars come from
   let road = top.r || (top.t ? 2 : 1),
     salt = Q.has("slow") ? 0 : (top.s ??= (Math.random() * 1e5) | 0);
   if (top.t) downs = 1;
@@ -515,7 +515,7 @@ export async function play({
     top.r = road;
   };
   // Migrate the slower targets without resetting scores or road progress.
-  if (!(top.r === road && top.g) || top.g > RUN.NICO.SLOWEST) meet();
+  if (!(top.r === road && top.g) || top.g > RUN.SUPRI.SLOWEST) meet();
   const begin = () => {
     g.ride = mine || demos < 2 ? road : demos;
     g.salt = salt;
@@ -569,7 +569,7 @@ export async function play({
       ? t.toFixed(1) + " s"
       : first
         ? "Kamu menang"
-        : "Nico menang";
+        : "Supri menang";
     $("e_by").textContent = !m
       ? ""
       : `selisih ${lead < 0.1 ? Math.max(0.01, lead).toFixed(2) : lead.toFixed(1)} s`;
@@ -1015,7 +1015,7 @@ export async function play({
         pop(`+${g.near.pts}`, two ? "Lolos di tengah" : "Nyalip tipis");
         snd.horn(q.u < g.u ? -1 : 1, g.near.pts / 300);
       } else if (what === "mate") {
-        if (mine) pop(`+${pts}`, "Nico tersalip", 1300, 1);
+        if (mine) pop(`+${pts}`, "Supri tersalip", 1300, 1);
       } else if (what === "finish") {
         finish();
         if (mine) {
