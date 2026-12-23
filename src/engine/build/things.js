@@ -1,4 +1,4 @@
-// What people have put beside the road: wooden poles and their wires, warning signs, arrow boards, sails at the finish.
+// What people have put beside the road: concrete poles and their wires, warning signs, arrow boards, sails at the finish.
 import { Mesh, mix } from "./kit.js";
 import { place } from "../world.js";
 const PAINT = (r, g, b) => [r, g, 9, b],
@@ -22,7 +22,7 @@ function pole() {
     ]),
     Array.from({ length: n }, (_, i) => mix(0.165, 0.105, i / (n - 1))),
     12,
-    (i, j) => [j / 12, (i / (n - 1)) * 0.9, 3, 1],
+    () => [0.31, 0.31, 23, 0.28],
     true,
   );
   const arm = (x0, x1, z) => {

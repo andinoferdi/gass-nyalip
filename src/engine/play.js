@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id),
     x = clamp((x - a) / (b - a), 0, 1);
     return x * x * (3 - 2 * x);
   },
-  num = (x) => Math.round(x).toLocaleString("en");
+  num = (x) => Math.round(x).toLocaleString("id-ID");
 
 export async function play({
   frame,
@@ -92,8 +92,8 @@ export async function play({
           .map((x, i) => x - t[i])
           .sort((a, b) => a - b)[t.length >> 2] / 1000;
   }
-  say("Warming up");
-  LOAD.push(["Warming up", performance.now() / 1e3]);
+  say("Memanaskan mesin");
+  LOAD.push(["Memanaskan mesin", performance.now() / 1e3]);
   let cost = 0;
   const warm = +(Q.get("warm") ?? 6);
   for (const s of RUN.PLACES) {
@@ -309,8 +309,8 @@ export async function play({
       fit();
       cut();
       pop(
-        way === "smooth" ? "Smoother" : "Sharper",
-        `aiming for ${rate} a second`,
+        way === "smooth" ? "Lebih mulus" : "Lebih tajam",
+        `target ${rate} fps`,
       );
     } else if (e.code === "KeyK" && lab) costs();
     else if (e.code === "KeyC") film();
@@ -320,8 +320,8 @@ export async function play({
         localStorage.setItem("gass-nyalip-hdr", hdr ? "1" : "0");
       } catch (x) {}
       pop(
-        lit() ? "HDR on" : "HDR off",
-        hdr ? "the sun is brighter than white" : "",
+        lit() ? "HDR aktif" : "HDR mati",
+        hdr ? "sorot matahari lebih terang" : "",
       );
     } else if (e.code === "Enter")
       ended
@@ -426,9 +426,10 @@ export async function play({
     panel.e.classList.add("off");
     document.body.classList.remove("over");
     whole = true;
-    $("clock").lastChild.textContent = top.t ? `best ${top.t.toFixed(1)}` : "";
+    $("clock").lastChild.textContent = top.t ? `rekor ${top.t.toFixed(1)}` : "";
     $("clock").classList.toggle("off", !mine);
-    if (mine && rides) pop(next ? "Next race" : "Same race", "", 1300);
+    if (mine && rides)
+      pop(next ? "Balapan berikutnya" : "Balapan ulang", "", 1300);
     next = false;
   };
   let next = false; // Nico was beaten, so another ride comes
@@ -559,34 +560,35 @@ export async function play({
     $("e_who").textContent = !m
       ? t.toFixed(1) + " s"
       : first
-        ? "You beat Nico"
-        : "Nico wins";
+        ? "Kamu menang"
+        : "Nico menang";
     $("e_by").textContent = !m
       ? ""
-      : `by ${lead < 0.1 ? Math.max(0.01, lead).toFixed(2) : lead.toFixed(1)} s`;
+      : `selisih ${lead < 0.1 ? Math.max(0.01, lead).toFixed(2) : lead.toFixed(1)} s`;
     put(
       "e_t",
       `${t.toFixed(1)} s`,
       !rec || oldT === undefined
-        ? "time"
+        ? "waktu"
         : newT
-          ? "your best time"
-          : `time, best ${oldT.toFixed(1)}`,
+          ? "rekor waktu"
+          : `waktu, rekor ${oldT.toFixed(1)}`,
       newT && oldT !== undefined,
     );
     put(
       "e_a",
       num(sum),
       !rec || oldP === undefined
-        ? "points"
+        ? "poin"
         : newP
-          ? "points, your most"
-          : `points, most ${num(oldP)}`,
+          ? "rekor poin"
+          : `poin, rekor ${num(oldP)}`,
       newP && oldP !== undefined,
     );
-    if (cm <= 60) put("e_b", `${cm} cm`, "closest pass");
-    else put("e_b", `${Math.round(g.top * 3.6)} km/h`, "top speed");
-    $("e_do").textContent = first && rec ? "next race" : "same race again";
+    if (cm <= 60) put("e_b", `${cm} cm`, "jarak terdekat");
+    else put("e_b", `${Math.round(g.top * 3.6)} km/h`, "laju tertinggi");
+    $("e_do").textContent =
+      first && rec ? "balapan berikutnya" : "balapan ulang";
     $("e_go").style.visibility = mine ? "" : "hidden";
   };
   // ---------- film a clip: C starts the ride over and records the live picture and sound at 1920 x 1080. C again, or the end of the road, stops it
@@ -610,9 +612,9 @@ export async function play({
   const offer = (b, ext, sec) => {
     window.CLIP = b;
     $("cardt").textContent =
-      `Clip ready: ${sec.toFixed(0)} seconds, ${Math.round(b.size / 1e6)} MB`;
+      `Klip siap · ${sec.toFixed(0)} detik, ${Math.round(b.size / 1e6)} MB`;
     const btn = $("save");
-    btn.textContent = "Save";
+    btn.textContent = "Simpan";
     btn.disabled = false;
     card.hidden = false;
     btn.onclick = async () => {
@@ -624,7 +626,7 @@ export async function play({
           card.hidden = true;
         } catch (e) {
           btn.disabled = false;
-          btn.textContent = e?.code === "declined" ? "Save" : "Try again";
+          btn.textContent = e?.code === "declined" ? "Simpan" : "Coba lagi";
         }
       } else {
         const a = document.createElement("a");
@@ -655,9 +657,9 @@ export async function play({
     lastNear = -9;
     fresh();
     card.hidden = false;
-    $("cardt").textContent = "Getting ready to film";
+    $("cardt").textContent = "Menyiapkan rekaman";
     $("save").disabled = true;
-    $("save").textContent = "Save";
+    $("save").textContent = "Simpan";
     const au = snd.stream();
     let rec = null,
       old = null;
@@ -669,7 +671,7 @@ export async function play({
       if (!old) {
         filmed();
         prep = false;
-        $("cardt").textContent = "This browser can't film";
+        $("cardt").textContent = "Peramban ini tidak mendukung perekaman";
         return;
       }
     }
@@ -691,14 +693,13 @@ export async function play({
         async stop() {
           const sec = rec.seconds;
           filmed();
-          $("cardt").textContent = "Putting the clip together";
+          $("cardt").textContent = "Menyusun klip";
           $("save").disabled = true;
           card.hidden = false;
           try {
             offer(await rec.stop(), rec.ext, sec);
           } catch (e) {
-            $("cardt").textContent =
-              `The clip did not work: ${e?.message || e}`;
+            $("cardt").textContent = `Perekaman gagal. ${e?.message || e}`;
           }
         },
       };
@@ -708,7 +709,7 @@ export async function play({
     }
     rolled = last = lastDraw = performance.now();
     prep = false;
-    $("cardt").textContent = "Filming. C stops it";
+    $("cardt").textContent = "Merekam · Tekan C untuk berhenti";
   };
   // for browsers without an encoder that pages can use: the recorder they do have
   const recorder = async (au) => {
@@ -1003,10 +1004,10 @@ export async function play({
       if (what === "near") {
         const two = g.time - lastNear < 0.5;
         lastNear = g.time;
-        pop(`+${g.near.pts}`, two ? "Between them" : "Close pass");
+        pop(`+${g.near.pts}`, two ? "Lolos di tengah" : "Nyalip tipis");
         snd.horn(q.u < g.u ? -1 : 1, g.near.pts / 300);
       } else if (what === "mate") {
-        if (mine) pop(`+${pts}`, "Past Nico", 1300, 1);
+        if (mine) pop(`+${pts}`, "Nico tersalip", 1300, 1);
       } else if (what === "finish") {
         finish();
         if (mine) {
@@ -1017,7 +1018,9 @@ export async function play({
         if (mine)
           pop(
             `+${pts}`,
-            q === "works" ? "Through the roadworks" : "Past the rocks",
+            q === "works"
+              ? "Lolos dari perbaikan jalan"
+              : "Lolos dari longsoran",
           );
       } else if (what === "stone") {
         if (live) snd.stone(q, g);
@@ -1042,17 +1045,22 @@ export async function play({
           (mine &&
             !downs &&
             {
-              fast: "too fast for the bend, hold space sooner",
-              cut: "too tight on the inside",
+              fast: "terlalu cepat, rem lebih awal",
+              cut: "terlalu mepet saat menikung",
             }[g.why]) ||
           (g.fall.by
-            ? "into a car"
+            ? "menabrak mobil"
             : g.fall.rock
-              ? "into a rock"
-              : "off the road");
+              ? "menabrak batu"
+              : "keluar jalur");
         pop(
-          "Crashed",
-          why + (mine && rides < 4 ? "\nspace: same race again" : ""),
+          "Celaka!",
+          why +
+            (mine && rides < 4
+              ? fingers
+                ? "\nKetuk untuk ulang"
+                : "\nTekan spasi untuk ulang"
+              : ""),
           mine && rides < 4 ? 2600 : 1900,
           2,
         );
@@ -1068,11 +1076,15 @@ export async function play({
     if (mine && !downs && !slid && !g.crash) {
       if (own.slide && g.slideW > 0.5 && !g.guided) slid = true;
       else if (past(RUN.TIPS[1]))
-        pop("Hold space", "to slide through the bend");
+        pop(
+          fingers ? "Tahan tengah" : "Tahan spasi",
+          "untuk ngepot di tikungan",
+        );
     }
     if (mine && !downs && !tucked && !g.crash) {
       if (own.tuck && g.tuck > 0.6 && !g.guided) tucked = true;
-      else if (past(RUN.TIPS[0])) pop("Hold up", "for full throttle");
+      else if (past(RUN.TIPS[0]))
+        pop(fingers ? "Lepas layar" : "Tahan ↑", "untuk gas penuh");
     }
     // both hairpins, for whoever has not come down yet, until they are round them, and is too fast for them
     if (mine && !downs)
@@ -1082,7 +1094,14 @@ export async function play({
         } else if (g.s > b.end) {
           if (seenAt <= b.end && !fadeTo) b.new = false;
         } else if (b.new && past(b.at) && g.v > b.v)
-          pop("Sharp bend", "hold space early to slow down", 1700, 1);
+          pop(
+            "Tikungan tajam",
+            fingers
+              ? "tahan tengah untuk mengerem"
+              : "tahan spasi untuk mengerem",
+            1700,
+            1,
+          );
       }
     seenAt = g.s;
     if (ended) {
@@ -1159,8 +1178,7 @@ export async function play({
       $("sl").classList.toggle("sum", !on);
       if (run)
         $("slm").textContent =
-          `${run[0].toFixed(0)} m` +
-          (run[1] >= 10 ? `  +${num(run[1])}` : "");
+          `${run[0].toFixed(0)} m` + (run[1] >= 10 ? `  +${num(run[1])}` : "");
       if (!$("fps").hidden && !tested) {
         const a = [...seen].sort((x, y) => x - y);
         $("fps").textContent =

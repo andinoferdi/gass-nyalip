@@ -1,3 +1,5 @@
+import { ambience } from "./ambience.js";
+
 // The sound of the ride, played from recordings in public/drive (see public/drive/credits.json). Silent until the first key or click.
 // If any recording marked "need" does not load, the whole sound is made from filtered noise instead (class Synth, at the end).
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
@@ -636,6 +638,7 @@ export class Sound {
     // the engine sits in front of everything the car does; the rival's comes from where it is
     this.motorF = G(1);
     this.motorF.connect(this.bed);
+    this.surroundings = ambience(this, loop);
     const rough = R.wind_a?.b;
     this.motor = new Motor(a, this.motorF, rough);
     this.hisM = new Motor(a, this.hisP, rough);
@@ -1162,9 +1165,9 @@ export class Sound {
         );
       }
     }
-    // the sea and gulls are always there but only heard when little else is going on
+    const shore = this.surroundings(S, g, on * k, low);
     const calm = 1 - Math.max(d, near);
-    S(this.sea?.g, 0.2 + 0.25 * calm * (1 - 0.5 * k), 0.4);
+    S(this.sea?.g, 0.08 + 0.48 * shore + 0.23 * calm * (1 - 0.5 * k), 0.4);
     if ((this.gullIn -= dt) < 0 && calm > 0.8) {
       this.gullIn = 5 + 7 * Math.random();
       const l = ["gull_a", "gull_b"].filter((q) => this.rec[q]);

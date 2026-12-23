@@ -18,6 +18,7 @@ import {
   mul,
   dot,
 } from "./world.js";
+import { SEAT } from "./build/hero.js";
 import { Rocks, Cones, dice } from "./rocks.js";
 import { Feel, STYLES, drift } from "./chassis.js";
 // what a car needs that a board did not: half its width and length, and the same of the cars that come (car.js). ABREAST: how far apart two middles are when the sides touch, LONG: when the ends do
@@ -309,7 +310,7 @@ const SIDES = 0.85,
   FOOT = 0.91;
 const GRASP = [0, 1, 1.65],
   ROUGH = [0, 1, 2.6];
-const LANE = 2.1;
+const LANE = -2.1; // Left-hand traffic. Positive u is to the right.
 // from the second ride on the cars are drawn anew from places where one sees far enough, each a little earlier or later. PAIRS: where one may be overtaken just as another comes the other way
 const PAINT = [
   [0.34, 0.045, 0.028],
@@ -323,7 +324,7 @@ const PAINT = [
   [0.16, 0.035, 0.05],
 ];
 // what else a ride holds: one of these, with calm road around it. rocks: falls worth having, found by build/falls.mjs: where, which throw of the dice, after how many seconds everything lies, between which places across the road one gets past, and how fast riders usually come up to it. the best places are the outer side of a left bend: there one looks straight at the slope.
-// works: cones close the right lane, with a car standing behind them and another coming the other way. slow: somebody creeps through the bend ahead of you. queue: two cars going your way, and mostly somebody coming up the other lane who gets there just as you reach the second one
+// works: cones close the left lane, with a car standing behind them and another coming the other way. slow: somebody creeps through the bend ahead of you. queue: two cars going your way, and mostly somebody coming up the other lane who gets there just as you reach the second one
 export class Traffic {
   constructor(path) {
     this.path = path;
@@ -355,7 +356,7 @@ export class Traffic {
             id,
             s: c.at,
             v: 0,
-            u: LANE + 0.25,
+            u: LANE - 0.25,
             dir: 1,
             col: c.col,
             seen: 1,
@@ -591,15 +592,15 @@ const nico = (r, z, dt) => {
           !c.parked &&
           c.s - r.s > -3 &&
           c.s - r.s < 120 &&
-          (c.dir < 0 ? r.u < 0.1 : r.u > -0.3),
+          (c.dir < 0 ? r.u > -0.1 : r.u < 0.3),
       ), // folded up he can't lean much: with a car ahead and far from his line he gets up at once
     comes = (o) =>
       r.traffic.list.some(
         (c) =>
           !c.parked &&
-          c.dir === o &&
+          sign(c.u) === o &&
           c.s - r.s > -2 &&
-          (c.s - r.s) / max(2, v - c.v * o) < 3,
+          (c.s - r.s) / max(2, v - c.v * c.dir) < 3,
       ),
     way = r.rocks.way(r.s, v) || r.cones.way(r.s, v) || [-4, 4],
     left = clamp(-way[0] / 3.68, 0.12, comes(-1) ? 0.24 : 1),
@@ -772,7 +773,7 @@ export class Mate {
       r.aside = (x, bend) => {
         x = to ? to(x, bend) : x;
         const y = at + o * 1.95;
-        if (o < 0 && onto) return x;
+        if (o > 0 && onto) return x;
         return (x - y) * o >= 0 ? x : abs(y) < 3.05 ? y : x;
       };
     }
@@ -795,7 +796,7 @@ export class Mate {
       way = r.rocks.way(r.s, r.v) || r.cones.way(r.s, r.v) || [-4, 4],
       lane = (o) =>
         min(
-          met.some((q) => q.dir === o && soon(q) < T) ? 0.5 : 3.55,
+          met.some((q) => sign(q.u) === o && soon(q) < T) ? 0.5 : 3.55,
           o < 0 ? -way[0] - 0.4 : way[1] - 0.35,
         ),
       fits = (o) => beyond(o, 0, B) * o < lane(o),
@@ -823,7 +824,7 @@ export class Mate {
       else if (inside) hold = (room - r.u) * o > 0.08 || (d < 0.6 && dv > -1.5);
       const shut = cars.some(
         (q) =>
-          q.dir === o && q.s - r.s > -5 && (soon(q) < 1.4 || q.s - r.s < 9),
+          sign(q.u) === o && q.s - r.s > -5 && (soon(q) < 1.4 || q.s - r.s < 9),
       );
       if (shut && room !== null && room * o > 0.55) {
         room = null;
@@ -881,13 +882,13 @@ export class Mate {
         d < (tight ? 2.6 : 1.5) &&
         d > (tight ? -6 : -5) &&
         (tight ||
-          (du > 0
+          (du < 0
             ? cars.some((q) => q.dir > 0 && near(q, 55, 0))
             : met.some((q) => q.dir < 0 && soon(q) < 3)));
     if (room === null)
       r.keep =
         pinned && !tight && d > -1.8
-          ? (x) => (du > 0 ? max(x, min(g.u + 1.9, 2.95)) : x)
+          ? (x) => (du < 0 ? min(x, max(g.u - 1.9, -2.95)) : x)
           : null;
     const inp = nico(r, this.z, dt);
     const clash =
@@ -972,7 +973,10 @@ export class Mate {
       const k = min(0.34, SIDE - abs(f));
       g.vu -= o * k * 26 * dt + o * 0.25 * dt * 20 * k;
       r.vu +=
-        o * k * (met.some((q) => q.dir === o && soon(q) < 2.5) ? 30 : 110) * dt;
+        o *
+        k *
+        (met.some((q) => sign(q.u) === o && soon(q) < 2.5) ? 30 : 110) *
+        dt;
       g.hit = max(g.hit || 0, 0.22);
       if ((this.rub = (this.rub || 0) + dt) > 0.35) {
         this.rub = 0;
@@ -2040,7 +2044,7 @@ export class Ride {
       [HALF[0], -HALF[1], 0.12],
       [-HALF[0], 1.6, 0.5],
       [HALF[0], 1.6, 0.5],
-      [-0.33, -0.42, 1.27],
+      [SEAT, -0.42, 1.27],
     ]) {
       const x = x0 * C + y0 * S,
         y = y0 * C - x0 * S,
@@ -2219,24 +2223,27 @@ export class Ride {
 }
 // ---------- a rider that plays by itself: used before anyone takes over, and for test pictures
 const dodge = (g, u) => {
+  // After the initial flick, hold the opening slide just right of centre.
+  // This keeps the handoff to the player independent of the traffic draw.
+  if (g.s > START[0] && g.s < RUN.OPEN) return max(0.05, u);
   let lo = -9,
     hi = 9;
   for (const q of g.traffic.list) {
     if (q.parked) continue;
     const d = q.s - g.s;
     if (d < -3 || d > (q.dir < 0 ? 95 : 46) + (g.room ? 25 : 0)) continue;
-    if (q.dir < 0) lo = 0.05 + (g.room || 0);
-    else hi = -0.36 - (g.room || 0);
+    if (q.dir < 0) hi = -0.05 - (g.room || 0);
+    else lo = 0.36 + (g.room || 0);
   }
-  u = lo > hi ? (lo + hi) / 2 + 0.15 : clamp(u, lo, hi);
+  u = lo > hi ? (lo + hi) / 2 - 0.15 : clamp(u, lo, hi);
   // stones or cones ahead leave one way past. with a car coming as well it goes between the two
   const w = g.rocks?.way(g.s, g.v) || g.cones?.way(g.s, g.v);
   if (w) {
     g.duck = true;
     return clamp(
       u,
-      lo > -9 ? -0.6 : w[0] + 1.05,
-      w[1] - (lo > -9 ? 0.75 : 1.05),
+      w[0] + (hi < 9 ? 0.75 : 1.05),
+      hi < 9 && w[1] > 0 ? 0.6 : w[1] - 1.05,
     );
   }
   g.duck = false;

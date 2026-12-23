@@ -1,8 +1,12 @@
 # Gass Nyalip
 
-A downhill car race on a coast road at sunset. Overtake the traffic, slide
-through the bends and beat Nico to the bottom. It runs in the browser on WebGPU,
-inside a Next.js app.
+Race Nico down **Jalur Kidul**, a fictional road through Gunungkidul in
+Yogyakarta, Indonesia. At 17.10 the rain has passed. The route winds through
+teak, a hillside village and limestone bends before opening onto a fishing bay.
+Traffic keeps left and the cars are right-hand drive. The damp road shader
+changes the reflections while tyre grip stays the same.
+
+The game runs in a Next.js app using WebGPU. The in-game text is in Indonesian.
 
 ## Run it
 
@@ -47,7 +51,9 @@ go for full throttle.
 | `tests`            | `npm test`                                                                               |
 
 No model files are used. The shapes are computed in Web Workers each time the
-page loads. The motor sound is computed too; the other sounds are recordings.
+page loads. The motor, insects, birdsong, scooter and distant conversation are
+synthesized with Web Audio. Other sounds, including the surf and gulls,
+use the recordings under `public/drive`.
 
 ## Where it comes from
 

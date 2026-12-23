@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Gass Nyalip",
+  title: "Gass Nyalip · Jalur Kidul",
   description:
-    "A downhill car race on a coast road at sunset. Overtake the traffic, slide through the bends and beat Nico to the bottom. Runs in the browser with WebGPU.",
+    "Adu cepat dengan Nico di Jalur Kidul, lintasan fiktif di Gunungkidul. Lewati kampung sehabis hujan dan turuni tikungan karst menuju teluk nelayan.",
 };
 
 export const viewport: Viewport = {
@@ -17,7 +17,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
+    <html lang="id">
       <body>{children}</body>
     </html>
   );

@@ -257,7 +257,7 @@ function nrm4(q) {
   const l = hypot(...q) || 1;
   return q.map((x) => x / l);
 }
-// Traffic cones: they close the right-hand lane, first slanting in from the edge, then along the middle. Whoever touches one sends it flying and loses a little speed.
+// Traffic cones: they close the left-hand lane, first slanting in from the edge, then along the middle. Whoever touches one sends it flying and loses a little speed.
 export class Cones {
   constructor(ground) {
     this.G = ground;
@@ -283,14 +283,14 @@ export class Cones {
           up: 1,
         });
       };
-    for (let i = 0; i < 5; i++) put(at + i * 3.4, 3.45 + ((u - 3.45) * i) / 4);
+    for (let i = 0; i < 5; i++) put(at + i * 3.4, -3.45 + ((u + 3.45) * i) / 4);
     for (let s = at + 13.6 + 5.6; s <= at + len; s += 5.6)
       put(s, u + 0.06 * sin(s * 3.1));
   }
   way(s, v) {
     const d = this.site;
     return d && d.at - s < v * 3.4 && d.at + d.len - s > -3
-      ? [-3.6, d.u - 0.17]
+      ? [d.u + 0.17, 3.6]
       : null;
   }
   step(dt, g) {
