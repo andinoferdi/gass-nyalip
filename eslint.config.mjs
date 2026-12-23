@@ -7,8 +7,9 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
-    // Adapted from "Low Sun" nearly line by line, kept in its own dense style.
-    "src/engine/**",
+    // Written by wasm-bindgen from the Rust sources in engine/.
+    "src/engine/pkg/**",
+    "engine/target/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

@@ -3,11 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "engine": "node scripts/engine.mjs",
+    "dev": "npm run --silent engine && next dev",
+    "build": "npm run --silent engine && next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs && npm run test:engine",
+    "test:engine": "cd engine && cargo test --profile uji --lib --locked"
   },
   "dependencies": {
     "next": "16.5.3",

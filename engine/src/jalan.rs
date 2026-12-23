@@ -1,0 +1,1930 @@
+//! Plays the ride on screen: keys, even frame pacing, the small display, starting over.
+use crate::game::{Kejadian, Masukan, Ride, autopilot, goal_for, goal_of, time_worth};
+use crate::js;
+use crate::klip::{Klip, clip};
+use crate::layar::Perender;
+use crate::math::*;
+use crate::peta::Peta;
+use crate::suara::Sound;
+use crate::web::{self, *};
+use crate::world::run;
+use js_sys::{Array, Function, Object};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashSet, VecDeque};
+use std::rc::Rc;
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::spawn_local;
+use web_sys::{Blob, EventTarget, HtmlAnchorElement, HtmlButtonElement, HtmlElement, KeyboardEvent, MediaStream, PointerEvent, Url};
+
+/// A trace of the words in the middle is there all the time.
+const TRACE: f64 = 0.006;
+const AREA: f64 = 2560.0 * 1440.0;
+const HDR_KEY: &str = "gass-nyalip-hdr";
+
+fn num(x: f64) -> String {
+    js_sys::Number::from(round(x)).to_locale_string("id-ID").into()
+}
+fn text(e: &HtmlElement, t: &str) {
+    e.set_text_content(Some(t));
+}
+fn class(e: &HtmlElement, k: &str, on: bool) {
+    let _ = e.class_list().toggle_with_force(k, on);
+}
+fn style(e: &HtmlElement, k: &str, v: &str) {
+    let _ = e.style().set_property(k, v);
+}
+fn global(k: &str) -> JsValue {
+    web::get(&js_sys::global(), k)
+}
+/// A page that is steered from outside.
+fn hands() -> Option<Function> {
+    global("HANDS").dyn_into().ok()
+}
+/// Who steers a ride that nobody rides: a page's own hands, or the autopilot.
+pub fn kemudi(g: &Ride) -> Masukan {
+    let Some(q) = hands().and_then(|f| f.call1(&JsValue::NULL, &potret(g)).ok()).filter(|q| q.is_object()) else { return autopilot(g) };
+    let n = |k: &str| web::get(&q, k).as_f64().unwrap_or(0.0);
+    let b = |k: &str| web::get(&q, k).is_truthy();
+    Masukan { steer: n("steer"), slide: b("slide"), tuck: b("tuck"), side: n("side"), line: n("line"), to: n("to"), risk: b("risk") }
+}
+fn body() -> HtmlElement {
+    document().body().unwrap_throw()
+}
+
+/// What is kept in the browser: t the best time, p the most points, r the road the person is on, g the time Supri rides there, l how often he has won there, s the number the cars come from, d how far down somebody got who has never come to the end.
+struct Rekor {
+    o: Object,
+    key: String,
+}
+impl Rekor {
+    fn baca() -> Rekor {
+        // A previous course can have a much shorter time and a different opponent target.
+        let key = format!("gass-nyalip-best-{}-2", run().name);
+        let old = || js_sys::JSON::parse(&window().local_storage().ok()??.get_item(&key).ok()??).ok()?.dyn_into().ok();
+        Rekor { o: if hands().is_some() { None } else { old() }.unwrap_or_default(), key }
+    }
+    fn get(&self, k: &str) -> Option<f64> {
+        web::get(&self.o, k).as_f64()
+    }
+    /// The same, but nought counts as nothing.
+    fn some(&self, k: &str) -> Option<f64> {
+        self.get(k).filter(|x| *x != 0.0 && !x.is_nan())
+    }
+    fn put(&self, k: &str, v: f64) {
+        web::set(&self.o, k, v);
+    }
+    fn del(&self, k: &str) {
+        let _ = js_sys::Reflect::delete_property(&self.o, &k.into());
+    }
+    /// Where that is not allowed it lasts until the page is closed, and a page that is steered from outside neither reads nor writes any of it.
+    fn keep(&self) {
+        if hands().is_none()
+            && let Ok(Some(s)) = window().local_storage()
+            && let Ok(t) = js_sys::JSON::stringify(&self.o)
+        {
+            let _ = s.set_item(&self.key, &String::from(t));
+        }
+    }
+}
+/// A word in the middle of the picture. firm: such a text stays its full time, and an ordinary one that comes meanwhile is refused. 1 waits its turn, 1.5 is a warning and waits half as long, 2 comes at once.
+struct Kata {
+    at: f64,
+    ms: f64,
+    firm: f64,
+}
+struct Antre {
+    a: String,
+    b: String,
+    ms: f64,
+    due: f64,
+}
+/// How large a picture is drawn, what that costs in ms, and up to how many pixels it is built up.
+#[derive(Clone, Copy)]
+struct Cara {
+    scale: f64,
+    cost: f64,
+    out: f64,
+}
+const SMOOTH: usize = 0;
+const SHARP: usize = 1;
+/// One picture of a ride: where on the road, time since the last one, how much of it was this script, and what the graphics card needed.
+struct Catat {
+    s: f64,
+    ms: f64,
+    work: f64,
+    parts: String,
+    gpu: f64,
+    six: Vec<f64>,
+    after: String,
+}
+impl Catat {
+    fn js(&self) -> Array {
+        larik([
+            JsValue::from(self.s),
+            self.ms.into(),
+            self.work.into(),
+            (&self.parts).into(),
+            self.gpu.into(),
+            larik(self.six.iter().copied()).into(),
+            (&self.after).into(),
+        ])
+    }
+}
+#[derive(Clone)]
+enum Rekam {
+    /// Something is about to be filmed.
+    Bakal,
+    Klip(Rc<Klip>),
+    /// For browsers without an encoder that pages can use: the recorder they do have.
+    Lama(JsValue),
+}
+/// The elements that the page has for the engine.
+struct Rupa {
+    veil: HtmlElement,
+    kmh: HtmlElement,
+    x: HtmlElement,
+    pts: HtmlElement,
+    sl: HtmlElement,
+    slm: HtmlElement,
+    clock: HtmlElement,
+    pop: HtmlElement,
+    end: HtmlElement,
+    tip: HtmlElement,
+    hx: HtmlElement,
+    card: HtmlElement,
+    cardt: HtmlElement,
+    save: HtmlButtonElement,
+    hold: HtmlElement,
+    fps: HtmlElement,
+}
+fn anak(e: &HtmlElement, last: bool) -> HtmlElement {
+    if last { e.last_element_child() } else { e.first_element_child() }.unwrap_throw().unchecked_into()
+}
+
+pub struct Main {
+    tanya: Rc<Tanya>,
+    muat: Rc<Muat>,
+    pub l: Perender,
+    pub g: Ride,
+    snd: Sound,
+    map: Rc<RefCell<Peta>>,
+    e: Rupa,
+    ts: bool,
+    // the size of the picture
+    force: f64,
+    scale: f64,
+    out: f64,
+    hdr: bool,
+    filming: Option<Rekam>,
+    period: f64,
+    cost: f64,
+    hard: Option<f64>,
+    warm: i32,
+    ways: [Cara; 2],
+    way: usize,
+    // keys
+    down: HashSet<String>,
+    mine: bool,
+    steer: f64,
+    paused: bool,
+    /// How often the person has already come to the end of a ride, down or in the gravel, and how often down.
+    rides: u32,
+    downs: u32,
+    /// A fall is over at .9 s. The jump keys ask for that from the moment the fall can be seen, a steering key only later, since most of those are still an answer to the bend.
+    hurry: bool,
+    fingers: bool,
+    pts: Vec<(i32, f64)>,
+    // starting over: a white-out into the sun, then the top of the road again
+    fade: f64,
+    fade_to: f64,
+    last_near: f64,
+    slid: bool,
+    tucked: bool,
+    whole: bool,
+    bends: Vec<([f64; 3], bool)>,
+    /// The place in the last picture. A picture takes several small steps.
+    seen_at: f64,
+    /// Supri was beaten, so another ride comes.
+    next: bool,
+    told: (String, f64),
+    word: Option<Kata>,
+    stays: f64,
+    queue: Option<Antre>,
+    silent: bool,
+    top: Rekor,
+    /// The ride the person is on, the same one until Supri is beaten there.
+    road: usize,
+    salt: f64,
+    /// What the person's own keys ask for right now.
+    own: Masukan,
+    /// Seconds since the line.
+    ended: f64,
+    panel: bool,
+    // filming and timing
+    prep: bool,
+    rolled: f64,
+    testing: bool,
+    tested: bool,
+    save: Option<Closure<dyn FnMut()>>,
+    dl: Rc<RefCell<JsValue>>,
+    // pacing
+    slide_at: f64,
+    last: f64,
+    times: VecDeque<f64>,
+    rate: f64,
+    best: f64,
+    slow: f64,
+    tries: u32,
+    shown: u32,
+    ema: f64,
+    last_draw: f64,
+    seen: VecDeque<f64>,
+    log: Vec<Catat>,
+    logs: Vec<Vec<Catat>>,
+    work: f64,
+    parts: String,
+    load: Vec<f64>,
+    risen: bool,
+    live: bool,
+    born: f64,
+    demos: usize,
+    /// How many pictures are under way, and how many may be at once.
+    line: Rc<Cell<i32>>,
+    line_max: i32,
+    done: Closure<dyn FnMut(JsValue)>,
+}
+type M = Rc<RefCell<Main>>;
+
+fn key_of(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "ArrowLeft" | "KeyA" => "l",
+        "ArrowRight" | "KeyD" => "r",
+        "ArrowUp" | "KeyW" => "u",
+        "Space" | "ArrowDown" | "KeyS" | "ShiftLeft" | "ShiftRight" => "s",
+        _ => return None,
+    })
+}
+/// For timing on another machine: with the F display open, 1 to 5 fix the drawing size and the pace, 6 turns building up to the screen's own pixels off and on.
+fn size_of_key(k: &str) -> Option<[f64; 2]> {
+    Some(match k {
+        "1" => [0.7, 30.0],
+        "2" => [0.85, 30.0],
+        "3" => [1.0, 30.0],
+        "4" => [0.85, 40.0],
+        "5" => [0.7, 40.0],
+        _ => return None,
+    })
+}
+/// The size at which a picture that costs so much would take ms. About .39 of the time does not depend on the size.
+fn size_for(ms: f64, full: f64, low: f64) -> f64 {
+    clamp(max(0.1, (ms / full - 0.39) / 0.61).sqrt(), low, 1.0)
+}
+
+impl Main {
+    // ---------- picture size: fills the window. up to 1440p worth of pixels are drawn, and on a screen that has more of them the steadying pass builds the picture up to out pixels, from many slightly shifted ones
+    fn fit(&mut self) {
+        let (cw, ch, sc) = if self.filming.is_some() {
+            (1920.0, 1080.0, self.scale)
+        } else {
+            let of = |v: Hasil<JsValue>| v.ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let w = of(window().inner_width());
+            let h = of(window().inner_height());
+            let q = nz(window().device_pixel_ratio(), 1.0);
+            let k = min(q, (AREA / (w * h)).sqrt());
+            let o = min(q, (self.out / (w * h)).sqrt());
+            let f = if o > k * 1.12 { o } else { k };
+            let even = |x: f64| (round(x * f) as i32 & !1) as f64;
+            (max(320.0, even(w)), max(180.0, even(h)), (self.scale * k) / f)
+        };
+        if let Err(e) = self.l.set_size(cw as u32, ch as u32, sc) {
+            web_sys::console::error_1(&e);
+        }
+    }
+    /// HDR: the sun and its glints brighter than white, on screens that can show it.
+    fn lit(&mut self) -> bool {
+        self.e.hx.set_hidden(!self.l.bright(&self.tanya));
+        self.l.light(self.hdr && self.filming.is_none(), &self.tanya)
+    }
+    fn draw(&mut self, dt: f64) {
+        let v = self.g.view();
+        let t = self.g.time;
+        self.frame(v, dt, t, 1.0);
+    }
+    fn frame(&mut self, v: crate::game::View, dt: f64, t: f64, slow: f64) {
+        if let Err(e) = self.l.frame(&mut self.g, v, dt, t, slow) {
+            web_sys::console::error_1(&e);
+        }
+    }
+    /// So many steps by itself, each with a picture.
+    fn go(&mut self, n: i32) {
+        for _ in 0..n {
+            let a = autopilot(&self.g);
+            self.g.step(1.0 / 60.0, a);
+            self.draw(1.0 / 60.0);
+        }
+    }
+    fn at(&mut self, s: f64) {
+        let u = run().start[2];
+        self.g.reset(s, 21.0, u, 0.0);
+    }
+
+    // ---------- keys
+    fn restart(&mut self) {
+        self.fade_to = 1.0;
+    }
+    fn take(&mut self, again: bool, k: &str) {
+        self.snd.wake();
+        if !again && self.g.crash > if k == "s" || k == "u" { 0.35 } else { 0.8 } {
+            self.hurry = true;
+        }
+        if !again && self.ended > 0.0 && self.panel && k != "l" && k != "r" {
+            self.restart();
+        }
+        if !self.mine {
+            self.mine = true;
+            class(&self.e.tip, "off", true);
+            class(&self.e.clock, "off", false);
+            if self.g.s > run().start[0] + 85.0 || self.g.ride != self.road {
+                self.restart();
+            } else {
+                self.g.goal = Some(self.goal());
+                self.g.ease();
+            }
+        }
+    }
+    fn goal(&self) -> f64 {
+        goal_of(self.top.get("g").unwrap_or(f64::NAN), self.top.get("l").unwrap_or(0.0))
+    }
+    /// P or Escape holds the game, and any key goes on: a riding key rides at once, the others only let go.
+    fn hold(&mut self, on: bool) {
+        self.paused = on;
+        self.e.hold.set_hidden(!on);
+        self.snd.rest(on);
+    }
+    fn free(&self) -> bool {
+        self.filming.is_none() && !self.testing && !self.prep
+    }
+    fn key(me: &M, e: &KeyboardEvent) {
+        if e.meta_key() || e.ctrl_key() || e.alt_key() {
+            return;
+        }
+        let m = &mut *me.borrow_mut();
+        let code = e.code();
+        let k = key_of(&code);
+        if m.paused {
+            if e.repeat() {
+                return;
+            }
+            m.hold(false);
+            if let Some(k) = k {
+                e.prevent_default();
+                m.down.insert(k.into());
+                m.take(true, k);
+            } else if code == "KeyR" {
+                m.restart();
+            }
+            return;
+        }
+        if let Some(k) = k {
+            e.prevent_default();
+            m.down.insert(k.into());
+            m.take(e.repeat(), k);
+            return;
+        }
+        if e.repeat() {
+            return;
+        }
+        let open = !m.e.fps.hidden();
+        match code.as_str() {
+            "KeyR" => {
+                m.restart();
+                m.snd.wake();
+            }
+            "KeyH" => {
+                let _ = body().class_list().toggle("clean");
+            }
+            "KeyF" => {
+                m.tested = false;
+                m.e.fps.set_hidden(open);
+            }
+            "KeyM" => {
+                m.snd.wake();
+                m.snd.mute();
+            }
+            "KeyP" | "Escape" => {
+                if m.live && !m.testing && !m.prep {
+                    m.hold(true);
+                }
+            }
+            "KeyO" => {
+                m.mine = false;
+                m.snd.wake();
+            }
+            "KeyT" => spawn_local(test(me.clone())),
+            _ if open && size_of_key(&e.key()).is_some() && m.free() => {
+                let [scale, rate] = size_of_key(&e.key()).unwrap_or([1.0, 30.0]);
+                m.scale = scale;
+                m.rate = rate;
+                m.best = rate;
+                m.tries = 9;
+                m.slow = -1e9;
+                m.fit();
+                m.l.cut();
+            }
+            _ if open && e.key() == "6" && m.free() => {
+                m.out = if m.out != 0.0 { 0.0 } else { 5.4e6 };
+                m.fit();
+                m.l.cut();
+            }
+            "KeyQ" if m.free() => {
+                m.way = 1 - m.way;
+                let w = m.ways[m.way];
+                (m.scale, m.cost, m.out) = (w.scale, w.cost, w.out);
+                if m.force == 0.0 {
+                    m.best = m.fits();
+                    m.rate = m.best;
+                }
+                m.slow = 0.0;
+                m.tries = 0;
+                m.fit();
+                m.l.cut();
+                let t = format!("target {} fps", m.rate);
+                m.pop(if m.way == SMOOTH { "Lebih mulus" } else { "Lebih tajam" }, &t, 1300.0, 0.0);
+            }
+            "KeyC" => Main::film(me, m),
+            "KeyX" if m.l.bright(&m.tanya) && m.filming.is_none() => {
+                m.hdr = !m.hdr;
+                if let Ok(Some(s)) = window().local_storage() {
+                    let _ = s.set_item(HDR_KEY, if m.hdr { "1" } else { "0" });
+                }
+                let on = m.lit();
+                let b = if m.hdr { "sorot matahari lebih terang" } else { "" };
+                m.pop(if on { "HDR aktif" } else { "HDR mati" }, b, 1300.0, 0.0);
+            }
+            "Enter" => {
+                if m.ended > 0.0 {
+                    m.restart();
+                } else if document().fullscreen_element().is_some() {
+                    document().exit_fullscreen();
+                } else if let Some(d) = document().document_element()
+                    && let Ok(p) = web::call(&d, "requestFullscreen", &[])
+                {
+                    spawn_local(async move {
+                        let _ = tunggu(p).await;
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    fn touch(&mut self) {
+        for k in ["tl", "tr", "ts"] {
+            self.down.remove(k);
+        }
+        for (_, x) in &self.pts {
+            self.down.insert(
+                if *x < 0.33 {
+                    "tl"
+                } else if *x > 0.67 {
+                    "tr"
+                } else {
+                    "ts"
+                }
+                .into(),
+            );
+        }
+    }
+    fn input(&mut self, dt: f64) -> Masukan {
+        let on = |k: &str| self.down.contains(k);
+        let one = |b: bool| if b { 1.0 } else { 0.0 };
+        let mut x = one(on("r") || on("tr")) - one(on("l") || on("tl"));
+        let mut sl = on("s") || on("ts");
+        let mut up = on("u") || (self.fingers && self.pts.is_empty());
+        for p in window().navigator().get_gamepads().unwrap_or_default().iter().filter(|p| p.is_truthy()) {
+            let axes: Array = web::get(&p, "axes").unchecked_into();
+            let buttons: Array = web::get(&p, "buttons").unchecked_into();
+            let axis = |i: u32| axes.get(i).as_f64().unwrap_or(0.0);
+            let button = |i: u32, k: &str| Some(buttons.get(i)).filter(|b| b.is_object()).map_or(JsValue::UNDEFINED, |b| web::get(&b, k));
+            let past = |i: u32| button(i, "value").as_f64().is_some_and(|v| v > 0.3);
+            let a = axis(0);
+            if a.abs() > 0.12 {
+                x = a;
+                self.take(true, "");
+            }
+            let go = button(0, "pressed").is_truthy() || past(7);
+            if go {
+                sl = true;
+                self.take(web::get(&p, "was").is_truthy(), "s");
+            }
+            web::set(&p, "was", go);
+            if past(6) || axis(1) < -0.6 {
+                up = true;
+                self.take(true, "");
+            }
+        }
+        self.steer += (x - self.steer) * (1.0 - exp(-dt * if x != 0.0 { 9.0 } else { 14.0 }));
+        Masukan::keys(self.steer, sl, up, 0.0)
+    }
+    /// The first bend of the very first ride: it steers by itself and keys only nudge it, but sliding and tucking already answer, as far as the bend allows.
+    fn guide(&self, a: &Masukan) -> Masukan {
+        let g = &self.g;
+        let q = autopilot(g);
+        let need = g.v * g.v * g.path.at(g.s + 3.0).k.abs();
+        let slide = a.slide || (q.slide && !(a.tuck && need < 8.5));
+        Masukan { steer: clamp(q.steer + a.steer * 0.3, -1.0, 1.0), slide, tuck: !slide && (q.tuck || (a.tuck && need < 5.8)), ..q }
+    }
+
+    // ---------- the words in the middle. their layer is there all the time, at least a trace of it, and only its opacity changes with the pictures: an animation that ends, or a layer that comes and goes over an HDR canvas, cost one picture of 65 ms each time
+    fn show(&mut self, now: f64) {
+        if let Some(q) = self.queue.take_if(|q| now >= q.due) {
+            self.pop(&q.a, &q.b, q.ms, 2.0);
+        }
+        let Some(w) = &self.word else { return };
+        let k = (now - w.at) / w.ms;
+        if k >= 1.0 {
+            self.told = (format!("end of {}", self.told.0), now);
+            self.word = None;
+            style(&self.e.pop, "opacity", &TRACE.to_string());
+            return;
+        }
+        let p = 1.0 - pow(1.0 - max(0.0, k), 1.7);
+        let a = min(1.0, p / 0.12);
+        let b = max(0.0, (p - 0.7) / 0.3);
+        style(&self.e.pop, "opacity", &clamp(a * (1.0 - b), TRACE, 0.996).to_string());
+        style(&self.e.pop, "transform", &format!("translateY({}px) scale({})", tetap(14.0 * (1.0 - a) - 12.0 * b, 2), tetap(0.9 + 0.1 * a, 4)));
+    }
+    fn pop(&mut self, a: &str, b: &str, ms: f64, firm: f64) {
+        let n = kini();
+        if firm == 0.0 && n < self.stays {
+            return;
+        }
+        // a word that counts can be read before the next one takes its place
+        let due = match &self.word {
+            Some(w) if firm > 0.0 && firm < 2.0 && w.firm > 0.0 => w.at + if firm > 1.0 { 450.0 } else { 900.0 },
+            _ => 0.0,
+        };
+        if due > n {
+            self.queue = Some(Antre { a: a.into(), b: b.into(), ms, due });
+            return;
+        }
+        if firm > 0.0 {
+            self.queue = None;
+        }
+        self.stays = if firm > 0.0 { n + ms * 0.9 } else { 0.0 };
+        self.told = (a.into(), n);
+        if self.silent {
+            return;
+        }
+        text(&anak(&self.e.pop, false), a);
+        text(&anak(&self.e.pop, true), b);
+        self.word = Some(Kata { at: n, ms, firm });
+        self.show(n);
+    }
+
+    // ---------- a ride begins and ends
+    /// What a new ride clears away.
+    fn fresh(&mut self) {
+        self.ended = 0.0;
+        self.seen_at = self.g.s;
+        self.word = None;
+        self.queue = None;
+        self.stays = 0.0;
+        style(&self.e.pop, "opacity", &TRACE.to_string());
+        self.panel = false;
+        class(&self.e.end, "off", true);
+        class(&body(), "over", false);
+        self.whole = true;
+        text(&anak(&self.e.clock, true), &self.top.some("t").map_or(String::new(), |t| format!("rekor {}", tetap(t, 1))));
+        class(&self.e.clock, "off", !self.mine);
+        if self.mine && self.rides > 0 {
+            self.pop(if self.next { "Balapan berikutnya" } else { "Balapan ulang" }, "", 1300.0, 0.0);
+        }
+        self.next = false;
+    }
+    /// His time belongs to the road: found when the road comes up, kept until he is beaten there.
+    fn meet(&mut self) {
+        self.top.put("g", goal_for(if self.road > 1 { self.top.get("t") } else { None }));
+        self.top.put("l", 0.0);
+        self.top.put("r", self.road as f64);
+    }
+    fn begin(&mut self) {
+        let g = &mut self.g;
+        g.ride = if self.mine || self.demos < 2 { self.road } else { self.demos };
+        g.salt = self.salt;
+        // A fresh bank on each attempt. Scripted rides keep the seeded draw.
+        g.rock_roll = if hands().is_some() || self.tanya.has("slow") { None } else { Some(random()) };
+        self.g.goal = if self.mine { Some(self.goal()) } else { None };
+        self.g.start(0.0);
+        if self.mine {
+            self.g.ease();
+        }
+    }
+    /// Whether he was beaten and by how much, then the time, the points and one thing to tell others: the closest pass, or the top speed if no car came close.
+    fn finish(&mut self) {
+        let g = &self.g;
+        let t = g.done.unwrap_or(g.time);
+        let gap = g.mate_gap();
+        let first = gap.is_none_or(|d| d < 0.0);
+        let lead = match (&g.mate, gap) {
+            (Some(m), Some(d)) => d.abs() / max(if first { m.r.v } else { g.v }, 8.0),
+            _ => 0.0,
+        };
+        let sum = round(g.slides) + g.passes + time_worth(t) + if gap.is_some() && first { 500.0 } else { 0.0 };
+        let rec = self.mine && self.whole;
+        let (old_t, old_p) = (self.top.get("t"), self.top.get("p"));
+        let new_t = rec && old_t.is_none_or(|o| !(o <= t));
+        let new_p = rec && old_p.is_none_or(|o| !(o >= sum));
+        let cm = max(1.0, round(g.close * 100.0));
+        let fast = g.top;
+        self.ended = 1e-6;
+        self.g.score = sum;
+        if rec {
+            if new_t {
+                self.top.put("t", t);
+            }
+            if new_p {
+                self.top.put("p", sum);
+            }
+            self.top.del("d");
+            if first {
+                self.road += 1;
+                self.next = true;
+                self.meet();
+            } else {
+                self.top.put("l", self.top.get("l").unwrap_or(0.0) + 1.0);
+            }
+            self.top.keep();
+            self.map.borrow_mut().mark(0.0);
+        }
+        let put = |k: &str, v: &str, w: &str, best: bool| {
+            text(&el(k), v);
+            let e = el(&format!("{k}_"));
+            text(&e, w);
+            class(&e, "new", best);
+        };
+        let with = gap.is_some();
+        text(
+            &el("e_who"),
+            &match (with, first) {
+                (false, _) => format!("{} s", tetap(t, 1)),
+                (_, true) => "Kamu menang".into(),
+                _ => "Supri menang".into(),
+            },
+        );
+        let by = if lead < 0.1 { tetap(max(0.01, lead), 2) } else { tetap(lead, 1) };
+        text(&el("e_by"), &if with { format!("selisih {by} s") } else { String::new() });
+        let word = match old_t.filter(|_| rec) {
+            None => "waktu".into(),
+            Some(_) if new_t => "rekor waktu".into(),
+            Some(o) => format!("waktu, rekor {}", tetap(o, 1)),
+        };
+        put("e_t", &format!("{} s", tetap(t, 1)), &word, new_t && old_t.is_some());
+        let word = match old_p.filter(|_| rec) {
+            None => "poin".into(),
+            Some(_) if new_p => "rekor poin".into(),
+            Some(o) => format!("poin, rekor {}", num(o)),
+        };
+        put("e_a", &num(sum), &word, new_p && old_p.is_some());
+        if cm <= 60.0 {
+            put("e_b", &format!("{cm} cm"), "jarak terdekat", false);
+        } else {
+            put("e_b", &format!("{} km/h", round(fast * 3.6)), "laju tertinggi", false);
+        }
+        text(&el("e_do"), if first && rec { "balapan berikutnya" } else { "balapan ulang" });
+        style(&el("e_go"), "visibility", if self.mine { "" } else { "hidden" });
+    }
+
+    // ---------- pacing: every picture is shown for the same number of screen refreshes. 60 a second when the slowest place allows it, else 40 on a 120 Hz screen, else 30
+    fn rates(&self) -> &'static [f64] {
+        if self.filming.is_none() && self.period < 0.0105 { &[60.0, 40.0, 30.0] } else { &[60.0, 30.0] }
+    }
+    /// What the warm-up measures wavers by a few milliseconds from one loading to the next. Close calls go to 30, or the ride would feel different each time.
+    fn fits(&self) -> f64 {
+        let most = |r: f64| match r {
+            60.0 if self.filming.is_some() => 12.5,
+            60.0 => 15.4,
+            40.0 if self.way == SMOOTH => 23.0,
+            40.0 => 18.5,
+            _ => 1e9,
+        };
+        self.rates().iter().copied().find(|&r| self.cost < most(r)).unwrap_or(30.0)
+    }
+    /// After a ride from top to bottom at 30: 19 of 20 pictures done by the graphics card in 20 ms, and the script quick enough, is room for 40.
+    fn rise(&mut self) {
+        let mut l = std::mem::take(&mut self.load);
+        if self.force != 0.0
+            || self.filming.is_some()
+            || self.risen
+            || self.rate != 30.0
+            || self.period >= 0.0105
+            || self.way != SHARP
+            || l.len() < 700
+        {
+            return;
+        }
+        l.sort_by(f64::total_cmp);
+        if l[0] > 0.0 && l[(l.len() as f64 * 0.95) as usize] < 20.0 {
+            self.risen = true;
+            self.best = 40.0;
+            self.rate = 40.0;
+            self.slow = 0.0;
+            self.tries = 9;
+        }
+    }
+    fn pace(&mut self, now: f64) {
+        let d = (now - self.last) / 1000.0;
+        self.last = now;
+        if d > 0.0 && d < 0.1 {
+            self.times.push_back(d);
+            if self.times.len() > 40 {
+                self.times.pop_front();
+            }
+            if self.times.len() > 12 {
+                let mut a: Vec<f64> = self.times.iter().copied().collect();
+                a.sort_by(f64::total_cmp);
+                self.period = a[a.len() >> 2];
+                if self.best == 0.0 && self.force == 0.0 && self.times.len() > 20 {
+                    self.best = self.fits();
+                    self.rate = self.best;
+                }
+            }
+        }
+    }
+    /// The first second and a half is drawn behind the loading text, at the real pace, so that the graphics card is up to speed. Then the ride opens out of white.
+    fn open(&mut self) {
+        self.muat.mark("done");
+        self.live = true;
+        self.begin();
+        self.g.events.clear();
+        self.l.cut();
+        self.fresh();
+        self.last_near = -9.0;
+        self.slow = 0.0;
+        self.seen.clear();
+        self.fade = 1.0;
+        self.fade_to = 0.0;
+        say("", false);
+        if !self.mine {
+            class(&self.e.tip, "off", false);
+        }
+    }
+    fn happens(&mut self, q: Kejadian) {
+        let live = self.live;
+        match q {
+            Kejadian::Near(q) => {
+                let g = &self.g;
+                let two = g.time - self.last_near < 0.5;
+                self.last_near = g.time;
+                let pts = g.near.map_or(0.0, |n| n.pts);
+                self.snd.horn(if q.u < g.u { -1.0 } else { 1.0 }, pts / 300.0);
+                self.pop(&format!("+{pts}"), if two { "Lolos di tengah" } else { "Nyalip tipis" }, 1300.0, 0.0);
+            }
+            Kejadian::Mate(pts) => {
+                if self.mine {
+                    self.pop(&format!("+{pts}"), "Supri tersalip", 1300.0, 1.0);
+                }
+            }
+            Kejadian::Finish => {
+                self.finish();
+                if self.mine {
+                    self.rides += 1;
+                    self.downs += 1;
+                }
+            }
+            Kejadian::Clear(what, pts) => {
+                if self.mine {
+                    let b = if what == crate::game::Acara::Works { "Lolos dari perbaikan jalan" } else { "Lolos dari longsoran" };
+                    self.pop(&format!("+{pts}"), b, 1300.0, 0.0);
+                }
+            }
+            Kejadian::Stone(q) if live => self.snd.stone(&q, &self.g),
+            Kejadian::Birds if live => self.snd.birds(),
+            Kejadian::Cone if live => self.snd.cone(),
+            Kejadian::Knock(q) if live && self.g.crash == 0.0 => self.snd.pebble(clamp(q * 0.85, 0.2, 1.0)),
+            Kejadian::Crash if live => self.falls(),
+            _ => {}
+        }
+    }
+    fn falls(&mut self) {
+        let g = &self.g;
+        let Some(f) = &g.fall else { return };
+        self.snd.crash(f, g.traffic.turn);
+        self.hurry = false;
+        let start = run().start[0];
+        let far = min(g.s, run().finish) - start;
+        if self.mine && self.whole && self.top.get("t").is_none() && self.top.get("d").is_none_or(|d| !(d >= far)) {
+            self.top.put("d", far);
+            self.top.keep();
+            self.map.borrow_mut().mark(start + far);
+        }
+        // what he fell over. until the first ride to the end, a fall off the road says what to do about it
+        let learn = match g.why() {
+            "fast" if self.mine && self.downs == 0 => Some("terlalu cepat, rem lebih awal"),
+            "cut" if self.mine && self.downs == 0 => Some("terlalu mepet saat menikung"),
+            _ => None,
+        };
+        let why = learn.unwrap_or(if f.by.is_some() {
+            "menabrak mobil"
+        } else if f.rock.is_some() {
+            "menabrak batu"
+        } else {
+            "keluar jalur"
+        });
+        let new = self.mine && self.rides < 4;
+        let again = match (new, self.fingers) {
+            (false, _) => "",
+            (_, true) => "\nKetuk untuk ulang",
+            _ => "\nTekan spasi untuk ulang",
+        };
+        self.pop("Celaka!", &format!("{why}{again}"), if new { 2600.0 } else { 1900.0 }, 2.0);
+        if self.mine {
+            self.rides += 1;
+        }
+    }
+    fn past(&self, x: f64) -> bool {
+        self.seen_at <= x && self.g.s > x
+    }
+    /// Hints for whoever has not come down yet.
+    fn hints(&mut self) {
+        if !self.mine || self.downs > 0 {
+            return;
+        }
+        let f = self.fingers;
+        let crash = self.g.crash != 0.0;
+        let guided = self.g.guided();
+        if !self.slid && !crash {
+            if self.own.slide && self.g.slide_w > 0.5 && !guided {
+                self.slid = true;
+            } else if self.past(run().tips[1]) {
+                self.pop(if f { "Tahan tengah" } else { "Tahan spasi" }, "untuk ngepot di tikungan", 1300.0, 0.0);
+            }
+        }
+        if !self.tucked && !crash {
+            if self.own.tuck && self.g.tuck > 0.6 && !guided {
+                self.tucked = true;
+            } else if self.past(run().tips[0]) {
+                self.pop(if f { "Lepas layar" } else { "Tahan ↑" }, "untuk gas penuh", 1300.0, 0.0);
+            }
+        }
+        // sharp bends, until they are round them, and too fast for them
+        let s = self.g.s;
+        for i in 0..self.bends.len() {
+            let ([at, end, v], new) = self.bends[i];
+            if crash {
+                if s > at && s < end {
+                    self.bends[i].1 = true;
+                }
+            } else if s > end {
+                if self.seen_at <= end && self.fade_to == 0.0 {
+                    self.bends[i].1 = false;
+                }
+            } else if new && self.past(at) && self.g.v > v {
+                self.pop("Tikungan tajam", if f { "tahan tengah untuk mengerem" } else { "tahan spasi untuk mengerem" }, 1700.0, 1.0);
+            }
+        }
+    }
+    fn tick(me: &M, now: f64) {
+        let m = &mut *me.borrow_mut();
+        m.pace(now);
+        if now - m.last_draw < (1.0 / m.rate - m.period * 0.5) * 1000.0 || m.line.get() >= m.line_max {
+            return; // by the clock, not by counting refreshes: the browser leaves some out while the graphics card is busy
+        }
+        let real = (now - m.last_draw) / 1000.0;
+        m.last_draw = now;
+        m.show(now);
+        if !m.live {
+            m.born += min(real, 0.5);
+            if m.born > 1.5 {
+                m.open();
+            }
+        }
+        if (real > 0.25 && !m.tanya.has("slow")) || m.paused || m.testing || m.prep || document().hidden() {
+            return;
+        }
+        let dt = if m.filming.is_some() && now - m.rolled < 1200.0 { 1.0 / m.rate } else { min(1.0, max(1.0, round(real / m.period)) * m.period) };
+        m.ema += (real - m.ema) * 0.05;
+        if m.live {
+            let st = m.l.stats.borrow();
+            let after = if now - m.told.1 < 250.0 { m.told.0.clone() } else { String::new() };
+            m.log.push(Catat {
+                s: m.g.s,
+                ms: real * 1e3,
+                work: m.work,
+                parts: std::mem::take(&mut m.parts),
+                gpu: st.gpu,
+                six: st.parts.clone(),
+                after,
+            });
+            m.load.push(st.gpu);
+        }
+        let begun = kini();
+        m.seen.push_back(real);
+        if m.seen.len() > 120 {
+            m.seen.pop_front();
+        }
+        if m.force == 0.0 && m.best != 0.0 && m.rate > 30.0 {
+            m.slow = if real > 1.0 / m.rate + m.period * 0.6 { m.slow + 1.0 } else { max(0.0, m.slow - 0.12) };
+            if m.slow > 14.0 {
+                let l = m.rates();
+                let i = l.iter().position(|r| *r == m.rate).map_or(0, |i| i + 1);
+                m.rate = l[i.min(l.len() - 1)];
+                m.slow = 0.0;
+            }
+        }
+        // the end of a ride: the world slows down while he rolls on into the sun, and the time and the points stand over it until a key starts the next one
+        let calm = if m.ended > 0.0 { (1.0 - 0.76 * sst(0.0, 0.9, m.ended)) * clamp((run().stop - m.g.s) / 14.0, 0.0, 1.0) } else { 1.0 };
+        let n = max(1.0, (dt * 120.0 - 0.01).ceil());
+        let h = (dt / n) * calm;
+        if m.ended > 0.0 {
+            m.ended += dt;
+        }
+        for _ in 0..n as i32 {
+            let a = if m.mine { Some(m.input(h)) } else { None };
+            m.own = a.unwrap_or_default();
+            let guided = m.g.guided();
+            if let Some(a) = a
+                && m.rides > 0
+                && guided
+                && (a.slide || a.steer.abs() > 0.3)
+            {
+                m.g.mine = true;
+            }
+            let q = match a {
+                None => autopilot(&m.g),
+                Some(a) if m.g.guided() => m.guide(&a),
+                Some(a) => a,
+            };
+            m.g.step(h, q);
+        } // who has ridden before is in charge as soon as they steer
+        for q in std::mem::take(&mut m.g.events) {
+            m.happens(q);
+        }
+        // a fall is watched until the body lies still, or until it has gone far down the bank. a key held all the while shortens it, one pressed during the fall ends it
+        let long = if m.hurry {
+            0.8
+        } else if m.mine && !m.down.is_empty() {
+            2.4
+        } else if m.g.gone() {
+            2.2
+        } else {
+            4.6
+        };
+        if (m.g.crash > long || m.g.fall.as_ref().is_some_and(|f| f.still > 0.5)) && m.fade_to == 0.0 {
+            m.fade_to = 1.0;
+        }
+        m.hints();
+        m.seen_at = m.g.s;
+        if m.ended > 0.0 {
+            if !m.panel && m.ended > 0.35 {
+                m.panel = true;
+                class(&m.e.end, "off", false);
+                class(&body(), "over", true);
+            }
+            if m.filming.is_some() {
+                if m.ended > 3.2 {
+                    Main::film(me, m);
+                }
+            } else if !m.mine && m.ended > 5.0 {
+                m.fade_to = 1.0;
+            }
+        }
+        let speed = match (m.fade_to != 0.0, m.g.crash != 0.0 || m.ended > 0.0) {
+            (true, true) => 11.0,
+            (true, _) => 5.0,
+            _ if m.rides > 0 => 4.5,
+            _ => 2.6,
+        };
+        m.fade += (m.fade_to - m.fade) * (1.0 - exp(-dt * speed));
+        if m.fade_to != 0.0 && m.fade > 0.97 {
+            m.demos += 1;
+            m.begin();
+            m.l.cut();
+            m.fade_to = 0.0;
+            m.last_near = -9.0;
+            m.fresh();
+            let log = std::mem::take(&mut m.log);
+            m.logs.push(log);
+            m.rise();
+            if m.rate < m.best && m.tries < 3 {
+                m.rate = m.best;
+                m.tries += 1;
+                m.slow = 0.0;
+            }
+        }
+        style(&m.e.veil, "opacity", &if m.fade < 0.004 { 0.0 } else { m.fade }.to_string());
+        let v = m.g.view();
+        let ridden = kini() - begun;
+        let t = m.g.time;
+        m.frame(v, dt, t, calm);
+        m.line.set(m.line.get() + 1);
+        let _ = web::call(&m.l.done(), "then", &[m.done.as_ref().clone(), m.done.as_ref().clone()]);
+        if let Some(Rekam::Klip(k)) = &m.filming
+            && let Err(e) = k.grab(dt)
+        {
+            web_sys::console::error_1(&e);
+        }
+        m.snd.set(&mut m.g, dt, calm);
+        if m.g.crash == 0.0 && m.ended == 0.0 {
+            m.map.borrow_mut().set(&m.g);
+        }
+        m.work = kini() - begun;
+        if m.work > 30.0 {
+            let sp = m.l.stats.borrow().split;
+            let f = |x: f64| tetap(x, 0);
+            m.parts = format!(
+                " (ride {}, body {}, shadows {}, picture {}, sending {}, sound {})",
+                f(ridden),
+                f(sp[0]),
+                f(sp[1]),
+                f(sp[2]),
+                f(sp[3]),
+                f(m.work - ridden - sp[0] - sp[1] - sp[2] - sp[3])
+            );
+        }
+        m.shown += 1;
+        if m.shown % 3 == 0 && m.mine && m.g.crash == 0.0 && m.ended == 0.0 {
+            text(&anak(&m.e.clock, false), &tetap(max(0.0, m.g.time), 1));
+        }
+        if m.shown % 6 == 0 {
+            m.numbers(now);
+        }
+    }
+    /// The numbers on the picture.
+    fn numbers(&mut self, now: f64) {
+        let (g, e) = (&self.g, &self.e);
+        text(&e.kmh, &round(g.v * 3.6).to_string());
+        text(&e.pts, &num(g.score));
+        let n = if g.crash != 0.0 || self.ended > 0.0 { 0.0 } else { g.chain };
+        text(&e.x, &if n > 1.0 { format!("x{n}") } else { String::new() });
+        style(&e.x, "opacity", &if n > 1.0 { clamp((4.5 - (g.time - g.chain_t)) / 1.2, 0.25, 1.0) } else { 0.0 }.to_string());
+        // while he slides it counts up. what it came to stays for a second and a bit after the car is straight again
+        let on = g.slide_run > 0.0;
+        let run = if on { Some([g.slide_run, g.run_pts]) } else { g.last_run };
+        if on {
+            self.slide_at = now;
+        }
+        style(&e.sl, "opacity", if run.is_some_and(|r| r[0] > 3.0) && now - self.slide_at < 1300.0 { "1" } else { "0" });
+        class(&e.sl, "sum", !on);
+        if let Some(r) = run {
+            let more = if r[1] >= 10.0 { format!("  +{}", num(r[1])) } else { String::new() };
+            text(&e.slm, &format!("{} m{more}", tetap(r[0], 0)));
+        }
+        if !e.fps.hidden() && !self.tested {
+            let on = self.l.light(self.hdr && self.filming.is_none(), &self.tanya);
+            text(&self.e.fps, &self.report(on));
+        }
+    }
+    /// What the F key shows.
+    fn report(&self, hdr: bool) -> String {
+        let mut a: Vec<f64> = self.seen.iter().copied().collect();
+        a.sort_by(f64::total_cmp);
+        let st = self.l.stats.borrow();
+        let [rw, rh, cw, ch] = self.l.size();
+        let load = self.muat.log.borrow();
+        let steps: Vec<String> = load.windows(2).map(|w| format!("{} {} s", w[0].0, tetap(w[1].1 - w[0].1, 1))).collect();
+        let mut long: Vec<&Catat> = self.log.iter().collect();
+        long.sort_by(|x, y| y.ms.total_cmp(&x.ms));
+        let waits: Vec<String> = long
+            .iter()
+            .take(4)
+            .map(|x| {
+                let after = if x.after.is_empty() { String::new() } else { format!(", just after \"{}\"", x.after) };
+                format!("{} ms at {} m, script {}{}{after}", tetap(x.ms, 0), tetap(x.s, 0), tetap(x.work, 0), x.parts)
+            })
+            .collect();
+        format!(
+            "{} fps, aiming for {} on a {} Hz screen\ndrawn {rw} x {rh}, shown {cw} x {ch}{}\nslowest 1 in 20: {} ms\ngraphics card: {} ms\n{}\n{}k triangles, {}% size\nwarm-up {} ms\nloading: {}, in all {} s\nlongest waits: {}",
+            tetap(1.0 / self.ema, 0),
+            self.rate,
+            tetap(1.0 / self.period, 0),
+            if hdr { ", HDR" } else { "" },
+            tetap(a.get((a.len() as f64 * 0.95) as usize).map_or(0.0, |x| x * 1000.0), 1),
+            tetap(st.gpu, 1),
+            st.parts.iter().map(|x| tetap(*x, 1)).collect::<Vec<_>>().join(" "),
+            round(st.tris / 1000.0),
+            round(self.scale * 100.0),
+            tetap(self.cost, 1),
+            steps.join(", "),
+            tetap(load.last().map_or(0.0, |l| l.1), 1),
+            waits.join("\n  ")
+        )
+    }
+
+    // ---------- film a clip: C starts the ride over and records the live picture and sound at 1920 x 1080. C again, or the end of the road, stops it
+    fn film(me: &M, m: &mut Main) {
+        match m.filming.clone() {
+            Some(Rekam::Bakal) => {}
+            Some(Rekam::Lama(r)) => {
+                let _ = web::call(&r, "stop", &[]);
+            }
+            Some(Rekam::Klip(k)) => {
+                let sec = k.seconds();
+                m.filmed();
+                text(&m.e.cardt, "Menyusun klip");
+                m.e.save.set_disabled(true);
+                m.e.card.set_hidden(false);
+                let me = me.clone();
+                spawn_local(async move {
+                    match k.stop().await {
+                        Ok(b) => Main::offer(&me, b, "mp4", sec),
+                        Err(e) => text(&me.borrow().e.cardt, &format!("Perekaman gagal. {}", pesan(&e))),
+                    }
+                });
+            }
+            None => {
+                if m.testing || m.prep {
+                    return;
+                }
+                m.snd.wake();
+                m.filming = Some(Rekam::Bakal);
+                m.prep = true;
+                m.lit();
+                if m.force == 0.0 {
+                    m.best = m.fits();
+                    m.rate = m.best;
+                }
+                m.fit();
+                style(&m.l.cv, "object-fit", "contain");
+                m.g.start(0.0);
+                m.l.cut();
+                m.fade = 0.0;
+                m.fade_to = 0.0;
+                m.last_near = -9.0;
+                m.fresh();
+                m.e.card.set_hidden(false);
+                text(&m.e.cardt, "Menyiapkan rekaman");
+                m.e.save.set_disabled(true);
+                text(&m.e.save, "Simpan");
+                let au = m.snd.stream();
+                spawn_local(roll(me.clone(), au));
+            }
+        }
+    }
+    fn filmed(&mut self) {
+        self.filming = None;
+        self.lit();
+        if self.force == 0.0 {
+            self.best = self.fits();
+            self.rate = self.best;
+        }
+        style(&self.l.cv, "object-fit", "");
+        self.fit();
+        self.l.cut();
+    }
+    fn offer(me: &M, b: Blob, ext: &'static str, sec: f64) {
+        web::set(&js_sys::global(), "CLIP", &b);
+        let mut m = me.borrow_mut();
+        text(&m.e.cardt, &format!("Klip siap · {} detik, {} MB", tetap(sec, 0), round(b.size() / 1e6)));
+        text(&m.e.save, "Simpan");
+        m.e.save.set_disabled(false);
+        m.e.card.set_hidden(false);
+        let (dl, card, btn) = (m.dl.clone(), m.e.card.clone(), m.e.save.clone());
+        let f = Closure::<dyn FnMut()>::new(move || {
+            let at: String = js_sys::Date::new_0().to_iso_string().into();
+            let at: String = at[..16].chars().filter(|c| !matches!(c, '-' | ':' | 'T')).collect();
+            let filename = format!("gass-nyalip-{at}.{ext}");
+            let d = dl.borrow().clone();
+            if d.is_undefined() {
+                let go = || -> Hasil<()> {
+                    let a: HtmlAnchorElement = document().create_element("a")?.unchecked_into();
+                    let url = Url::create_object_url_with_blob(&b)?;
+                    a.set_href(&url);
+                    a.set_download(&filename);
+                    a.click();
+                    spawn_local(async move {
+                        jeda(60_000).await;
+                        let _ = Url::revoke_object_url(&url);
+                    });
+                    Ok(())
+                };
+                let _ = go();
+                card.set_hidden(true);
+                return;
+            }
+            btn.set_disabled(true);
+            let (card, btn, b) = (card.clone(), btn.clone(), b.clone());
+            spawn_local(async move {
+                let save = async { tunggu(web::call(&d, "save", &[js!(filename: filename, data: b).into()])?).await };
+                match save.await {
+                    Ok(_) => card.set_hidden(true),
+                    Err(e) => {
+                        btn.set_disabled(false);
+                        let no = e.is_object() && web::get(&e, "code").as_string().as_deref() == Some("declined");
+                        text(&btn, if no { "Simpan" } else { "Coba lagi" });
+                    }
+                }
+            });
+        });
+        m.e.save.set_onclick(Some(f.as_ref().unchecked_ref()));
+        m.save = Some(f);
+    }
+    /// Begins to draw on at the real pace after something else had the picture.
+    fn resume(&mut self) {
+        let t = kini();
+        self.last = t;
+        self.last_draw = t;
+    }
+}
+
+// ---------- what goes on for longer than one picture. nobody holds on to the ride while waiting
+async fn card_done(me: &M) {
+    let p = me.borrow().l.done();
+    let _ = tunggu(p).await;
+}
+async fn time(me: &M, s0: f64) -> f64 {
+    let warm = {
+        let m = &mut *me.borrow_mut();
+        if s0 != 0.0 {
+            m.at(s0)
+        } else {
+            m.g.start(0.0)
+        }
+        m.l.cut();
+        m.warm != 0
+    };
+    me.borrow_mut().go(if warm { 4 } else { 1 });
+    card_done(me).await;
+    let t0 = kini();
+    let n = if warm { 9 } else { 1 };
+    me.borrow_mut().go(n);
+    card_done(me).await;
+    (kini() - t0) / n as f64
+}
+/// Other programs and a chip that has not sped up yet only ever make a place look slower than it is, so the slowest one is timed again until it stops getting faster, and its best time counts.
+/// Once all of them have been timed, only the slowest one is timed again at another size.
+async fn survey(me: &M) -> f64 {
+    let (hard, warm) = {
+        let m = me.borrow();
+        (m.hard, m.warm != 0)
+    };
+    if let Some(s) = hard {
+        let a = time(me, s).await;
+        return min(a, time(me, s).await);
+    }
+    if warm {
+        time(me, 0.0).await;
+    }
+    let q: &[f64] = if warm { run().survey } else { &[0.0] };
+    let mut t = vec![];
+    for s in q {
+        t.push(time(me, *s).await);
+    }
+    let slowest = |t: &[f64]| {
+        let m = max_of(t);
+        (m, t.iter().position(|x| *x == m).unwrap_or(0))
+    };
+    if warm {
+        for _ in 0..5 {
+            let (m, i) = slowest(&t);
+            t[i] = min(m, time(me, q[i]).await);
+            if t[i] > m * 0.97 {
+                break;
+            }
+        }
+    }
+    let (m, i) = slowest(&t);
+    me.borrow_mut().hard = Some(q[i]);
+    m
+}
+/// Draws smaller and smaller until a picture takes no longer than ms.
+async fn shrink(me: &M, ms: f64, low: f64, full: f64) -> Cara {
+    let mut k = 1.0;
+    let mut c = full;
+    for i in 0..3 {
+        if !(c > ms * 1.04 && k > low) {
+            break;
+        }
+        k = if i > 0 { max(low, k * 0.94) } else { size_for(ms, full, low) };
+        {
+            let mut m = me.borrow_mut();
+            m.scale = k;
+            m.fit();
+        }
+        c = survey(me).await;
+    }
+    Cara { scale: k, cost: c, out: 0.0 }
+}
+/// Speed test: times the same places at several picture sizes, as fast as the graphics card can go.
+async fn test(me: M) {
+    {
+        let mut m = me.borrow_mut();
+        if m.testing {
+            return;
+        }
+        m.testing = true;
+        m.e.fps.set_hidden(false);
+    }
+    let places = run().test;
+    let mut rows: Vec<String> = vec![];
+    let show = |rows: &[String], t: &str| {
+        let head: String = places.iter().map(|p| format!("{:>6}", format!("{p} m"))).collect();
+        let mut l = vec!["Speed test, 1920 x 1080 window, ms a frame".to_string(), format!("drawn at  {head}   worst  even rate")];
+        l.extend(rows.iter().cloned());
+        l.push(t.into());
+        text(&me.borrow().e.fps, &l.join("\n"));
+    };
+    show(&rows, "running");
+    for k in [0.6, 0.75, 0.85, 1.0] {
+        {
+            let m = &mut *me.borrow_mut();
+            let _ = m.l.set_size(1920, 1080, k);
+            m.l.cut();
+        }
+        let (w, h) = (round(1920.0 * k), round(1080.0 * k));
+        let mut ms = vec![];
+        for s in places {
+            {
+                let m = &mut *me.borrow_mut();
+                m.at(*s);
+                m.go(5);
+            }
+            card_done(&me).await;
+            let t0 = kini();
+            me.borrow_mut().go(24);
+            card_done(&me).await;
+            ms.push((kini() - t0) / 24.0);
+            show(&rows, &format!("running {w} x {h}"));
+        }
+        let worst = max_of(&ms);
+        let rate = if worst < 15.8 {
+            "60"
+        } else if worst < 32.0 {
+            "30"
+        } else {
+            "under 30"
+        };
+        let each: String = ms.iter().map(|x| format!("{:>6}", tetap(*x, 1))).collect();
+        let parts = me.borrow().l.stats.borrow().parts.iter().map(|x| tetap(*x, 1)).collect::<Vec<_>>().join(" ");
+        rows.push(format!("{:<10}{each}  {:>5}   {rate}   {parts}", format!("{w}x{h}"), tetap(worst, 1)));
+    }
+    show(&rows, "done. columns at the end: rider, rider shadow, scene, steadying, blur, final");
+    web::set(&js_sys::global(), "SPEED", larik(rows.iter()));
+    let m = &mut *me.borrow_mut();
+    m.fit();
+    m.g.start(0.0);
+    m.l.cut();
+    m.resume();
+    m.testing = false;
+    m.tested = true;
+}
+/// The recording gets under way.
+async fn roll(me: M, au: Option<MediaStream>) {
+    let cv = me.borrow().l.cv.clone();
+    let rec = clip(&cv, 1920, 1080, au.as_ref()).await.ok().flatten().map(Rc::new);
+    let mut old = None;
+    if rec.is_none() {
+        old = recorder(&me, au.as_ref()).await.ok().flatten();
+        if old.is_none() {
+            let m = &mut *me.borrow_mut();
+            m.filmed();
+            m.prep = false;
+            text(&m.e.cardt, "Peramban ini tidak mendukung perekaman");
+            return;
+        }
+    }
+    // the frames just before the opening are drawn but not kept: the first one of the clip is already steady, and the encoder is up to speed
+    let lead = if rec.is_some() { me.borrow().tanya.num("lead", 24.0) } else { 8.0 };
+    {
+        let m = &mut *me.borrow_mut();
+        m.g.start(lead / 30.0);
+        m.l.cut();
+    }
+    let n = lead as i32;
+    for i in 0..n {
+        {
+            let m = &mut *me.borrow_mut();
+            for _ in 0..2 {
+                let a = autopilot(&m.g);
+                m.g.step(1.0 / 60.0, a);
+            }
+            if i == n - 1 {
+                rec.iter().for_each(|r| r.roll());
+            }
+            m.draw(1.0 / 30.0);
+            if let Some(r) = &rec {
+                let _ = r.grab(1.0 / 30.0);
+            }
+        }
+        card_done(&me).await;
+    }
+    let m = &mut *me.borrow_mut();
+    m.g.events.clear();
+    if let Some(r) = rec {
+        m.filming = Some(Rekam::Klip(r));
+    } else if let Some(r) = old {
+        let _ = web::call(&r, "start", &[1000.into()]);
+        m.filming = Some(Rekam::Lama(r));
+    }
+    m.resume();
+    m.rolled = m.last;
+    m.prep = false;
+    text(&m.e.cardt, "Merekam · Tekan C untuk berhenti");
+}
+async fn recorder(me: &M, au: Option<&MediaStream>) -> Hasil<Option<JsValue>> {
+    let kind = global("MediaRecorder");
+    let cv = me.borrow().l.cv.clone();
+    if kind.is_undefined() || web::get(&cv, "captureStream").is_undefined() {
+        return Ok(None);
+    }
+    let good = |t: &&str| web::call(&kind, "isTypeSupported", &[(*t).into()]).is_ok_and(|v| v.is_truthy());
+    let kinds =
+        ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1.640033,opus", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+    let Some(kind_) = kinds.into_iter().find(good) else { return Ok(None) };
+    let st: MediaStream = web::call(&cv, "captureStream", &[60.into()])?.unchecked_into();
+    if let Some(au) = au {
+        for t in au.get_audio_tracks().iter() {
+            web::call(&st, "addTrack", &[t.into()])?;
+        }
+    }
+    let new = || {
+        let opt = js!(mimeType: kind_, videoBitsPerSecond: 42e6, audioBitsPerSecond: 192e3);
+        js_sys::Reflect::construct(kind.unchecked_ref::<Function>(), &larik([JsValue::from(&st), opt.into()]))
+    };
+    // a new picture size and a starting encoder both stall for a moment: let that happen on a recording that is thrown away
+    let dry = async {
+        let dry = new()?;
+        web::call(&dry, "start", &[])?;
+        for _ in 0..16 {
+            me.borrow_mut().draw(1.0 / 60.0);
+            card_done(me).await;
+            gambar_berikut().await;
+        }
+        web::call(&dry, "stop", &[])
+    };
+    let _ = dry.await;
+    let r = new()?;
+    let t0 = Rc::new(Cell::new(0.0));
+    let parts = Array::new();
+    let on = |k: &str, f: Closure<dyn FnMut(JsValue)>| {
+        web::set(&r, k, f.as_ref());
+        f.forget();
+    };
+    on("onstart", {
+        let t0 = t0.clone();
+        Closure::new(move |_| t0.set(kini()))
+    });
+    on("ondataavailable", {
+        let parts = parts.clone();
+        Closure::new(move |e: JsValue| {
+            let d = web::get(&e, "data");
+            if web::get(&d, "size").is_truthy() {
+                parts.push(&d);
+            }
+        })
+    });
+    on("onstop", {
+        let me = me.clone();
+        Closure::new(move |_| {
+            me.borrow_mut().filmed();
+            for t in st.get_video_tracks().iter() {
+                let _ = web::call(&t, "stop", &[]);
+            }
+            let kind = kind_.split(';').next().unwrap_or_default();
+            if let Ok(b) = Blob::new_with_blob_sequence_and_options(&parts, &sebagai(js!(type: kind))) {
+                Main::offer(&me, b, if kind.contains("mp4") { "mp4" } else { "webm" }, (kini() - t0.get()) / 1000.0);
+            }
+        })
+    });
+    Ok(Some(r))
+}
+
+pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bool) -> Hasil<()> {
+    let store = || window().local_storage().ok()?;
+    let hdr = !tanya.is("hdr", "0") && store().and_then(|s| s.get_item(HDR_KEY).ok()?).as_deref() != Some("0");
+    let (scale, out) = (tanya.num("scale", 1.0), tanya.num("out", 5.4) * 1e6);
+    let line = Rc::new(Cell::new(0));
+    let done = {
+        let line = line.clone();
+        Closure::new(move |_| line.set(line.get() - 1))
+    };
+    let way = Cara { scale, cost: 0.0, out };
+    let force = tanya.num("fps", 0.0);
+    let me: M = Rc::new(RefCell::new(Main {
+        snd: Sound::default(),
+        map: Rc::new(RefCell::new(Peta::new(el("map"), g.path.clone())?)),
+        e: Rupa {
+            veil: el("veil"),
+            kmh: el("kmh"),
+            x: el("x"),
+            pts: el("pts"),
+            sl: el("sl"),
+            slm: el("slm"),
+            clock: el("clock"),
+            pop: el("pop"),
+            end: el("end"),
+            tip: el("tip"),
+            hx: el("hx"),
+            card: el("card"),
+            cardt: el("cardt"),
+            save: el("save").unchecked_into(),
+            hold: el("hold"),
+            fps: el("fps"),
+        },
+        ts,
+        force,
+        scale,
+        out,
+        hdr,
+        filming: None,
+        period: 1.0 / 60.0,
+        cost: 0.0,
+        hard: None,
+        warm: tanya.num0("warm", 6.0) as i32,
+        ways: [way; 2],
+        way: SHARP,
+        down: HashSet::new(),
+        mine: false,
+        steer: 0.0,
+        paused: false,
+        rides: 0,
+        downs: 0,
+        hurry: false,
+        fingers: false,
+        pts: vec![],
+        fade: 0.0,
+        fade_to: 0.0,
+        last_near: -9.0,
+        slid: false,
+        tucked: false,
+        whole: true,
+        bends: run().bends.iter().map(|b| (*b, true)).collect(),
+        seen_at: 0.0,
+        next: false,
+        told: (String::new(), -1e9),
+        word: None,
+        stays: 0.0,
+        queue: None,
+        silent: tanya.has("nopop"),
+        top: Rekor::baca(),
+        road: 1,
+        salt: 0.0,
+        own: Masukan::default(),
+        ended: 0.0,
+        panel: false,
+        prep: false,
+        rolled: 0.0,
+        testing: false,
+        tested: false,
+        save: None,
+        dl: Rc::default(),
+        slide_at: -1e9,
+        last: 0.0,
+        times: VecDeque::new(),
+        rate: nz(force, 60.0),
+        best: 0.0,
+        slow: 0.0,
+        tries: 0,
+        shown: 0,
+        ema: 0.0,
+        last_draw: 0.0,
+        seen: VecDeque::new(),
+        log: vec![],
+        logs: vec![],
+        work: 0.0,
+        parts: String::new(),
+        load: vec![],
+        risen: false,
+        live: tanya.has("slow"),
+        born: 0.0,
+        demos: 1,
+        line,
+        line_max: nz(tanya.num0("line", 3.0), 99.0) as i32,
+        done,
+        l,
+        g,
+        tanya: tanya.clone(),
+        muat: muat.clone(),
+    }));
+    {
+        let me = me.clone();
+        crate::mulai::game(Rc::new(move |f| f(&mut me.borrow_mut().l)), ts);
+    }
+    {
+        let m = &mut *me.borrow_mut();
+        m.lit();
+        m.fit();
+        m.g.start(0.0);
+    }
+    if let Ok(Some(q)) = window().match_media("(dynamic-range: high)") {
+        let me = me.clone();
+        dengar(&q, "change", move |_: JsValue| {
+            me.borrow_mut().lit();
+        });
+    }
+    {
+        let (me, map) = (me.clone(), me.borrow().map.clone());
+        let turn = Rc::new(Cell::new(0));
+        dengar(&window(), "resize", move |_: JsValue| {
+            let _ = map.borrow_mut().fit();
+            turn.set(turn.get() + 1);
+            let (me, turn, mine) = (me.clone(), turn.clone(), turn.get());
+            spawn_local(async move {
+                jeda(180).await;
+                if turn.get() == mine {
+                    let m = &mut *me.borrow_mut();
+                    m.fit();
+                    m.l.cut();
+                }
+            });
+        });
+    }
+    // ---------- draw every kind of place once behind the loading text, so nothing stalls later, and time it
+    // how often the screen is refreshed, before anything heavy runs
+    {
+        let t: Rc<RefCell<Vec<f64>>> = Rc::default();
+        let end = Titipan::<()>::default();
+        {
+            let (t, end) = (t.clone(), end.clone());
+            spawn_local(async move {
+                while t.borrow().len() < 26 {
+                    let n = gambar_berikut().await;
+                    t.borrow_mut().push(n);
+                }
+                end.beri(());
+            });
+        }
+        {
+            let end = end.clone();
+            spawn_local(async move {
+                jeda(1500).await;
+                end.beri(());
+            });
+        }
+        end.await;
+        let t = t.borrow();
+        if t.len() > 12 {
+            let mut d: Vec<f64> = t.windows(2).map(|w| w[1] - w[0]).collect();
+            d.sort_by(f64::total_cmp);
+            me.borrow_mut().period = d[t.len() >> 2] / 1000.0;
+        }
+    }
+    say("Memanaskan mesin", false);
+    muat.mark("Memanaskan mesin");
+    let warm = me.borrow().warm;
+    for &s in run().places {
+        {
+            let m = &mut *me.borrow_mut();
+            m.g.ride = if run().twice.contains(&s) { 2 } else { 1 };
+            m.at(s);
+            m.go(warm);
+        }
+        card_done(&me).await;
+    }
+    // then time each place with nothing in the way: the slowest one decides how many pictures a second to promise
+    let mut cost = survey(&me).await;
+    me.borrow_mut().cost = cost;
+    // two ways to spend the graphics card, Q changes between them. smooth: drawn smaller where that is what 60 a second takes, the steadying pass fills in the rest. sharp, how the page starts: full size at an even 30, and at 40 on a 120 Hz screen once a whole ride has shown that there is room
+    me.borrow_mut().ways = [Cara { scale, cost, out }; 2];
+    if warm != 0 && !tanya.on("scale") {
+        let full = cost;
+        // the smooth one is only worked out, not timed: timing it as well made up half of the loading time
+        let guess = |ms: f64| {
+            let k = size_for(ms, full, 0.6);
+            Cara { scale: k, cost: full * (0.39 + 0.61 * k * k), out: 0.0 }
+        };
+        let mut smooth = guess(14.0);
+        if smooth.cost > 15.2 {
+            smooth = guess(if me.borrow().period < 0.0105 { 21.0 } else { 27.0 });
+        }
+        smooth.out = min(out, 3.7e6);
+        me.borrow_mut().ways[SMOOTH] = smooth;
+        // Keep a native-sized TAA history through 1440p, even when shading fewer pixels.
+        if full > 27.5 {
+            let of = |v: Hasil<JsValue>| v.ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let pixels = of(window().inner_width()) * of(window().inner_height()) * sq(nz(window().device_pixel_ratio(), 1.0));
+            for o in [4.5e6, AREA] {
+                if cost > 27.5 && min(me.borrow().out, pixels) > o {
+                    {
+                        let mut m = me.borrow_mut();
+                        m.out = o;
+                        m.fit();
+                    }
+                    cost = survey(&me).await;
+                }
+            }
+            let out = me.borrow().out;
+            let mut sharp = Cara { scale: me.borrow().scale, cost, out };
+            if cost > 27.5 {
+                sharp = shrink(&me, 28.0, 0.86, full).await;
+                if sharp.cost > 33.0 {
+                    sharp = shrink(&me, 28.0, 0.72, full).await;
+                }
+                sharp.out = out;
+            }
+            me.borrow_mut().ways[SHARP] = sharp;
+        }
+        let m = &mut *me.borrow_mut();
+        let w = m.ways[m.way];
+        (m.scale, m.cost, m.out) = (w.scale, w.cost, w.out);
+        m.fit();
+    }
+    listen(&me);
+    {
+        let m = &mut *me.borrow_mut();
+        if let Some(d) = m.top.some("d").filter(|_| m.top.get("t").is_none()) {
+            m.map.borrow_mut().mark(run().start[0] + d);
+        }
+        // the road is kept too, with the number its cars come from
+        m.road = m.top.some("r").map_or(if m.top.some("t").is_some() { 2 } else { 1 }, |r| r as usize);
+        if !tanya.has("slow") {
+            m.salt = m.top.get("s").unwrap_or_else(|| {
+                let s = (random() * 1e5).floor();
+                m.top.put("s", s);
+                s
+            });
+        }
+        if m.top.some("t").is_some() {
+            m.downs = 1;
+        }
+        // Migrate the slower targets without resetting scores or road progress.
+        let same = m.top.get("r") == Some(m.road as f64) && m.top.some("g").is_some();
+        if !same || m.top.get("g").is_some_and(|g| g > run().supri.slowest) {
+            m.meet();
+        }
+        // where the page has a place of its own to save files to
+        let claude = global("claude");
+        if claude.is_truthy()
+            && !web::get(&claude, "use").is_undefined()
+            && let Ok(p) = web::call(&claude, "use", &["downloads".into()])
+            && p.is_truthy()
+            && !web::get(&p, "then").is_undefined()
+        {
+            let dl = m.dl.clone();
+            spawn_local(async move {
+                if let Ok(d) = tunggu(p).await {
+                    *dl.borrow_mut() = d;
+                }
+            });
+        }
+        m.g.start(0.0);
+        m.l.cut();
+        if m.live {
+            m.open();
+        }
+    }
+    hook(&me);
+    let first = gambar_berikut().await;
+    {
+        let mut m = me.borrow_mut();
+        m.last = first;
+        m.last_draw = first;
+    }
+    let turn: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::default();
+    let again = turn.clone();
+    let next = move || {
+        if let Some(f) = &*again.borrow() {
+            let _ = window().request_animation_frame(f.as_ref().unchecked_ref());
+        }
+    };
+    let go = next.clone();
+    *turn.borrow_mut() = Some(Closure::new(move |now: f64| {
+        next();
+        Main::tick(&me, now);
+    }));
+    go();
+    Ok(())
+}
+/// Keys, gamepad, touch.
+fn listen(me: &M) {
+    let on = |to: &EventTarget, what: &str, f: fn(&M, JsValue)| {
+        let me = me.clone();
+        dengar(to, what, move |e: JsValue| f(&me, e));
+    };
+    let w = window();
+    on(&w, "keydown", |me, e| Main::key(me, e.unchecked_ref()));
+    on(&w, "keyup", |me, e| {
+        if let Some(k) = key_of(&e.unchecked_ref::<KeyboardEvent>().code()) {
+            me.borrow_mut().down.remove(k);
+        }
+    });
+    on(&w, "blur", |me, _| me.borrow_mut().down.clear());
+    on(&document(), "visibilitychange", |me, _| me.borrow().snd.leave(document().hidden()));
+    let cv = me.borrow().l.cv.clone();
+    on(&cv, "pointerdown", |me, e| {
+        let e: &PointerEvent = e.unchecked_ref();
+        let m = &mut *me.borrow_mut();
+        if m.paused {
+            m.hold(false);
+        }
+        if e.pointer_type() == "mouse" {
+            m.snd.wake();
+            return;
+        }
+        m.fingers = true;
+        let wide = window().inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1.0);
+        let x = e.client_x() as f64 / wide;
+        match m.pts.iter_mut().find(|p| p.0 == e.pointer_id()) {
+            Some(p) => p.1 = x,
+            None => m.pts.push((e.pointer_id(), x)),
+        }
+        m.touch();
+        m.take(false, "s");
+    });
+    for n in ["pointerup", "pointercancel"] {
+        on(&w, n, |me, e| {
+            let id = e.unchecked_ref::<PointerEvent>().pointer_id();
+            let m = &mut *me.borrow_mut();
+            m.pts.retain(|p| p.0 != id);
+            m.touch();
+        });
+    }
+    on(&el("shut"), "click", |me, _| me.borrow().e.card.set_hidden(true));
+}
+
+// ---------- window.RIDE: what a test can see and set
+/// A ride as a page sees it, at this moment.
+pub fn potret(g: &Ride) -> Object {
+    let f =
+        g.fall.as_ref().map(|f| js!(s: f.s, u: f.u, still: f.still, off: f.off, by: f.by.is_some(), rock: f.rock.is_some(), blown: f.sim.is_some()));
+    let m = g.mate.as_ref().map(|m| js!(gap: g.mate_gap(), s: m.r.s, u: m.r.u, v: m.r.v, slideW: m.r.slide_w, tuck: m.r.tuck, crash: m.r.crash));
+    let cars = larik(
+        g.traffic.list.iter().map(|q| js!(id: q.id, s: q.s, u: q.u, v: q.v, dir: q.dir, parked: q.parked, stop: q.stop, jenis: q.jenis as u32)),
+    );
+    let o = js!(
+        s: g.s, u: g.u, v: g.v, vu: g.vu, lean: g.lean, slideW: g.slide_w, slip: g.slip, tuck: g.tuck, time: g.time, ride: g.ride as u32, salt: g.salt, goal: g.goal,
+        score: g.score, slides: g.slides, passes: g.passes, chain: g.chain, close: g.close, top: g.top, crash: g.crash, done: g.done, guided: g.guided(), strain: g.strain(),
+        fall: f, mate: m, traffic: js!(list: cars), rocks: g.rocks.list.len() as u32, len: g.path.len,
+    );
+    o
+}
+/// A field of an object that is worked out each time it is asked for, and perhaps one that can be set.
+pub fn jendela(o: &Object, k: &str, get: impl Fn() -> JsValue + 'static, set: Option<Box<dyn Fn(JsValue)>>) {
+    let d = js!(configurable: true, enumerable: true, get: Closure::<dyn Fn() -> JsValue>::new(get).into_js_value());
+    if let Some(f) = set {
+        web::set(&d, "set", Closure::<dyn Fn(JsValue)>::new(f).into_js_value());
+    }
+    let _ = js_sys::Reflect::define_property(o, &k.into(), &d);
+}
+fn hook(me: &M) {
+    let o = Object::new();
+    let see = |k: &str, f: fn(&Main) -> JsValue| {
+        let me = me.clone();
+        jendela(&o, k, move || f(&me.borrow()), None);
+    };
+    see("g", |m| potret(&m.g).into());
+    see("snd", |m| js!(mode: m.snd.mode()).into());
+    see("log", |m| larik(m.log.iter().map(Catat::js)).into());
+    see("rate", |m| m.rate.into());
+    see("seen", |m| larik(m.seen.iter().copied()).into());
+    see("cost", |m| m.cost.into());
+    see("ts", |m| m.ts.into());
+    let with = |k: &str, get: fn(&Main) -> JsValue, put: fn(&mut Main, JsValue)| {
+        let (a, b) = (me.clone(), me.clone());
+        jendela(&o, k, move || get(&a.borrow()), Some(Box::new(move |v| put(&mut b.borrow_mut(), v))));
+    };
+
+    with("line", |m| m.line_max.into(), |m, n| m.line_max = nz(n.as_f64().unwrap_or(0.0), 99.0) as i32);
+    with(
+        "scale",
+        |m| m.scale.into(),
+        |m, v| {
+            m.scale = v.as_f64().unwrap_or(1.0);
+            m.fit();
+            m.l.cut();
+        },
+    );
+    with("mine", |m| m.mine.into(), |m, v| m.mine = v.is_truthy());
+    web::set(&o, "stats", web::get(&global("GAME"), "stats"));
+    let me2 = me.clone();
+    web::set(
+        &o,
+        "go",
+        Closure::<dyn Fn(f64)>::new(move |s: f64| {
+            let m = &mut *me2.borrow_mut();
+            m.at(s);
+            m.l.cut();
+            m.fresh();
+            m.whole = false;
+        })
+        .into_js_value(),
+    );
+    // where a ride costs what: for each 100 m the usual time of the graphics card and of its six steps (rider, shade maps, scene, steadying, blur, final), in ms. n: which ride, the last one if left out
+    let me2 = me.clone();
+    web::set(
+        &o,
+        "where",
+        Closure::<dyn Fn(Option<u32>) -> String>::new(move |n: Option<u32>| {
+            let m = me2.borrow();
+            let l = n.map(|n| n as usize).or(m.logs.len().checked_sub(1)).and_then(|n| m.logs.get(n)).unwrap_or(&m.log);
+            let mid = |mut a: Vec<f64>| {
+                a.sort_by(f64::total_cmp);
+                a.get(a.len() >> 1).copied().unwrap_or(0.0)
+            };
+            let mut o: std::collections::BTreeMap<i64, Vec<&Catat>> = Default::default();
+            for q in l.iter().filter(|q| q.gpu != 0.0) {
+                o.entry((q.s / 100.0).floor() as i64).or_default().push(q);
+            }
+            let row = |(k, a): (&i64, &Vec<&Catat>)| {
+                let six: Vec<String> = (0..a[0].six.len()).map(|i| tetap(mid(a.iter().filter_map(|q| q.six.get(i).copied()).collect()), 1)).collect();
+                format!("{} m  {}  =  {}", k * 100, tetap(mid(a.iter().map(|q| q.gpu).collect()), 1), six.join("  "))
+            };
+            o.iter().map(row).collect::<Vec<_>>().join("\n")
+        })
+        .into_js_value(),
+    );
+    let w = js_sys::global().unchecked_into::<Object>();
+    web::set(&w, "RIDE", &o);
+    let me = me.clone();
+    jendela(&w, "RIDES", move || larik(me.borrow().logs.iter().map(|l| larik(l.iter().map(Catat::js)))).into(), None);
+}
