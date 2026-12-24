@@ -176,16 +176,27 @@ pub fn bridges(path: &Path, land: &Land) -> (Mesh, Mesh) {
     }
     (m, bed)
 }
-/// a ribbon of water along each river, wider than its bed: the banks cut it off
+/// a ribbon of water along each river, wider than its bed: the banks cut it off. the last reach of a river lies in the sea and only opens its mouth
 pub fn water() -> Mesh {
     let m = Mesh::new();
+    const W: f64 = 11.0;
     for Q in rivers() {
-        // the water stands level across; where the river turns, both strips meet on the line that halves the turn
         let mut last: Option<[usize; 5]> = None;
+        let mut add = |p: [f64; 2], n: [f64; 2], run: f64, z: &dyn Fn(f64) -> f64| {
+            let row = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|k| m.add([p[0] + n[0] * W * k, p[1] + n[1] * W * k, z(k)], [0.0, 0.0, 1.0], [run, k, 29.0, 1.0]));
+            if let Some(last) = last {
+                for k in 0..4 {
+                    m.quad(last[k], row[k], row[k + 1], last[k + 1]);
+                }
+            }
+            last = Some(row);
+        };
+        // the water stands level across; where the river turns, both strips meet on the line that halves the turn
+        let mouth = Q.len() - 2;
         let mut run = 0.0;
-        for (i, q) in Q.tiap().enumerate() {
+        for (i, q) in Q[..=mouth].tiap().enumerate() {
             let a = Q[i.saturating_sub(1)];
-            let b = Q[(Q.len() - 1).min(i + 1)];
+            let b = Q[i + 1];
             let d0 = [q[0] - a[0], q[1] - a[1]];
             let d1 = [b[0] - q[0], b[1] - q[1]];
             let l0 = nz(hypot(&d0), 1.0);
@@ -193,16 +204,15 @@ pub fn water() -> Mesh {
             let t = [d0[0] / l0 + d1[0] / l1, d0[1] / l0 + d1[1] / l1];
             let l = nz(hypot(&t), 1.0);
             run += if i != 0 { l0 } else { 0.0 };
-            let N = [-t[1] / l, t[0] / l];
-            let W = 11.0;
-            let row = [-1.0, -0.5, 0.0, 0.5, 1.0]
-                .peta(|k, _| m.add([q[0] + N[0] * W * k, q[1] + N[1] * W * k, max(q[2], SEA + 0.02)], [0.0, 0.0, 1.0], [run, k, 29.0, 1.0]));
-            if let Some(last) = last {
-                for k in 0..4 {
-                    m.quad(last[k], row[k], row[k + 1], last[k + 1]);
-                }
-            }
-            last = Some(row);
+            add([q[0], q[1]], [-t[1] / l, t[0] / l], run, &|_| max(q[2], SEA + 0.02));
+        }
+        // at the shore it sinks into the sea, a tongue that is longest in the middle
+        let (q, b) = (Q[mouth], Q[mouth + 1]);
+        let l = hypot(&[b[0] - q[0], b[1] - q[1]]);
+        let t = [(b[0] - q[0]) / l, (b[1] - q[1]) / l];
+        for i in 1..=5 {
+            let d = i as f64 * 8.0;
+            add([q[0] + t[0] * d, q[1] + t[1] * d], [-t[1], t[0]], run + d, &|k| q[2] - d * (0.005 + 0.016 * k * k));
         }
     }
     m

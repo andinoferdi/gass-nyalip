@@ -39,7 +39,7 @@ test("the compiled engine builds the whole world, as the workers of the page do"
     return { steps, sizes: made.slice(1).map((l) => l.reduce((n, b) => n + b.length, 0)) };
   };
   const world = build("world");
-  assert.deepEqual(world.sizes, [137939176, 5703560]);
+  assert.deepEqual(world.sizes, [137941864, 5703560]);
   assert.ok(world.steps.length > 5, "the loading line has something to say");
   assert.deepEqual(build("mirrors").sizes, [13762560]);
   for (const [part, size] of [18919408, 21485952, 23445632, 31845016].entries()) assert.deepEqual(build("models", part).sizes, [size], `models ${part}`);

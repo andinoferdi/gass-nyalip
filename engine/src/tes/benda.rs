@@ -2,10 +2,12 @@
 use crate::armada::ARMADA;
 use crate::build::bentuk::ID;
 use crate::build::jalur::{jalur, rencana};
+use crate::build::jembatan::water;
 use crate::build::land::{Land, SEA};
 use crate::build::model::daftar;
 use crate::build::raise::{Lain, Titik};
 use crate::car::wagon;
+use crate::ground::natural;
 use crate::math::*;
 use crate::mobil::{BAGIAN, HATCH, MPV, SKALA, SUDUT, bagian, kepala};
 use crate::mutu::{Mutu, PENUH, PONSEL, RINGAN};
@@ -303,4 +305,16 @@ fn a_phone_and_a_weak_laptop_are_told_from_a_strong_one() {
     assert_eq!(Mutu::pilih(Some("penuh"), true, "arm", "valhall"), PENUH);
     assert_eq!(PENUH.turun(), RINGAN);
     assert_eq!(PONSEL.turun(), PONSEL);
+}
+/// River water lies a hand above the sea. Past the shore it would show from the hills as a flat strip on the waves.
+#[test]
+fn river_water_sinks_into_the_sea_at_the_shore() {
+    let m = water();
+    let v = m.v.borrow();
+    let land = |x: f64, y: f64| (0..16).any(|i| natural(x + 30.0 * cos(i as f64 * TAU / 16.0), y + 30.0 * sin(i as f64 * TAU / 16.0)).z > SEA);
+    for p in v.chunks_exact(10).filter(|p| p[2] > SEA) {
+        assert!(land(p[0], p[1]), "river water {:.2} m over the open sea at {:.0} {:.0}", p[2] - SEA, p[0], p[1]);
+    }
+    // and it does reach down below the sea, at both mouths
+    assert!(v.chunks_exact(10).filter(|p| p[2] < SEA).count() >= 10);
 }
