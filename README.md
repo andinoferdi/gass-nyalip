@@ -72,24 +72,29 @@ together with your change. A machine without Rust stops the build when the two
 don't match, so an outdated engine is never published.
 
 `npm test` checks the compiled engine and runs the engine's own tests, which
-need Rust.
+need Rust. Before a pull request, also run `npm run lint`, and `cargo fmt` in
+`engine` if you changed the engine.
 
 ## How it is put together
 
-| Folder               | What is in it                                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------------------- |
-| `src/app`            | the page, the texts over the picture, the styles                                                    |
-| `src/engine`         | `start.ts` loads the compiled engine, `worker.ts` runs it in a worker, `pkg` is the compiled engine |
-| `engine/src`         | the game: road, ride, traffic, rival, camera, sound, on-screen numbers (`papan.rs`), clips and renderer          |
-| `engine/src/build`   | the code that makes most shapes: traffic, cliffs, rocks, plants, poles, signs, land                 |
-| `engine/src/shader`  | the WGSL shaders                                                                                    |
-| `engine/src/tes`     | the tests of the ride and the shapes                                                                |
-| `scripts/engine.mjs` | compiles the engine when its sources have changed                                                   |
-| `scripts/mobil`      | the models of the two cars that race, as Blender scripts                                            |
-| `scripts/orang`      | the two drivers, as Blender scripts                                                                 |
-| `scripts/suara`      | the script that makes every sound file                                                              |
-| `public/drive`       | textures, sky and sounds, with their sources in `credits.json`                                      |
-| `tests`              | the tests of what is shipped: compiled engine and assets                                            |
+| Folder                       | What is in it                                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `src/app`                    | the page, the texts over the picture, the styles                                                        |
+| `src/engine`                 | `start.ts` loads the compiled engine, `worker.ts` runs it in a worker, `pkg` is the compiled engine     |
+| `engine/src`                 | the game: road, ride, traffic, rival, camera, sound, on-screen numbers (`papan.rs`), clips and renderer |
+| `engine/src/build`           | the code that makes most shapes: traffic, cliffs, rocks, plants, poles, signs, land                     |
+| `engine/src/shader`          | the WGSL shaders                                                                                        |
+| `engine/src/tes`             | the tests of the ride and the shapes                                                                    |
+| `scripts/engine.mjs`         | compiles the engine when its sources have changed                                                       |
+| `scripts/mobil`              | the models of the two cars that race, as Blender scripts                                                |
+| `scripts/orang`              | the two drivers, as Blender scripts                                                                     |
+| `scripts/suara`              | the script that makes every sound file                                                                  |
+| `scripts/merek`              | the script that draws the logo                                                                          |
+| `public/drive`               | textures, sky and sounds, with their sources in `credits.json`                                          |
+| `public/muat`, `public/ikon` | the loading pictures, the app icons                                                                     |
+| `brand`                      | the logo (`logo`) and pictures for social media (`sosial`)                                              |
+| `docs/brand.md`              | colours, voice and rules for the logo, in Indonesian                                                    |
+| `tests`                      | the tests of what is shipped: compiled engine and assets                                                |
 
 The two cars that race come from `public/drive/mobil.bin`. After a change in
 `scripts/mobil`, make that file again with Blender (it was made with 5.3):
@@ -150,6 +155,14 @@ engine speed, and by how far the throttle is open. The script computes the rest
 from noise and sines: tyre hiss, wind, joints in the road, cones, wings and the
 horns of cars and motorbikes. Nothing is synthesised while the game runs.
 
+### The logo
+
+`python scripts/merek/logo.py` writes the SVG files in `brand/logo` and the
+shapes the page uses (`src/app/logo-jalur.ts`). It needs only Python. After a
+change, copy `brand/logo/ikon-kecil.svg` to `src/app/icon.svg` and render these
+again from the SVG files: `brand/logo/png`, `public/ikon`, `brand/sosial`,
+`src/app/favicon.ico`, `apple-icon.png` and `opengraph-image.jpg`.
+
 ## Where it comes from
 
 The engine is adapted from the game "Low Sun (Copy)": its WebGPU renderer,
@@ -157,11 +170,15 @@ shaders, road, camera, on-screen numbers and the way a body falls in a crash.
 The driving, the cars, the sounds and all other shapes were made for this
 project.
 
+[LICENSE.md](LICENSE.md) says what you may do with each part. Clips and
+screenshots are free to post; the code is not open source.
+
 **Two things are not settled yet. Check both before you reuse this code or its
 files:**
 
 1. **The licence of the original game.** The copy this was made from contains no
-   licence file. Reuse is only allowed if its author permits it.
+   licence file, and no public page about the game that was read on 24 December
+   2026 states one. Reuse is only allowed if its author permits it.
 2. **15 files without a recorded source.** These are the leaf pictures, the sky
    and the sea waves. They came with the original game, which does not say where
    they are from.

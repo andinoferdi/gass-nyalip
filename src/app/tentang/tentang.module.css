@@ -1,0 +1,63 @@
+/* the body never scrolls, because of the game, so this sheet does */
+.lembar {
+  height: 100dvh;
+  overflow-y: auto;
+  padding: var(--atas) var(--kanan) calc(var(--bawah) * 2) var(--kiri);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.isi {
+  max-width: 62ch;
+}
+.isi h1 {
+  margin: clamp(40px, 9vh, 96px) 0 20px;
+  font-size: clamp(2.75rem, 9vw, 5.5rem);
+}
+.isi h2 {
+  margin: 44px 0 10px;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.isi p + p {
+  margin-top: 14px;
+}
+.isi .awal {
+  font-size: 1.25rem;
+}
+.isi .rumah {
+  display: inline-block;
+  width: min(240px, 60vw);
+}
+.isi .main {
+  display: inline-grid;
+  place-items: center;
+  margin-top: 24px;
+  color: var(--putih);
+  text-decoration: none;
+}
+.isi .main:active {
+  color: var(--malam);
+}
+.isi a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+.isi a:hover {
+  text-decoration-color: var(--merah);
+}
+.isi a:focus-visible {
+  outline: 3px solid var(--putih);
+  outline-offset: 3px;
+}
+.tombol {
+  margin-bottom: 18px;
+}
+.tombol div {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) 1fr;
+  gap: 16px;
+}
+.tombol dt {
+  font-weight: 700;
+}

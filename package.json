@@ -2,6 +2,7 @@
   "name": "gass-nyalip",
   "version": "0.1.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
     "engine": "node scripts/engine.mjs",
     "dev": "npm run --silent engine && next dev",

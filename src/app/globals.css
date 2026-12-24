@@ -254,9 +254,35 @@ header {
 h1 {
   font-size: clamp(2.75rem, 7.2vw, 6rem);
 }
+svg.logo {
+  stroke: none;
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 1px 4px rgb(8 12 14 / 0.45));
+}
+.terbaca {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+header h1 {
+  width: min(100%, clamp(270px, 42vw, 620px));
+}
 header p {
   margin-top: 0.9em;
   font-size: clamp(1rem, 1.4vw, 1.25rem);
+}
+header a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+header a:focus-visible {
+  outline: 3px solid var(--putih);
+  outline-offset: 3px;
 }
 .kendali {
   grid-area: kendali;
@@ -758,8 +784,8 @@ main:has(#jeda:not([hidden])) :is(#laju, #ngepot, #kabar, #pedal),
   .isi {
     gap: 12px 32px;
   }
-  h1 {
-    font-size: 2.5rem;
+  header h1 {
+    width: 250px;
   }
   .lajur {
     height: 40px;

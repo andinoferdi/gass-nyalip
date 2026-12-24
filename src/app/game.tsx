@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Logo } from "./logo";
 
 const PUTAR = { kiri: 180, kanan: 0, atas: -90, bawah: 90 };
 
@@ -169,11 +170,16 @@ export function Game() {
           </div>
           <div className="isi">
             <header>
-              <h1>Gass Nyalip</h1>
+              <h1>
+                <Logo />
+              </h1>
               <p>
                 JLS Tulungono, 5,2 km, 17.17 WIB
                 <br />
                 Salip Supri.
+                <br />
+                {/* A full load, so that the engine stops. */}
+                <a href="/tentang">Tentang game ini</a>
               </p>
             </header>
             <div className="lajur" aria-hidden="true">

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { ALAMAT, NAMA } from "./situs";
 
 const huruf = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -9,9 +10,9 @@ const huruf = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Gass Nyalip · JLS Tulungono",
-  description:
-    "Adu cepat dengan Supri di Jalur Lintas Selatan Tulungono, Jawa Timur. Balapan 5,2 km dari Dlodo ke Sine.",
+  metadataBase: new URL(ALAMAT),
+  applicationName: NAMA,
+  category: "game",
 };
 
 export const viewport: Viewport = {

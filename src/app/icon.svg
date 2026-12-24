@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <path d="M0 0h64v64H0z" fill="#0d1113"/>
-  <path d="M26 13h32v15H26z" fill="#fff"/>
-  <path d="M6 36h32v15H6z" fill="#d92b17"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-labelledby="t">
+  <title id="t">Gass Nyalip</title>
+  <path fill="#0D1113" d="M6 0H26A6 6 0 0 1 32 6V26A6 6 0 0 1 26 32H6A6 6 0 0 1 0 26V6A6 6 0 0 1 6 0Z"/>
+  <path fill="#FFFFFF" d="M24 8L14 8A2 2 0 0 0 12 10L12 22A2 2 0 0 0 14 24L22 24L22 30L14 30A8 8 0 0 1 6 22L6 10A8 8 0 0 1 14 2L24 2ZM20 22H26V30H20Z"/>
+  <path fill="#D92B17" d="M14 14H26V20H14Z"/>
 </svg>
