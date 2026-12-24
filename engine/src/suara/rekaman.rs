@@ -49,7 +49,7 @@ pub async fn semua_rekaman() -> Kaset {
     semua(l).await.unwrap_or_default().into_iter().flatten().collect()
 }
 async fn muat(k: &str, cara: Cara) -> Hasil<Rekaman> {
-    let r: Response = tunggu(window().fetch_with_str(&format!("/drive/{k}.mp3"))).await?.unchecked_into();
+    let r: Response = tunggu(window().fetch_with_str(&crate::web::alamat(&format!("{k}.mp3")))).await?.unchecked_into();
     if !r.ok() {
         return Err(salah(&format!("{k}.mp3 {}", r.status())));
     }

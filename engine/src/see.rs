@@ -8,7 +8,7 @@ pub const CAP: usize = 96000;
 pub const KATA: usize = 7;
 pub const KELUAR: usize = KATA + 1;
 /// Versions of one thing, from fine to plain.
-pub const VERSI: usize = 4;
+pub const VERSI: usize = 5;
 /// However little a machine can take, nothing gets plainer nearer than this, in metres: one version needs room to give way to the next, or it is a jump again.
 const TERDEKAT: f64 = 7.0;
 
@@ -107,7 +107,16 @@ impl See {
     }
     // ---------- things that stand in many places
     /// Copies those that can be seen, sorted by version: from where in .out each version begins, and how many it has. from: whose picture it is. Without it all are drawn whole in the only version asked for, as a shadow map wants them. most: how much of anything shows.
-    pub fn pilih(&mut self, raw: &[u32], b: &[f32], l: &[Kelompok], j: &Jarak, from: Option<&Mata>, most: f32) -> [(usize, usize); VERSI] {
+    pub fn pilih(
+        &mut self,
+        raw: &[u32],
+        b: &[f32],
+        l: &[Kelompok],
+        j: &Jarak,
+        from: Option<&Mata>,
+        most: f32,
+        hidden: &dyn Fn([f64; 4]) -> bool,
+    ) -> [(usize, usize); VERSI] {
         let planes = self.planes();
         let out = |x: f64, y: f64, z: f64, r: f64| planes.iter().any(|p| p[0] * x + p[1] * y + p[2] * z + p[3] < -r);
         let whole = |x: f64, y: f64, z: f64, r: f64| planes.iter().all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] > r);
@@ -123,7 +132,7 @@ impl See {
                 continue;
             }
             let near = from.map(|m| max(0.0, hypot(&[x - m.c[0], y - m.c[1], z - m.c[2]]) - r) / m.lens);
-            if near.is_some_and(|d| d > reach) {
+            if near.is_some_and(|d| d > reach) || hidden([x, y, z, r]) {
                 continue;
             }
             let all = whole(x, y, z, r);
@@ -441,10 +450,11 @@ impl Heap {
             .collect();
         Heap { n: index.len(), index, b }
     }
-    pub fn draw(&self, see: &See, draw: Gambar) -> usize {
+    pub fn draw(&self, see: impl Fn(f64, f64, f64, f64) -> bool, draw: Gambar) -> usize {
         let mut t = Sambung { a: 0, b: 0, n: 0 };
         for q in 0..self.b.len() / 4 {
-            if see.round(&self.b, q) {
+            let b = [0, 1, 2, 3].map(|i| self.b[q * 4 + i] as f64);
+            if see(b[0], b[1], b[2], b[3]) {
                 t.add(q * BUNCH, self.n.min((q + 1) * BUNCH), draw);
             }
         }

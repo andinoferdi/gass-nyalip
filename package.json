@@ -4,12 +4,13 @@
   "private": true,
   "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
-    "engine": "node scripts/engine.mjs",
+    "engine": "node scripts/engine.mjs && node scripts/shader.mjs",
     "dev": "npm run --silent engine && next dev",
     "build": "npm run --silent engine && next build",
     "start": "next start",
     "lint": "eslint",
     "test": "node --test tests/*.test.mjs && npm run test:engine",
+    "test:gpu": "node scripts/uji-gpu.mjs",
     "test:engine": "cd engine && cargo test --profile uji --lib --locked"
   },
   "dependencies": {

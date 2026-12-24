@@ -31,11 +31,16 @@ http://localhost:3000/?renderer=webgl to test WebGL 2 on a WebGPU device.
 In the browser console, `GAME.info.renderer` reports `webgpu` or `webgl2`.
 
 Both paths use the same Rust engine, assets, render passes and quality settings.
-The WebGL 2 adapter in `src/engine/webgl` translates the assembled WGSL shaders
-to GLSL ES with Naga at startup. It uses uncompressed textures and can need
-more memory than WebGPU with BC7 compression. On devices without floating-point
+`npm run dev` and `npm run build` translate the assembled WGSL shaders to GLSL ES
+with Naga (`scripts/shader.mjs`), and the WebGL 2 adapter in `src/engine/webgl`
+loads the result. On devices without floating-point
 render targets, WebGL uses 8-bit targets with less precision. HDR display
 output requires WebGPU.
+
+When the connection to the graphics card is lost, the game builds everything on
+the card again and the ride waits where it was. Open `?diagnosa=1` on a device
+that draws something wrong: it names the graphics card and what the broken dots
+in the picture belong to, with a button to copy the notes.
 
 To compare frame rates, run the in-game speed test with **T** on the same
 device at the same window size. Use `?mutu=penuh` and
@@ -46,8 +51,24 @@ You don't need Rust for this: the compiled engine is in the repository under
 the default settings for Next.js.
 
 The game builds the world in workers when the page opens. First load time depends
-on the device: the red bar shows how much is done. The race starts with the Gas
-button, Enter or any driving key.
+on the device: the red bar shows how much is done. The finished world, about
+250 MB, stays on the visitor's device (in the browser's private file storage), so
+the next visit skips that work. A device without room for it builds the world
+again each time. `next.config.ts` numbers the engine and the assets by their
+content, and a new number replaces what is stored. `npm run dev` stores nothing.
+The race starts with the Gas button, Enter or any driving key.
+
+The graphics card packs the textures itself while the game loads: BC7 on
+computers with WebGPU, ASTC on phones with WebGPU or WebGL 2. That takes a quarter
+of the memory, so phones that read ASTC get the full textures. Everything else
+gets plain ones, at half the size on phones. `?bc=0` and `?astc=0` turn the
+packing off.
+
+During a ride the resolution follows the graphics card: when the picture comes
+too late it gets a little smaller, and larger again once there is time to spare.
+The keys 1 to 5 fix it, and Q hands it back to the game. `?scale=` in the address
+fixes it as well. Things that a hill hides completely are not drawn. `?halang=0`
+draws them all, to compare.
 
 ## Controls
 
@@ -87,7 +108,8 @@ together with your change. A machine without Rust stops the build when the two
 don't match, so an outdated engine is never published.
 
 `npm test` checks the compiled engine and runs the engine's own tests, which
-need Rust. Before a pull request, also run `npm run lint`, and `cargo fmt` in
+need Rust. `npm run test:gpu` checks the picture on your graphics card in
+Chrome, while `npm run start -- -p 3100` serves the build. Before a pull request, also run `npm run lint`, and `cargo fmt` in
 `engine` if you changed the engine.
 
 ## How it is put together
@@ -101,6 +123,8 @@ need Rust. Before a pull request, also run `npm run lint`, and `cargo fmt` in
 | `engine/src/shader`          | the WGSL shaders                                                                                        |
 | `engine/src/tes`             | the tests of the ride and the shapes                                                                    |
 | `scripts/engine.mjs`         | compiles the engine when its sources have changed                                                       |
+| `scripts/shader.mjs`         | translates the shaders for WebGL 2 when the compiled engine has changed                                 |
+| `scripts/uji-gpu.mjs`        | the checks that need a graphics card                                                                    |
 | `scripts/mobil`              | the models of the two cars that race, as Blender scripts                                                |
 | `scripts/orang`              | the two drivers, as Blender scripts                                                                     |
 | `scripts/suara`              | the script that makes every sound file                                                                  |
@@ -118,7 +142,7 @@ The two cars that race come from `public/drive/mobil.bin`. After a change in
 blender -b --factory-startup -P scripts/mobil/kemas.py
 ```
 
-All other shapes are computed in Web Workers each time the page loads.
+All other shapes are computed in Web Workers, once for every version of the game.
 
 ### The drivers
 

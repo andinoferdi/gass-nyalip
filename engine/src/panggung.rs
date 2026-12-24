@@ -3,6 +3,7 @@ use crate::build::kit::Letak;
 use crate::build::model::{Sifat, daftar, nama};
 use crate::build::raise::{Bentang, Dunia};
 use crate::gpu::*;
+use crate::halang::Halang;
 use crate::math::*;
 use crate::see::{Heap, Jarak, KATA, Kelompok, ROW, Sheet, balls, kelompok, round_about};
 use crate::tumble::Batang;
@@ -277,9 +278,40 @@ impl Benda {
         }
     }
 }
-/// One of the big rocks: every copy has its own light, so each is drawn by itself. Near and far version.
+/// The corners of a big rock lie in rows. From far away every second, fourth or eighth of them is enough: the same corners with a shorter list. How far they lie apart then, and how far off the rock is at most, both in metres.
+pub fn renggang(v: &[f32], index: &[u32], tiap: usize) -> Option<(Vec<u32>, [f64; 2])> {
+    let n = v.len() / 10;
+    let w = index.get(2)?.checked_sub(index[1])? as usize;
+    if w < 2 || n % w != 0 || index.len() != (w - 1) * (n / w - 1) * 6 {
+        return None;
+    }
+    let steps = |n: usize| -> Vec<usize> { (0..n - 1).step_by(tiap).chain([n - 1]).collect() };
+    let (x, y) = (steps(w), steps(n / w));
+    let at = |j: usize, i: usize| -> V3 { [0, 1, 2].map(|k| v[(j * w + i) * 10 + k] as f64) };
+    let far = |a: V3, b: V3| hypot(&sub(a, b));
+    let (mut o, mut wide, mut off) = (vec![], 0.0, 0.0);
+    for q in y.windows(2) {
+        for p in x.windows(2) {
+            let [a, b, c, d] = [[q[0], p[0]], [q[0], p[1]], [q[1], p[1]], [q[1], p[0]]].map(|[j, i]| at(j, i));
+            let id = |j: usize, i: usize| (j * w + i) as u32;
+            o.extend([id(q[0], p[0]), id(q[0], p[1]), id(q[1], p[1]), id(q[0], p[0]), id(q[1], p[1]), id(q[1], p[0])]);
+            wide = max(wide, max(far(a, b), far(a, d)));
+            for j in q[0]..=q[1] {
+                for i in p[0]..=p[1] {
+                    let (s, t) = ((i - p[0]) as f64 / (p[1] - p[0]) as f64, (j - q[0]) as f64 / (q[1] - q[0]) as f64);
+                    let m = [0, 1, 2].map(|k| mix(mix(a[k], b[k], s), mix(d[k], c[k], s), t));
+                    off = max(off, far(m, at(j, i)));
+                }
+            }
+        }
+    }
+    Some((o, [wide, off]))
+}
+/// One of the big rocks: every copy has its own light, so each is drawn by itself. Near and far version, and the far one with fewer and fewer corners; beside each whose light it wears.
 pub struct Tebing {
-    pub g: Rc<[Geo; 2]>,
+    pub g: Rc<Vec<(Geo, usize)>>,
+    /// For each of those with fewer corners how far they lie apart, and how far off it is.
+    pub kasar: Rc<Vec<[f64; 2]>>,
     /// How many bytes of light each version has.
     pub nv: [u32; 2],
     pub raw: [u32; KATA],
@@ -291,6 +323,7 @@ pub struct Panggung {
     pub world: Vec<Benda>,
     pub cliffs: Vec<Tebing>,
     pub wires: Option<Geo>,
+    pub halang: Halang,
 }
 
 fn acak1(x: f64, k: f64) -> f64 {
@@ -480,13 +513,15 @@ const BANK: [Tanam; 4] = [
 
 impl Panggung {
     pub fn new(kartu: &Kartu, b: &Bahan, path: &Path, skip: impl Fn(&str) -> bool) -> Hasil<Panggung> {
-        let mut o = Panggung { world: vec![], cliffs: vec![], wires: None };
+        let ([x0, x1], [y0, y1]) = [&path.X, &path.Y].map(|l| [l.iter().copied().fold(1e9, min), l.iter().copied().fold(-1e9, max)]).into();
+        let mut o = Panggung { world: vec![], cliffs: vec![], wires: None, halang: Halang::new([x0, y0, x1, y1]) };
         let lee = o.ground(kartu, b, path)?;
         o.things(kartu, b, path, skip)?;
         if let Some((v, rows, cols, ds)) = lee {
             o.bank(kartu, b, path, &v, rows, cols, ds)?;
         }
         o.rocks(kartu, b)?;
+        o.halang.siap();
         Ok(o)
     }
     /// Ground, road, walls and all that is there once. Hands back the ground on the outer side.
@@ -523,6 +558,10 @@ impl Panggung {
                     let i = std::mem::take(&mut h.index);
                     (Potongan::Heap(h), i)
                 };
+                // what stands in front of the rest of the world. not the road: one can look through under a bridge
+                if matches!(k.as_str(), "terrL" | "terrR" | "far") {
+                    self.halang.tanah(&v, 12, &index);
+                }
                 let geo = Geo { vb: kartu.buf(&v, BU::VERTEX)?, ib: kartu.buf(&index, BU::INDEX)?, n: index.len() as u32 };
                 let mut q = Benda::new(k, geo, fs);
                 q.cut = Some(cut);
@@ -725,14 +764,24 @@ impl Panggung {
         for (k, q) in &b.w.cliff {
             let far = nama(k, 1);
             let nv = [k, &far].map(|n| b.batu[n].n as u32 * 8);
-            let g = Rc::new([b.geo_batu(kartu, k)?, b.geo_batu(kartu, &far)?]);
             let shapes = [k, &far].map(|n| b.pts_batu(n).unwrap_or_default());
+            let mut g = vec![(b.geo_batu(kartu, k)?, 0), (b.geo_batu(kartu, &far)?, 1)];
+            let mut kasar = vec![];
+            let m = &b.batu[&far];
+            let index = b.pb.salin_u32(m.ioff, m.ni);
+            for tiap in [2, 4, 8] {
+                let Some((i, k)) = renggang(&shapes[1], &index, tiap) else { break };
+                g.push((Geo { vb: g[1].0.vb.clone(), ib: kartu.buf(&i, BU::INDEX)?, n: i.len() as u32 }, 1));
+                kasar.push(k);
+            }
+            let (g, kasar) = (Rc::new(g), Rc::new(kasar));
             let raw = b.wb.salin_u32(q.off, q.n * KATA);
             let ball = balls(&raw, shapes.iter().map(|v| &v[..]), None);
             let lb = Rc::new(kartu.buf_js(&b.wb.iris(q.loff, q.llen), BU::VERTEX)?);
             for i in 0..q.n {
                 self.cliffs.push(Tebing {
                     g: g.clone(),
+                    kasar: kasar.clone(),
                     nv,
                     raw: std::array::from_fn(|j| raw[i * KATA + j]),
                     lb: lb.clone(),

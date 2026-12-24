@@ -77,6 +77,14 @@ pub fn say(t: &str, bad: bool) {
         let _ = e.class_list().add_1("rusak");
     }
 }
+struct Pekerja(web_sys::Worker);
+impl Drop for Pekerja {
+    fn drop(&mut self) {
+        self.0.set_onmessage(None);
+        self.0.set_onerror(None);
+        self.0.terminate();
+    }
+}
 /// The sheet of the start goes aside.
 pub fn minggir() {
     let _ = el("muat").class_list().add_1("lewat");
@@ -203,9 +211,48 @@ impl<T> Future for Titipan<T> {
     }
 }
 
+/// The same for several who wait: each gets a copy, also those who ask later.
+pub struct Bersama<T>(Rc<(RefCell<Option<T>>, RefCell<Vec<Waker>>)>);
+impl<T> Clone for Bersama<T> {
+    fn clone(&self) -> Self {
+        Bersama(self.0.clone())
+    }
+}
+impl<T> Default for Bersama<T> {
+    fn default() -> Self {
+        Bersama(Rc::new((RefCell::new(None), RefCell::default())))
+    }
+}
+impl<T> Bersama<T> {
+    pub fn beri(&self, v: T) {
+        *self.0.0.borrow_mut() = Some(v);
+        for w in self.0.1.take() {
+            w.wake();
+        }
+    }
+}
+impl<T: Clone> Future for Bersama<T> {
+    type Output = T;
+    fn poll(self: Pin<&mut Self>, cx: &mut Context) -> Poll<T> {
+        match &*self.0.0.borrow() {
+            Some(v) => Poll::Ready(v.clone()),
+            None => {
+                self.0.1.borrow_mut().push(cx.waker().clone());
+                Poll::Pending
+            }
+        }
+    }
+}
+
 /// Only so many at a time: whoever comes later waits until one of them is done.
 #[derive(Clone)]
 pub struct Giliran(Rc<(Cell<usize>, RefCell<VecDeque<Titipan<()>>>)>);
+/// So many files are fetched at once. On a slow line more of them would only starve each other until they count as stuck.
+impl Default for Giliran {
+    fn default() -> Giliran {
+        Giliran::new(10)
+    }
+}
 pub struct Tempat(Giliran);
 impl Giliran {
     pub fn new(n: usize) -> Giliran {
@@ -259,9 +306,18 @@ const FILES: f64 = 30.28e6;
 pub const DIBANGUN: f64 = 0.35;
 pub const DITATA: f64 = 0.4;
 pub const DISIAPKAN: f64 = 0.5;
-const DIR: &str = "/drive/";
+thread_local!(static VERSI: RefCell<String> = const { RefCell::new(String::new()) });
+/// Which edition of the files belongs to this engine. With it in the address the browser may keep them without asking again.
+pub fn edisi(v: &str) {
+    VERSI.with(|q| *q.borrow_mut() = if v.is_empty() { String::new() } else { format!("?v={v}") });
+}
+/// Where a file of the game lies.
+pub fn alamat(n: &str) -> String {
+    VERSI.with(|q| format!("/drive/{n}{}", q.borrow()))
+}
 #[derive(Default)]
 pub struct Muat {
+    antre: Giliran,
     come: Cell<f64>,
     made: [Cell<f64>; 7],
     /// How much of all of it is done, 0 to 1, and how much one step of the warm-up adds.
@@ -269,6 +325,32 @@ pub struct Muat {
     pub tiap: Cell<f64>,
     /// What was begun when, in seconds.
     pub log: RefCell<Vec<(String, f64)>>,
+}
+/// Gives up a download when nothing has come for twenty seconds, and at once when nobody waits for it any more.
+struct Batas {
+    ac: web_sys::AbortController,
+    stop: Closure<dyn FnMut()>,
+    clock: Cell<i32>,
+}
+impl Batas {
+    fn new() -> Hasil<Batas> {
+        let ac = web_sys::AbortController::new()?;
+        let q = ac.clone();
+        Ok(Batas { ac, stop: Closure::new(move || q.abort()), clock: Cell::new(0) })
+    }
+    /// Something came: twenty seconds more.
+    fn lagi(&self) {
+        window().clear_timeout_with_handle(self.clock.get());
+        let f = self.stop.as_ref().unchecked_ref();
+        self.clock.set(window().set_timeout_with_callback_and_timeout_and_arguments_0(f, 20_000).unwrap_or(0));
+    }
+}
+impl Drop for Batas {
+    fn drop(&mut self) {
+        window().clear_timeout_with_handle(self.clock.get());
+        // does nothing to a download that is through
+        self.ac.abort();
+    }
 }
 impl Muat {
     pub fn progress(&self, n: f64) {
@@ -307,20 +389,11 @@ impl Muat {
         self.mark(t);
     }
     async fn once(&self, n: &str, again: bool, got: &Cell<f64>) -> Hasil<Vec<Uint8Array>> {
-        let ac = web_sys::AbortController::new()?;
-        let stop = {
-            let ac = ac.clone();
-            Closure::<dyn FnMut()>::new(move || ac.abort())
-        };
-        let clock = Cell::new(0);
-        let wait = || {
-            window().clear_timeout_with_handle(clock.get());
-            clock.set(window().set_timeout_with_callback_and_timeout_and_arguments_0(stop.as_ref().unchecked_ref(), 20_000).unwrap_or(0));
-        };
+        let batas = Batas::new()?;
         let go = async {
-            wait();
-            let o = js!(signal: ac.signal(), cache: if again { "reload" } else { "default" });
-            let r: Response = tunggu(window().fetch_with_str_and_init(&format!("{DIR}{n}"), &sebagai(o))).await?.unchecked_into();
+            batas.lagi();
+            let o = js!(signal: batas.ac.signal(), cache: if again { "reload" } else { "default" });
+            let r: Response = tunggu(window().fetch_with_str_and_init(&alamat(n), &sebagai(o))).await?.unchecked_into();
             if !r.ok() {
                 return Err(salah(&format!("answer {}", r.status())));
             }
@@ -332,7 +405,7 @@ impl Muat {
                 if get(&q, "done").is_truthy() {
                     break;
                 }
-                wait();
+                batas.lagi();
                 let v: Uint8Array = get(&q, "value").unchecked_into();
                 let n = v.length() as f64;
                 got.set(got.get() + n);
@@ -341,15 +414,14 @@ impl Muat {
             }
             Ok(parts)
         };
-        let o = go.await;
-        window().clear_timeout_with_handle(clock.get());
-        o
+        go.await
     }
     pub async fn bytes(&self, n: &str) -> Hasil<Uint8Array> {
         Ok(satukan(self.parts(n).await?))
     }
     /// A file as it arrived, in pieces.
     async fn parts(&self, n: &str) -> Hasil<Vec<Uint8Array>> {
+        let _giliran = self.antre.masuk().await;
         let mut t = 1;
         loop {
             let got = Cell::new(0.0);
@@ -381,7 +453,9 @@ impl Muat {
     }
     /// The world and the two cars are worked out here, from code alone, each in a worker of its own (pekerja.rs). spawn: how the page starts one. steps: how often it says something on the way. What it made: the tables, then the stores.
     pub async fn make(&self, i: usize, spawn: &Function, job: &str, steps: f64, sky: Option<&Uint8Array>, part: usize) -> Hasil<Vec<Uint8Array>> {
-        let w: web_sys::Worker = spawn.call0(&JsValue::NULL)?.dyn_into()?;
+        // it also goes when nobody waits for it any more, because something else failed
+        let w = Pekerja(spawn.call0(&JsValue::NULL)?.dyn_into()?);
+        let w = &w.0;
         let mail = Titipan::<Option<Hasil<Vec<Uint8Array>>>>::default();
         let took = Rc::new(Cell::new(0.0));
         let hear = {
@@ -423,7 +497,6 @@ impl Muat {
                 }
             }
         };
-        w.terminate();
         self.mark(&format!("{job} {part}: {} MB", took.get()));
         self.made[i].set(1.0);
         self.progress(0.0);

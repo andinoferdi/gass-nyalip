@@ -50,17 +50,36 @@ impl Land {
         let (x0, y0) = (x0 - m, y0 - m);
         let mut near = vec![0i16; nx * ny];
         let mut gap = vec![0f32; nx * ny]; // and about how far away it is
+        // stretches of the road, each within a circle: the ones that lie too far off are passed over whole
+        let ruas: Vec<_> = (0..n)
+            .step_by(STEP * 16)
+            .map(|a| {
+                let l = (a..n.min(a + STEP * 16)).step_by(STEP);
+                let m = a + (l.len() / 2) * STEP;
+                let r = l.clone().map(|q| sq(X[q] - X[m]) + sq(Y[q] - Y[m])).fold(0.0, max).sqrt();
+                (l, X[m], Y[m], r + 1e-6)
+            })
+            .collect();
+        let mut k = 0;
         for j in 0..ny {
             for i in 0..nx {
                 let x = x0 + i as f64 * c;
                 let y = y0 + j as f64 * c;
-                let (mut b, mut k) = (1e12, 0);
-                for q in (0..n).step_by(STEP) {
-                    let d = sq(X[q] - x) + sq(Y[q] - y);
-                    if d < b {
-                        b = d;
-                        k = q;
+                // no farther than what was nearest to the cell before
+                let mut b = sq(X[k] - x) + sq(Y[k] - y) + 1e-6;
+                let mut e = b.sqrt();
+                for (l, mx, my, r) in &ruas {
+                    if sq(mx - x) + sq(my - y) > sq(e + r) {
+                        continue;
                     }
+                    for q in l.clone() {
+                        let d = sq(X[q] - x) + sq(Y[q] - y);
+                        if d < b {
+                            b = d;
+                            k = q;
+                        }
+                    }
+                    e = b.sqrt();
                 }
                 near[j * nx + i] = k as i16;
                 gap[j * nx + i] = b.sqrt() as f32;

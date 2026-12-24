@@ -443,6 +443,8 @@ impl Glow {
                 A
             })
             .collect();
+        // each row twice in a row, so that turning it is only a matter of where to begin
+        let K: Vec<Vec<f64>> = K.iter().map(|A| A.chunks(w).flat_map(|r| r.iter().chain(r)).map(|&v| v as f64).collect()).collect();
         let mut low = vec![0f32; w * h * 3];
         const R: [f64; 12] = [3.0, 7.0, 14.0, 26.0, 48.0, 90.0, 180.0, 360.0, 800.0, 1800.0, 4000.0, 8000.0];
         for st in 0..ns {
@@ -535,22 +537,21 @@ impl Glow {
                     out[base + T + o] = e9(rad[o * 3] as f64, rad[o * 3 + 1] as f64, rad[o * 3 + 2] as f64);
                 }
             }
+            let lo: Vec<[f64; 4]> = low.chunks(3).map(|c| [c[0] as f64, c[1] as f64, c[2] as f64, 0.0]).collect();
             for l in 2..L {
                 let A = &K[l];
                 for j in 0..H {
                     for i in 0..w {
-                        let (mut r, mut g, mut b) = (0.0, 0.0, 0.0);
-                        for q in 0..h {
-                            let ro = (j * h + q) * w;
-                            for m in 0..w {
-                                let v = A[ro + ((m + w - i) % w)] as f64;
-                                let o = (q * w + m) * 3;
-                                r += low[o] as f64 * v;
-                                g += low[o + 1] as f64 * v;
-                                b += low[o + 2] as f64 * v;
+                        let mut s = [0f64; 4];
+                        for (q, row) in lo.chunks_exact(w).enumerate() {
+                            let ro = (j * h + q) * 2 * w + (w - i) % w;
+                            for (c, &v) in row.iter().zip(&A[ro..ro + w]) {
+                                for k in 0..4 {
+                                    s[k] += c[k] * v;
+                                }
                             }
                         }
-                        let c = e9(r, g, b);
+                        let c = e9(s[0], s[1], s[2]);
                         let o = base + l * T + j * W + i * 2;
                         out[o] = c;
                         out[o + 1] = c;

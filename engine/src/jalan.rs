@@ -4,9 +4,11 @@ use crate::js;
 use crate::klip::{Klip, clip};
 use crate::layar::Perender;
 use crate::math::*;
+use crate::mulai::{Bengkel, TERPUTUS, putus};
 use crate::mutu::{Mutu, PENUH, PONSEL};
 use crate::papan::{Papan, koma, selisih, waktu};
 use crate::pengemudi::autopilot;
+use crate::resolusi::{Gambar, Resolusi, size_for};
 use crate::suara::Sound;
 use crate::surya::arah;
 use crate::web::{self, *};
@@ -23,6 +25,7 @@ use web_sys::{Blob, EventTarget, HtmlAnchorElement, HtmlButtonElement, HtmlEleme
 /// A trace of the words at the top is there all the time.
 const TRACE: f64 = 0.006;
 const HDR_KEY: &str = "gass-nyalip-hdr";
+const BERAT_KEY: &str = "gass-nyalip-berat";
 
 fn num(x: f64) -> String {
     js_sys::Number::from(round(x)).to_locale_string("id-ID").into()
@@ -181,6 +184,10 @@ impl Rupa {
 
 pub struct Main {
     tanya: Rc<Tanya>,
+    bengkel: Rc<Bengkel>,
+    /// When the graphics card had to be found again, and whether that is going on.
+    pulihan: Vec<f64>,
+    pulih: bool,
     muat: Rc<Muat>,
     pub l: Perender,
     pub g: Ride,
@@ -192,6 +199,8 @@ pub struct Main {
     rupa: [f64; 2],
     force: f64,
     scale: f64,
+    /// The size follows what the graphics card needs, unless somebody has asked for one.
+    res: Option<Resolusi>,
     out: f64,
     hdr: bool,
     filming: Option<Rekam>,
@@ -254,6 +263,8 @@ pub struct Main {
     times: VecDeque<f64>,
     rate: f64,
     best: f64,
+    /// Seconds of riding so far, for the size of the picture.
+    umur: f64,
     slow: f64,
     tries: u32,
     shown: u32,
@@ -305,10 +316,6 @@ fn size_of_key(k: &str) -> Option<[f64; 2]> {
         "5" => [0.7, 40.0],
         _ => return None,
     })
-}
-/// The size at which a picture that costs so much would take ms. About .39 of the time does not depend on the size.
-fn size_for(ms: f64, full: f64, low: f64) -> f64 {
-    clamp(max(0.1, (ms / full - 0.39) / 0.61).sqrt(), low, 1.0)
 }
 
 impl Main {
@@ -488,6 +495,7 @@ impl Main {
                 m.best = rate;
                 m.tries = 9;
                 m.slow = -1e9;
+                m.res = None;
                 m.fit();
                 m.l.cut();
             }
@@ -500,6 +508,7 @@ impl Main {
                 m.way = 1 - m.way;
                 let w = m.ways[m.way];
                 (m.scale, m.cost, m.out) = (w.scale, w.cost, w.out);
+                m.follow();
                 if m.force == 0.0 {
                     m.best = m.fits();
                     m.rate = m.best;
@@ -769,6 +778,28 @@ impl Main {
             self.tries = 9;
         }
     }
+    /// From here on the size of the picture follows what the graphics card needs.
+    fn follow(&mut self) {
+        let low = if self.l.mutu == PENUH { 0.72 } else { 0.55 };
+        self.res = (!self.tanya.on("scale")).then(|| Resolusi::new(self.scale, low));
+    }
+    /// Tells it how the last picture went. Whether it still can make them smaller, and that would help.
+    fn adapt(&mut self, late: bool) -> bool {
+        if self.filming.is_some() || !self.live || self.g.time < 1.0 {
+            return false;
+        }
+        let gpu = self.l.stats.borrow().gpu;
+        let boleh = 1000.0 / self.rate;
+        let Some(r) = &mut self.res else { return false };
+        // when the script is what takes long, a smaller picture is no help
+        let card = self.work < 0.6 * boleh && (gpu == 0.0 || gpu > 0.8 * boleh);
+        self.umur += boleh / 1000.0;
+        if let Some(k) = r.catat(Gambar { t: self.umur, boleh, gpu, lambat: late && card }) {
+            self.scale = k;
+            self.fit();
+        }
+        card && self.res.as_ref().is_some_and(Resolusi::sisa)
+    }
     fn pace(&mut self, now: f64) {
         let d = (now - self.last) / 1000.0;
         self.last = now;
@@ -943,7 +974,14 @@ impl Main {
         }
     }
     fn tick(me: &M, now: f64) {
+        if putus() && !me.borrow().pulih {
+            me.borrow_mut().pulih = true;
+            spawn_local(pulihkan(me.clone()));
+        }
         let m = &mut *me.borrow_mut();
+        if m.pulih {
+            return;
+        }
         m.pace(now);
         if now - m.last_draw < (1.0 / m.rate - m.period * 0.5) * 1000.0 || m.line.get() >= m.line_max {
             return; // by the clock, not by counting refreshes: the browser leaves some out while the graphics card is busy
@@ -990,8 +1028,15 @@ impl Main {
         if m.seen.len() > 120 {
             m.seen.pop_front();
         }
+        let late = real > 1.0 / m.rate + m.period * 0.6;
+        let shrinks = m.adapt(late);
         if m.force == 0.0 && m.best != 0.0 && m.rate > 30.0 {
-            m.slow = if real > 1.0 / m.rate + m.period * 0.6 { m.slow + 1.0 } else { max(0.0, m.slow - 0.12) };
+            m.slow = match late {
+                // a smaller picture is tried before a slower pace
+                true if shrinks => m.slow,
+                true => m.slow + 1.0,
+                _ => max(0.0, m.slow - 0.12),
+            };
             if m.slow > 14.0 {
                 let l = m.rates();
                 let i = l.iter().position(|r| *r == m.rate).map_or(0, |i| i + 1);
@@ -1272,11 +1317,69 @@ impl Main {
 }
 
 // ---------- what goes on for longer than one picture. nobody holds on to the ride while waiting
+/// The graphics card is gone and everything on it: the sheet comes back, all of it is made anew, and the ride waits where it was until somebody goes on.
+async fn pulihkan(me: M) {
+    let (bengkel, muat) = (me.borrow().bengkel.clone(), Rc::new(Muat::default()));
+    let (gl, mutu) = {
+        let m = &mut *me.borrow_mut();
+        m.pulihan.retain(|t| kini() - t < 180e3);
+        m.pulihan.push(kini());
+        m.muat = muat.clone();
+        m.snd.rest(true);
+        for k in ["lewat", "siap"] {
+            class(&m.e.muat, k, false);
+        }
+        (m.l.kartu.gl.is_some(), m.l.mutu)
+    };
+    say("Memulihkan grafis", false);
+    // a card that goes again and again will not be better for being asked once more
+    let baru = if me.borrow().pulihan.len() > 3 { Err(salah(TERPUTUS)) } else { bengkel.ulang(gl, mutu, &muat).await };
+    let (l, ts) = match baru {
+        Ok(q) => q,
+        Err(e) => {
+            web_sys::console::error_1(&e);
+            return say(TERPUTUS, true);
+        }
+    };
+    {
+        let m = &mut *me.borrow_mut();
+        (m.l, m.ts) = (l, ts);
+        // pictures that were under way may be told to be done much later, or never
+        m.line = Rc::new(Cell::new(0));
+        let line = m.line.clone();
+        std::mem::replace(&mut m.done, Closure::new(move |_| line.set(line.get() - 1))).forget();
+        m.lit();
+        m.fit();
+        m.l.cut();
+        // nothing moves meanwhile
+        (0..12).for_each(|_| m.draw(0.0));
+    }
+    card_done(&me).await;
+    pinjamkan(&me, ts);
+    hook(&me);
+    let m = &mut *me.borrow_mut();
+    m.pulih = false;
+    m.times.clear();
+    m.last_draw = kini();
+    m.down.clear();
+    m.snd.rest(false);
+    if m.live {
+        m.hold(!m.testing && !m.prep && m.filming.is_none());
+        minggir();
+    } else if m.siap {
+        m.ready();
+    }
+}
+fn pinjamkan(me: &M, ts: bool) {
+    let me = me.clone();
+    crate::mulai::game(Rc::new(move |f| f(&mut me.borrow_mut().l)), ts);
+}
 async fn card_done(me: &M) {
     let p = me.borrow().l.done();
     let _ = tunggu(p).await;
 }
-async fn time(me: &M, s0: f64) -> f64 {
+/// kasar: only roughly, to find the place that is worth timing well.
+async fn time(me: &M, s0: f64, kasar: bool) -> f64 {
     let warm = {
         let m = &mut *me.borrow_mut();
         if s0 != 0.0 {
@@ -1287,10 +1390,20 @@ async fn time(me: &M, s0: f64) -> f64 {
         m.l.cut();
         m.warm != 0
     };
-    me.borrow_mut().go(if warm { 4 } else { 1 });
-    card_done(me).await;
+    let n = if !warm {
+        1
+    } else if kasar {
+        2
+    } else {
+        4
+    };
     let t0 = kini();
-    let n = if warm { 9 } else { 1 };
+    me.borrow_mut().go(n);
+    card_done(me).await;
+    let ms = (kini() - t0) / n as f64;
+    let t0 = kini();
+    // a slow card is timed just as well with fewer pictures
+    let n = if warm { clamp(140.0 / ms, 3.0, if kasar { 4.0 } else { 9.0 }) as i32 } else { 1 };
     me.borrow_mut().go(n);
     card_done(me).await;
     me.borrow().muat.langkah();
@@ -1304,16 +1417,16 @@ async fn survey(me: &M) -> f64 {
         (m.hard, m.warm != 0)
     };
     if let Some(s) = hard {
-        let a = time(me, s).await;
-        return min(a, time(me, s).await);
+        let a = time(me, s, false).await;
+        return min(a, time(me, s, false).await);
     }
     if warm {
-        time(me, 0.0).await;
+        time(me, 0.0, true).await;
     }
     let q: &[f64] = if warm { run().survey } else { &[0.0] };
     let mut t = vec![];
     for s in q {
-        t.push(time(me, *s).await);
+        t.push(time(me, *s, warm).await);
     }
     let slowest = |t: &[f64]| {
         let m = max_of(t);
@@ -1322,7 +1435,7 @@ async fn survey(me: &M) -> f64 {
     if warm {
         for _ in 0..5 {
             let (m, i) = slowest(&t);
-            t[i] = min(m, time(me, q[i]).await);
+            t[i] = min(m, time(me, q[i], false).await);
             if t[i] > m * 0.97 {
                 break;
             }
@@ -1538,7 +1651,28 @@ async fn recorder(me: &M, au: Option<&MediaStream>) -> Hasil<Option<JsValue>> {
 fn keluar(m: &Mutu) -> f64 {
     if *m == PENUH { 5.4 } else { m.luas / 1e6 }
 }
-pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bool) -> Hasil<()> {
+/// How often the screen is refreshed, listened to while the world is being built.
+#[derive(Clone, Default)]
+pub struct Detak(Rc<RefCell<Vec<f64>>>);
+impl Detak {
+    pub fn dengar(&self) {
+        let t = self.0.clone();
+        spawn_local(async move {
+            while t.borrow().len() < 60 {
+                let n = gambar_berikut().await;
+                t.borrow_mut().push(n);
+            }
+        });
+    }
+    /// Seconds from one picture to the next. Those that came late are not listened to.
+    fn baca(&self) -> Option<f64> {
+        let t = self.0.borrow();
+        let mut d: Vec<f64> = t.windows(2).map(|w| w[1] - w[0]).collect();
+        d.sort_by(f64::total_cmp);
+        (t.len() > 12).then(|| d[t.len() >> 2] / 1000.0)
+    }
+}
+pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bool, bengkel: Bengkel, detak: Detak) -> Hasil<()> {
     let store = || window().local_storage().ok()?;
     let hdr = !tanya.is("hdr", "0") && store().and_then(|s| s.get_item(HDR_KEY).ok()?).as_deref() != Some("0");
     let (scale, out) = (tanya.num("scale", 1.0), tanya.num("out", keluar(&l.mutu)) * 1e6);
@@ -1557,6 +1691,7 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         rupa: [0.0; 2],
         force,
         scale,
+        res: None,
         out,
         hdr,
         filming: None,
@@ -1606,6 +1741,7 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         times: VecDeque::new(),
         rate: nz(force, 60.0),
         best: 0.0,
+        umur: 0.0,
         slow: 0.0,
         tries: 0,
         shown: 0,
@@ -1627,13 +1763,13 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         done,
         l,
         g,
+        bengkel: Rc::new(bengkel),
+        pulihan: vec![],
+        pulih: false,
         tanya: tanya.clone(),
         muat: muat.clone(),
     }));
-    {
-        let me = me.clone();
-        crate::mulai::game(Rc::new(move |f| f(&mut me.borrow_mut().l)), ts);
-    }
+    pinjamkan(&me, ts);
     {
         let m = &mut *me.borrow_mut();
         m.lit();
@@ -1678,64 +1814,54 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         });
     }
     // ---------- draw every kind of place once behind the loading text, so nothing stalls later, and time it
-    // how often the screen is refreshed, before anything heavy runs
-    {
-        let t: Rc<RefCell<Vec<f64>>> = Rc::default();
-        let end = Titipan::<()>::default();
-        {
-            let (t, end) = (t.clone(), end.clone());
-            spawn_local(async move {
-                while t.borrow().len() < 26 {
-                    let n = gambar_berikut().await;
-                    t.borrow_mut().push(n);
-                }
-                end.beri(());
-            });
-        }
-        {
-            let end = end.clone();
-            spawn_local(async move {
-                jeda(1500).await;
-                end.beri(());
-            });
-        }
-        end.await;
-        let t = t.borrow();
-        if t.len() > 12 {
-            let mut d: Vec<f64> = t.windows(2).map(|w| w[1] - w[0]).collect();
-            d.sort_by(f64::total_cmp);
-            me.borrow_mut().period = d[t.len() >> 2] / 1000.0;
-        }
+    if let Some(p) = detak.baca() {
+        me.borrow_mut().period = p;
     }
     muat.phase("Memanaskan mesin", DISIAPKAN);
     muat.tiap.set((0.97 - DISIAPKAN) / (run().places.len() + run().survey.len() + 5) as f64);
     let warm = me.borrow().warm;
-    // one place first: a card that needs that long for it gets less to draw, before all the others are gone through
-    if warm != 0 && !tanya.on("mutu") {
-        let s = run().survey[1];
-        time(&me, s).await;
-        if time(&me, s).await > 45.0 {
-            let m = &mut *me.borrow_mut();
-            m.l.mutu = m.l.mutu.turun();
-            m.out = min(m.out, keluar(&m.l.mutu) * 1e6);
-            m.fit();
+    // which place is the slowest does not change from one visit to the next. how slow it is is timed each time
+    let known = store().and_then(|s| s.get_item(BERAT_KEY).ok()?);
+    if warm != 0 {
+        // that everything has been drawn once is what counts here, not how large
+        if let Err(e) = me.borrow_mut().l.set_size(640, 360, 1.0) {
+            web_sys::console::error_1(&e);
         }
     }
-    let out = me.borrow().out;
-    let low = if me.borrow().l.mutu == PENUH { [0.86, 0.72] } else { [0.75, 0.55] };
     for &s in run().places {
         {
             let m = &mut *me.borrow_mut();
             m.g.ride = if run().twice.contains(&s) { 2 } else { 1 };
             m.at(s);
-            m.go(warm);
+            // the browser and the driver remember what they have drawn on a visit before
+            m.go(if known.is_some() { min(warm as f64, 3.0) as i32 } else { warm });
         }
         card_done(&me).await;
         muat.langkah();
     }
+    me.borrow_mut().fit();
+    // one place first: a card that needs that long for it gets less to draw, before all the others are timed
+    if warm != 0 && !tanya.on("mutu") && time(&me, run().survey[1], false).await > 45.0 {
+        let m = &mut *me.borrow_mut();
+        m.l.mutu = m.l.mutu.turun();
+        m.out = min(m.out, keluar(&m.l.mutu) * 1e6);
+        m.fit();
+    }
+    let out = me.borrow().out;
+    let low = if me.borrow().l.mutu == PENUH { [0.86, 0.72] } else { [0.75, 0.55] };
+    let kunci = me.borrow().l.mutu.nama;
+    if warm != 0 {
+        let known = known.as_deref().and_then(|k| k.strip_prefix(kunci)?.trim().parse::<f64>().ok());
+        me.borrow_mut().hard = known.filter(|s| run().survey.contains(s));
+    }
     // then time each place with nothing in the way: the slowest one decides how many pictures a second to promise
     let mut cost = survey(&me).await;
     me.borrow_mut().cost = cost;
+    if warm != 0
+        && let (Some(s), Some(h)) = (store(), me.borrow().hard)
+    {
+        let _ = s.set_item(BERAT_KEY, &format!("{kunci} {h}"));
+    }
     // two ways to spend the graphics card, Q changes between them. smooth: drawn smaller where that is what 60 a second takes, the steadying pass fills in the rest. sharp, how the page starts: full size at an even 30, and at 40 on a 120 Hz screen once a whole ride has shown that there is room
     me.borrow_mut().ways = [Cara { scale, cost, out }; 2];
     if warm != 0 && !tanya.on("scale") {
@@ -1781,6 +1907,7 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         (m.scale, m.cost, m.out) = (w.scale, w.cost, w.out);
         m.fit();
     }
+    me.borrow_mut().follow();
     listen(&me);
     {
         let m = &mut *me.borrow_mut();
@@ -1980,7 +2107,6 @@ fn hook(me: &M) {
         |m, v| {
             m.scale = v.as_f64().unwrap_or(1.0);
             m.fit();
-            m.l.cut();
         },
     );
     with("mine", |m| m.mine.into(), |m, v| m.mine = v.is_truthy());

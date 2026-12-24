@@ -2,21 +2,27 @@
 /* eslint-disable */
 
 /**
- * Does one job and hands back what came of it: the tables first, then each store as it lies.
+ * Does one job and hands back what came of it: the tables first, then each store as it lies. simpan: gets to see it before it leaves, to keep it for the next time.
  */
-export function kerja(job: string, sky: Uint8Array | null | undefined, part: number): void;
+export function kerja(job: string, sky: Uint8Array | null | undefined, part: number, simpan?: Function | null): void;
 
 /**
- * Called by the page once its canvas is there. It starts once, however often the page asks. spawn: gives a new worker.
+ * The shaders by name as the page would write them, for whoever translates them beforehand (scripts/shader.mjs).
  */
-export function start(canvas: HTMLCanvasElement, spawn: Function, webgl: Function): Promise<any>;
+export function shader(hemat: boolean): object;
+
+/**
+ * Called by the page once its canvas is there. It starts once, however often the page asks. spawn: gives a new worker. versi: the edition of the files in public/drive.
+ */
+export function start(canvas: HTMLCanvasElement, spawn: Function, webgl: Function, versi: string): Promise<any>;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly kerja: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-    readonly start: (a: any, b: any, c: any) => any;
+    readonly kerja: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly shader: (a: number) => [number, number, number];
+    readonly start: (a: any, b: any, c: any, d: number, e: number) => any;
     readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64__core_d941ad8722425d2e___option__Option_f64___js_sys_50a9a041a0d6fa16___Promise__true_: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64__i32__js_sys_50a9a041a0d6fa16___Function__js_sys_50a9a041a0d6fa16___Promise__true_: (a: number, b: number, c: number, d: number, e: any) => any;
     readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64______true_: (a: number, b: number, c: number) => void;
@@ -30,6 +36,7 @@ export interface InitOutput {
     readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true_: (a: number, b: number, c: any) => void;
     readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true__1_: (a: number, b: number, c: any) => void;
     readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true__1__9: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true__1__10: (a: number, b: number, c: any) => void;
     readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue__true_: (a: number, b: number) => any;
     readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke_______true_: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
