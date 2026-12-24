@@ -775,6 +775,8 @@ pub struct Ride {
     lane: f64,
     /// Where whoever drives without hands is heading.
     pub mau: Cell<f64>,
+    /// When a driver made up his mind about that, by his own clock.
+    pub tekad: Cell<f64>,
     /// How long he has been standing though he wants to go on. Over 1: he backs out.
     pub macet: f64,
     /// What stands beside the road. Nothing until the world is there.
@@ -866,6 +868,7 @@ impl Ride {
             push: 0.0,
             lane: 0.0,
             mau: Cell::new(0.0),
+            tekad: Cell::new(f64::NEG_INFINITY),
             macet: 0.0,
             tepi: None,
             penyok: vec![],
@@ -900,6 +903,7 @@ impl Ride {
         self.grit = 0.0;
         self.lane = 0.0;
         self.mau.set(u);
+        self.tekad.set(f64::NEG_INFINITY);
         self.macet = 0.0;
         self.penyok.clear();
         self.rusak = Rusak::baru(self.ukuran);

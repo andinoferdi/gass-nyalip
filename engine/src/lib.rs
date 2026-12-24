@@ -45,6 +45,7 @@ mod run_coast;
 mod rusak;
 mod saingan;
 mod see;
+mod siasat;
 mod suara;
 mod surya;
 mod tapak;

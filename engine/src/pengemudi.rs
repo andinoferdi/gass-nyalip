@@ -101,18 +101,21 @@ pub struct Lihat<'a> {
     pub cones: &'a Cones,
     pub lain: Option<Halang>,
 }
-/// How somebody drives: how much of the grip he dares to use in a bend, how fast he goes at most, how hard he brakes, a lane he has to keep, and how much air he likes beside him, metres.
+/// How somebody drives: how much of the grip he dares to use in a bend, how fast he goes at most, how hard he brakes, a lane he has to keep, a place across the road he would like to be at while nothing speaks against it, and how much air he likes beside him, metres.
 #[derive(Clone, Copy, Debug)]
 pub struct Gaya {
     pub grip: f64,
     pub top: f64,
     pub rem: f64,
     pub jalur: Option<f64>,
+    pub incar: Option<f64>,
     pub jarak: f64,
 }
 /// How far a driver thinks ahead, and in what steps, seconds.
 const PIKIR: f64 = 6.0;
 const TIK: f64 = 0.25;
+/// How often he thinks it through again, seconds. In between he does what he decided.
+const TEKAD: f64 = 0.05;
 /// After so many seconds beside the others he is back where he likes to drive.
 const BALIK: [f64; 4] = [1.5, 2.75, 4.25, 99.0];
 /// One way to go on, thought through to its end: over to c, and back after a while. The less it costs, the better.
@@ -123,7 +126,7 @@ fn bayangkan(r: &Ride, cars: &[Halang], g: &Gaya, best: &Garis, batas: &[f64], [
     let mut t = 0.0;
     while t < PIKIR {
         t += TIK;
-        let rumah = g.jalur.unwrap_or_else(|| best.u(r.s + x + v * 0.45));
+        let rumah = g.jalur.or(g.incar).unwrap_or_else(|| best.u(r.s + x + v * 0.45));
         let to = clamp(c.filter(|_| t < balik).unwrap_or(rumah), lo, hi);
         let gesit = min(3.0, 0.3 + 0.17 * v);
         vy += clamp(clamp((to - y) * 2.0, -gesit, gesit) - vy, -7.0 * TIK, 7.0 * TIK);
@@ -139,6 +142,10 @@ fn bayangkan(r: &Ride, cars: &[Halang], g: &Gaya, best: &Garis, batas: &[f64], [
         x += v * TIK;
         y += vy * TIK;
         for q in cars {
+            // whoever comes up from behind and still has the room brakes
+            if q.v > 0.0 && q.s < r.s - q.l - 1.5 - 0.8 * max(0.0, q.v - r.v) {
+                continue;
+            }
             let along = (q.s + q.v * t - r.s - x).abs() - q.l;
             let w = (v - q.v).abs();
             // between two steps nothing slips through
@@ -152,8 +159,9 @@ fn bayangkan(r: &Ride, cars: &[Halang], g: &Gaya, best: &Garis, batas: &[f64], [
             }
             cost += (1.0 + 0.06 * w) * max(0.0, 1.0 - across / g.jarak);
         }
-        // on the other side one is only as long as it takes
-        cost += if y > 0.3 { 0.5 * TIK * min(2.0, y) } else { 0.0 };
+        cost += g.incar.map_or(0.0, |i| 0.15 * TIK * min(3.0, (y - i).abs()));
+        // on the other side one is only as long as it takes, unless that is where he wants to be
+        cost += if y > 0.3 && g.incar.is_none_or(|i| i < 0.3) { 0.5 * TIK * min(2.0, y) } else { 0.0 };
     }
     // still over there, and somebody comes
     for q in cars.iter().filter(|q| q.v < 0.0 && (y - q.u).abs() < q.w + 0.3) {
@@ -181,8 +189,11 @@ fn rencana(r: &Ride, see: &Lihat, g: &Gaya, best: &Garis, line: f64) -> [f64; 2]
         .chain(see.lain)
         .filter(|q| q.s - s > if q.v > v { -40.0 } else { -q.l - 1.0 } && q.s - s < 330.0)
         .collect();
-    let mut c = clamp(line, lo, hi);
-    if !cars.is_empty() {
+    let mut c = clamp(g.jalur.or(g.incar).unwrap_or(line), lo, hi);
+    if !cars.is_empty() && r.time - r.tekad.get() < TEKAD {
+        c = clamp(r.mau.get(), lo, hi);
+    } else if !cars.is_empty() {
+        r.tekad.set(r.time);
         let hold = r.lembar.cengkeram[0] * G * g.grip * 0.86;
         let batas: Vec<f64> = (0..32)
             .map(|i| {
@@ -270,10 +281,10 @@ pub fn kemudikan(r: &Ride, see: &Lihat, g: &Gaya) -> Masukan {
     let trail = clamp((lu - r.u) * 2.6 - (r.vu - lv) * 2.7, -6.0, 6.0);
     let over = clamp((to - r.u) * 4.5 - r.vu * 3.6, -6.0, 6.0);
     let bend = mix(k / max(0.5, 1.0 - k * r.u), best.k(at), on) + mix(over, trail, on) / max(v * v, 16.0);
-    // carried wide in a bend: only slower does it come back
+    // carried wide in a bend: only slower does it come back, but no slower than the bend is easy at
     let wide = (to - r.u) * sign(k) - 0.4;
     if k.abs() > 0.002 && wide > 0.0 {
-        most = min(most, max(7.0, v - 4.0 * min(1.5, wide)));
+        most = min(most, max((0.6 * hold / k.abs()).sqrt(), v - 4.0 * min(1.5, wide)));
     }
     let lebih = most - v;
     let (gas, rem) = if lebih < -0.35 { (0.0, clamp(-lebih * 0.4, 0.0, 1.0)) } else { (clamp(0.3 + lebih * 0.6, 0.0, 1.0), 0.0) };
@@ -286,7 +297,7 @@ pub fn kemudikan(r: &Ride, see: &Lihat, g: &Gaya) -> Masukan {
 /// Over the line: into a lane, and rolling out to where the ride ends.
 pub fn pulang(r: &Ride, see: &Lihat, jalur: f64, stop: f64) -> Masukan {
     let top = min(16.0, (5.0 * max(0.0, stop - r.s)).sqrt());
-    let mut m = kemudikan(r, see, &Gaya { grip: 0.5, top, rem: 0.8, jalur: Some(jalur), jarak: 0.6 });
+    let mut m = kemudikan(r, see, &Gaya { grip: 0.5, top, rem: 0.8, jalur: Some(jalur), incar: None, jarak: 0.6 });
     if stop - r.s < 0.5 && r.b.vx > 0.4 {
         (m.gas, m.rem) = (0.0, 0.6);
     } else if stop - r.s < 0.5 {
@@ -297,5 +308,5 @@ pub fn pulang(r: &Ride, see: &Lihat, jalur: f64, stop: f64) -> Masukan {
 /// A careful driver: for the pictures before anyone takes over, and for the tests.
 pub fn autopilot(g: &Ride) -> Masukan {
     let see = Lihat { list: &g.traffic.list, rocks: &g.rocks, cones: &g.cones, lain: g.mate.as_ref().map(|m| m.r.halang()) };
-    kemudikan(g, &see, &Gaya { grip: 0.6, top: 31.5, rem: 0.85, jalur: None, jarak: 0.6 })
+    kemudikan(g, &see, &Gaya { grip: 0.6, top: 31.5, rem: 0.85, jalur: None, incar: None, jarak: 0.6 })
 }

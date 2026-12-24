@@ -266,7 +266,7 @@ fn a_driver_stays_in_the_lane_he_picked() {
                 if r.done.is_some() || r.crash != 0.0 {
                     break;
                 }
-                let a = kemudikan(&r, &see, &Gaya { grip, top, rem: 0.9, jalur: Some(jalur), jarak: 0.5 });
+                let a = kemudikan(&r, &see, &Gaya { grip, top, rem: 0.9, jalur: Some(jalur), incar: None, jarak: 0.5 });
                 r.step(1.0 / 120.0, a);
                 l.push(((r.u - jalur).abs(), r.s, r.u, r.v, r.path.at(r.s).k));
             }

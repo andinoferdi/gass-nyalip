@@ -9,4 +9,5 @@ mod orang;
 mod padat;
 mod papan;
 mod suara;
+mod supri;
 mod surya;
