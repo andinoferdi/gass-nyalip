@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">Gass Nyalip</title>
+  <path fill="#0D1113" d="M112 0H400A112 112 0 0 1 512 112V400A112 112 0 0 1 400 512H112A112 112 0 0 1 0 400V112A112 112 0 0 1 112 0Z"/>
+  <g transform="translate(134.2 105.2) scale(1.45)">
+  <path fill="#FFFFFF" d="M154 50L73 50A23 23 0 0 0 50 73L50 135A23 23 0 0 0 73 158L106 158L106 208L73 208A73 73 0 0 1 0 135L0 73A73 73 0 0 1 73 0L154 0ZM98 158L118 158L118 142L168 142L168 152A56 56 0 0 1 112 208L98 208Z"/>
+  <path fill="#D92B17" d="M89 83H161A7 7 0 0 1 168 90V126A7 7 0 0 1 161 133H89A7 7 0 0 1 82 126V90A7 7 0 0 1 89 83Z"/>
+  </g>
+</svg>

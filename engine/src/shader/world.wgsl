@@ -2,10 +2,10 @@
 const DEEP=false; // whether land far toward the sun, on other legs of the road or on the hills behind it, throws its shade as well. layar.rs puts in what the run says (RUN.SHADE)
 const LINE=0.; // the metre of the road the finish is painted on. layar.rs puts in that of the run
 struct VI{@location(0) p:vec3f,@location(1) n:vec3f,@location(2) a:vec4f};
-struct IN{@location(3) i0:vec4f,@location(4) i1:vec4f,@location(5) l:vec4f};
-struct VO{@invariant @builtin(position) p:vec4f,@location(0) w:vec3f,@location(1) n:vec3f,@location(2) a:vec4f,@location(3) c:vec4f,@location(4) q:vec4f,@location(5) sd:vec3f,@location(6) l:vec4f};
+struct IN{@location(3) i0:vec4f,@location(4) i1:vec4f,@location(5) l:vec4f,@location(6) fd:f32};
+struct VO{@invariant @builtin(position) p:vec4f,@location(0) w:vec3f,@location(1) n:vec3f,@location(2) a:vec4f,@location(3) c:vec4f,@location(4) q:vec4f,@location(5) sd:vec3f,@location(6) l:vec4f,@location(7) @interpolate(flat) fd:f32};
 struct FO{@location(0) c:vec4f,@location(1) v:vec4f};
-fn fin(P:vec3f,n:vec3f,a:vec4f,sd:vec3f,l:vec4f)->VO{var o:VO;o.l=l;let W=vec4f(P,1.);o.p=F.vp*W;o.w=P;o.n=n;o.a=a;o.c=F.vpN*W;o.q=F.vpP*W;o.sd=sd;return o;}
+fn fin(P:vec3f,n:vec3f,a:vec4f,sd:vec3f,l:vec4f)->VO{var o:VO;o.fd=1.;o.l=l;let W=vec4f(P,1.);o.p=F.vp*W;o.w=P;o.n=n;o.a=a;o.c=F.vpN*W;o.q=F.vpP*W;o.sd=sd;return o;}
 @vertex fn vs(v:VI,@location(5) l:vec4f)->VO{return fin(v.p,v.n,v.a,vec3f(0.),l);}
 // what stands nearer to the sun than the wide shade map reaches is laid flat on its near side, so that its shade is not lost
 fn wideP(p:vec3f)->vec4f{var o=F.sunW*vec4f(p,1.);if(DEEP){o.z=max(o.z,0.);}return o;}
@@ -22,7 +22,10 @@ fn sway(P:vec2f)->vec2f{let g=gust(P);var o=vec2f(.80,.60)*g*(.30+.07*sin(F.t.x*
  for(var i=0;i<6;i++){let q=F.carA[i];if(q.z<-9e3){continue;}let f=vec2f(sin(q.w),cos(q.w));let e=P-q.xy;let a=dot(e,f);let c=abs(e.x*f.y-e.y*f.x);if(c<6.&&a<4.&&a>-16.){o+=f*exp(-sq2(c/3.6))*smoothstep(3.4,1.,a)*smoothstep(-15.,-2.5,a)*(.55+.2*sin(F.t.x*27.+P.x*4.+P.y*3.));}}return o;}
 fn sq2(x:f32)->f32{return x*x;}
 // blade of grass: a = height 0..1, random, 6, half width with sign. never thinner than about a pixel, and turned a little to face the camera, so a field stays full far away. from four to sixty metres the tip keeps half a pixel too, or seed heads float as loose dots over a stalk that is not there
-@vertex fn vsI(v:VI,i_:IN)->VO{var i=i_;var P=inst(v,i);if(i.l.w>1.4){i.l.w=i.i1.z;}var a=v.a;var z=i.i0.w;
+// how much of a thing shows, 0 to 1: pixels are left out by the dice each has for this picture, and the pictures after one another make it an even veil. below zero it takes the pixels that the other version of the same thing leaves
+fn gone(k:f32,px:vec2f)->bool{if(k>=1.){return false;}let n=noiseT(px+vec2f(23.,41.));return select(n>=k,n< -k,k<0.);}
+@vertex fn vsI(v:VI,i:IN)->VO{var o=things(v,i);o.fd=i.fd;return o;}
+fn things(v:VI,i_:IN)->VO{var i=i_;var P=inst(v,i);if(i.l.w>1.4){i.l.w=i.i1.z;}var a=v.a;var z=i.i0.w;
  if(a.z>99.5){a.z-=100.;return fin(P,turn(i,v.n),a,vec3f(i.i1.y,i.i1.z,z),i.l);} // wheels of vehicles that stand still
  if(v.a.z>5.9&&v.a.z<6.3){let T=turn(i,vec3f(-v.n.y,v.n.x,0.)/max(length(v.n.xy),1e-4));let W0=v.a.w*i.i0.w;P-=T*W0;let e=F.cam.xyz-P;let d=length(e);let W=W0*mix(.62,1.,smoothstep(2.,9.,d));let F_=cross(e/d,vec3f(0.,0.,1.));let tt=normalize(T+F_*select(-.8,.8,dot(T,F_)>=0.));let w=max(abs(W),d*F.cR.w*.62*(1.-.8*v.a.x+.42*v.a.x*smoothstep(4.,9.,d)*smoothstep(60.,35.,d)));P+=tt*sign(W)*w+windo(i.i0.xyz,v.p.z*i.i0.w);if(d<70.){let h=max(v.p.z*i.i0.w,0.);let y=sway(i.i0.xy)*(1.-smoothstep(45.,70.,d));P+=vec3f(y*h,-.42*dot(y,y)*h);}}
  if(F.bod[0].w>0.&&v.a.z>5.9&&v.a.z<6.3){let b0=i.i0.xyz;let q=b0.xy-F.bod[0].xy;if(dot(q,q)<6.){var dm=9.;var aw=vec2f(0.);for(var j=0;j<6;j++){let e=b0.xy-F.bod[j].xy;let l=length(e)-F.bod[j].w;if(l<dm){dm=l;aw=e;}}let k=1.-smoothstep(.10,.62,dm);let h=max(P.z-b0.z,0.);P+=vec3f(normalize(aw+vec2f(1e-4))*h*.75*k,-h*.93*k);}
@@ -89,10 +92,12 @@ fn grit(P:vec3f,N0:vec3f,near:f32,gx:vec3f,gy:vec3f)->vec4f{let q=P/2.1;if(near<
 // what stands between the camera and a fallen rider, or right in front of the lens, is left out pixel by pixel
 fn inTheWay(w:vec3f,px:vec2f)->bool{if(F.bod[0].w<=0.){return false;}let c=w-F.cam.xyz;let b=(F.bod[0].xyz+F.bod[1].xyz)*.5-F.cam.xyz;let L=length(b);let u=b/L;let al=dot(c,u);let k=min(smoothstep(1.1,2.6,length(c)),1.-.97*smoothstep(1.15,.55,length(c-u*al))*smoothstep(.22,.60,L-al)*step(0.,al));return k<.5+.34*(noiseT(px)-.5);} // a narrow seam, and nothing left beyond it: a few stray dots of a thing gone by would dance on him
 // stones have nothing cut out of them. kept apart from the plants, a card that looks what is in front before it colours in can leave out all they hide
-@fragment fn fsRock(o:VO,@builtin(front_facing) ff:bool)->FO{return prop(o,ff,false);}
-@fragment fn fsProp(o:VO,@builtin(front_facing) ff:bool)->FO{let plant=i32(o.a.w+.5)==6;if(plant&&inTheWay(o.w,o.p.xy)){discard;}return prop(o,ff,plant);}
+// which picture a kind of thing wears: most have none of their own and borrow the fifth (mulai.rs, PROPS)
+var<private> BENDA:array<i32,19>=array<i32,19>(0,1,2,3,4,4,4,4,4,4,5,4,6,4,7,4,8,9,10);
+@fragment fn fsRock(o:VO,@builtin(front_facing) ff:bool)->FO{if(gone(o.fd,o.p.xy)){discard;}return prop(o,ff,false);}
+@fragment fn fsProp(o:VO,@builtin(front_facing) ff:bool)->FO{let plant=i32(o.a.w+.5)==6;if(gone(o.fd,o.p.xy)||(plant&&inTheWay(o.w,o.p.xy))){discard;}return prop(o,ff,plant);}
 fn prop(o:VO,ff:bool,plant:bool)->FO{let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;var G=normalize(o.n);let ly=i32(o.a.w+.5);let uv=o.a.xy;let M3=frameOf(o.w,G,uv);if(plant&&!ff){G=-G;}let wx=dpdx(o.w)*F.cF.w/2.1;let wy=dpdy(o.w)*F.cF.w/2.1;
- let tx=textureSampleBias(tProp,sW,uv,ly,F.pF.w).rgb;let tn=textureSampleBias(tPropN,sW,uv,ly,F.pF.w).rgb*2.-1.;let lo=o.sd.z<0.;var N=normalize(M3*vec3f(tn.xy*select(1.25,.75,lo),max(tn.z,.15)));if(plant&&!ff){N=-N;}near_(F.brd.x,.5);
+ let tx=textureSampleBias(tProp,sW,uv,BENDA[ly],F.pF.w).rgb;let tn=textureSampleBias(tPropN,sW,uv,BENDA[ly],F.pF.w).rgb*2.-1.;let lo=o.sd.z<0.;var N=normalize(M3*vec3f(tn.xy*select(1.25,.75,lo),max(tn.z,.15)));if(plant&&!ff){N=-N;}near_(F.brd.x,.5);
  var alb=tx*(.86+.30*o.sd.x);var gr_=1.;
  // a stone fallen from the slope carries the fine grain of its break with it, and earth in patches
  let gx=dpdx(uv)*F.cF.w*2.7;let gy=dpdy(uv)*F.cF.w*2.7;if(lo){let q=uv*2.7+o.sd.x*5.;let k=gn(4,q,gx,gy);N=normalize(N+M3*vec3f(k.xy,0.)*.70);gr_=clamp(lum3(gd(4,q,gx,gy))/.165,.45,1.6);}
@@ -110,7 +115,7 @@ fn prop(o:VO,ff:bool,plant:bool)->FO{let V=normalize(F.cam.xyz-o.w);let L=F.sun.
  c+=envR(reflect(-V,N),rg)*envB(f0,rg,nv)*op*cav*.8;var fo:FO;fo.v=vel(o,1.,shr(am,c));fo.c=vec4f(fog(c,o.w),1.);return fo;}
 // space broken into blocks: xyz how the nearest block's face leans, w how far its edge is
 // cliffs: big scans with light traced to every corner beforehand, and a second, finer rock laid over them so they hold up close by
-@fragment fn fsCliff(o:VO)->FO{let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;let G=normalize(o.n);let ly=i32(o.a.w+.5);let uv=o.a.xy;let M3=frameOf(o.w,G,uv);let d=distance(F.cam.xyz,o.w);
+@fragment fn fsCliff(o:VO)->FO{if(gone(o.fd,o.p.xy)){discard;}let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;let G=normalize(o.n);let ly=i32(o.a.w+.5);let uv=o.a.xy;let M3=frameOf(o.w,G,uv);let d=distance(F.cam.xyz,o.w);
  let bq=vec3f(o.w.x,o.w.y,o.w.z+.16*o.w.x+.07*o.w.y+.5*vn2(o.w.xy*.21+o.sd.x*9.))/3.4+o.sd.x*5.;var bw=pow(abs(G),vec3f(5.));bw/=bw.x+bw.y+bw.z;let bx_=dpdx(bq)*F.cF.w;let by_=dpdy(bq)*F.cF.w;var tx=vec3f(0.);var bh=vec3f(0.);var bz=0.;
  if(bw.x>.04){tx+=bw.x*textureSampleGrad(tCl,sW,vec2f(bq.y,-bq.z),ly,bx_.yz*vec2f(1.,-1.),by_.yz*vec2f(1.,-1.)).rgb;let k=textureSampleGrad(tClN,sW,vec2f(bq.y,-bq.z),ly,bx_.yz*vec2f(1.,-1.),by_.yz*vec2f(1.,-1.)).rgb*2.-1.;bh+=bw.x*vec3f(0.,k.x,k.y);bz+=bw.x*k.z;}
  if(bw.y>.04){tx+=bw.y*textureSampleGrad(tCl,sW,vec2f(bq.x,-bq.z),ly,bx_.xz*vec2f(1.,-1.),by_.xz*vec2f(1.,-1.)).rgb;let k=textureSampleGrad(tClN,sW,vec2f(bq.x,-bq.z),ly,bx_.xz*vec2f(1.,-1.),by_.xz*vec2f(1.,-1.)).rgb*2.-1.;bh+=bw.y*vec3f(k.x,0.,k.y);bz+=bw.y*k.z;}
@@ -434,7 +439,7 @@ fn bahan(k:i32,o:VO,w_:vec3f,N0:vec3f,dx:vec2f,dy:vec2f)->Bahan{
  }
  else{let bl=fb2(st*9.);m.alb=c*mix(vec3f(.92,.86,.82),vec3f(1.06,1.03,1.),bl);m.tr=m.alb*vec3f(.35,.10,.05);m.f0=vec3f(.030);m.rough=.46;}
  r.m=m;r.n=N;return r;}
-@fragment fn fsMisc(o:VO,@builtin(front_facing) ff:bool)->FO{let dax=dpdx(o.a.xy);let day=dpdy(o.a.xy);if(inTheWay(o.w,o.p.xy)){discard;}let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;var N=normalize(o.n);let E=F.sunE.rgb;var fo:FO;
+@fragment fn fsMisc(o:VO,@builtin(front_facing) ff:bool)->FO{let dax=dpdx(o.a.xy);let day=dpdy(o.a.xy);if(gone(o.fd,o.p.xy)||inTheWay(o.w,o.p.xy)){discard;}let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;var N=normalize(o.n);let E=F.sunE.rgb;var fo:FO;
  if(!ff){N=-N;}near_(select(F.brd.x,o.a.x*.05,o.a.z==2.),.5);var sh=shadowW(o.w,N,noiseT(o.p.xy),6,1.)*shadowR(o.w,N,o.p.xy).x;let rig=o.sd.z<-.5;let ci=u32(max(-o.sd.z-.5,0.));var m:Mat;m.f0=vec3f(.04);m.rough=.7;let q=vec2f(o.a.x,o.a.y);var glow=1.;var wd=0.;var ao=1.;var em=vec3f(0.);let kd=i32(floor(o.a.z+.002));
  if((kd>=30&&kd<40)||(kd>=60&&kd<=62)||kd==4||kd==5||kd==7||kd==8){if(rig){let i=i32(ci);let h=F.carA[i].w;let s=sin(h);let c=cos(h);let r=bahan(kd,o,carP(i,o.w-F.carA[i].xyz),vec3f(N.x*c-N.y*s,N.x*s+N.y*c,N.z),dax,day);m=r.m;N=vec3f(r.n.x*c+r.n.y*s,r.n.y*c-r.n.x*s,r.n.z);em=r.e;}else{let r=bahan(kd,o,o.w,N,dax,day);m=r.m;N=r.n;em=r.e;}ao=1.-sat((o.a.z-f32(kd))/.45);if(rig){sh*=smoothstep(.10,.42,ao);}}
  else if(o.a.z==2.){let ru=fb2(vec2f(q.x*1.2,q.y*14.));m.alb=mix(vec3f(.05),vec3f(.13,.06,.025),smoothstep(.55,.75,ru));m.f0=mix(vec3f(.46,.47,.47),vec3f(.05),smoothstep(.55,.75,ru)*.8);m.rough=.42+.2*ru;}
@@ -508,7 +513,7 @@ fn bahan(k:i32,o:VO,w_:vec3f,N0:vec3f,dx:vec2f,dy:vec2f)->Bahan{
    c=mix(c,outside,coat*ao)+sunSpec(N,V,L,.115,vec3f(.035))*E*sh;
  }
  fo.v=vel(o,select(1.,.4,rig),shr(am,c));fo.c=vec4f(fog(c,o.w),1.);return fo;}
-@fragment fn fsLeaf(o:VO)->FO{let b=o.sd.x;near_(F.brd.x,.5);let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;var fo:FO;
+@fragment fn fsLeaf(o:VO)->FO{if(gone(o.fd,o.p.xy)){discard;}let b=o.sd.x;near_(F.brd.x,.5);let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;var fo:FO;
  // ground cover: new grass and dry seed heads, in drifts; pale seed heads; darker towards the root
  let r=o.a.y;let dr=vn2(o.w.xy*.16+3.);let mo=vn2(o.w.xy*.47+20.);let gp=vn2(o.w.xy*.071+vec2f(41.,7.));var alb=mix(vec3f(.470,.440,.385),vec3f(.350,.320,.268),b);alb=mix(alb,vec3f(.372,.350,.298),smoothstep(.40,.72,dr)*.85);alb=mix(alb,vec3f(.225,.232,.150),smoothstep(.52,.80,gp)*(.40+.35*b));let dc=distance(F.cam.xyz,o.w);let nf=smoothstep(4.,20.,dc);alb=mix(alb,vec3f(.560,.530,.470),step(.80,r)*mix(.8,.35,nf));alb=mix(alb,vec3f(.250,.165,.090),step(r,.12)*.65);alb=mix(alb,vec3f(.175,.186,.100),max(step(.86,fract(b*7.3)),smoothstep(.62,.85,mo))*(1.-.75*o.a.x)*.8);
  if(o.a.z>6.1){alb=mix(vec3f(.100,.130,.046),vec3f(.190,.200,.090),r)*(.8+.4*b);}else if(o.a.z>6.02){alb=mix(alb,vec3f(.290,.262,.168),.40);}
@@ -536,13 +541,13 @@ fn near1(gx:vec2f,gy:vec2f,mo:f32,j:f32)->bool{return -.5*log2(max(max(dot(gx,gx
 // a crown is boughs with air between them, not one ball: whole sprays are left away, always the same ones
 fn air(P:vec3f)->bool{return sin(P.x*2.1+1.6*sin(P.y*1.7+P.z*.6))*sin(P.z*2.3+1.4*sin(P.x*1.3+P.y*1.1))>.38;}
 // cut out first, coloured in afterwards: this pass only says where there is a leaf, so that of all the leaves behind one another only the front one is lit, and nothing behind a crown is
-@fragment fn fsTreeZ(o:VO){let V=normalize(F.cam.xyz-o.w);let uv=o.a.xy;let gx=dpdx(uv)*F.cF.w;let gy=dpdy(uv)*F.cF.w;let G=normalize(cross(dpdx(o.w),dpdy(o.w)));if(inTheWay(o.w,o.p.xy)){discard;}if(o.a.z>19.5){return;}
+@fragment fn fsTreeZ(o:VO){let V=normalize(F.cam.xyz-o.w);let uv=o.a.xy;let gx=dpdx(uv)*F.cF.w;let gy=dpdy(uv)*F.cF.w;let G=normalize(cross(dpdx(o.w),dpdy(o.w)));if(gone(o.fd,o.p.xy)||inTheWay(o.w,o.p.xy)){discard;}if(o.a.z>19.5){return;}
  let ly=i32(o.a.z-9.5);let mo=smoothstep(1.5,9.,length((o.c.xy/o.c.w-o.q.xy/o.q.w)*F.res.xy)*.5);let gk=mix(.35,.80,mo); // what rushes past is never seen twice in one place, so its dots can't average out: there the leaf is drawn softer and cut cleaner
  let t=textureSampleGrad(tTree,sW,uv,ly,gx*gk,gy*gk);let mip=max(0.,.5*log2(max(dot(gx,gx),dot(gy,gy))*4194304.)); // farther off the picture shrinks and its cover thins: make up for it
  if(near1(gx,gy,mo,noiseT(o.p.xy+11.))&&t.g>t.r*.9){if(t.a*smoothstep(.14,.42,abs(dot(G,V)))<.16||air(o.w)||leaf1(uv).x>0.){discard;}return;}
  if(min(t.a*(1.+.22*mip),1.)*smoothstep(.14,.42,abs(dot(G,V)))<mix(.42,mix(.22+.46*noiseT(o.p.xy),.34+.14*noiseT(o.p.xy),mo),sat(mip*.7+.15))||air(o.w)){discard;}}
 @fragment fn fsTree(o:VO)->FO{let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;near_(F.brd.x,.5);let uv=o.a.xy;let gx=dpdx(uv)*F.cF.w;let gy=dpdy(uv)*F.cF.w;var G=normalize(cross(dpdx(o.w),dpdy(o.w)));G*=select(-1.,1.,dot(G,V)>0.);let M=frameOf(o.w,G,uv);var fo:FO;let b=o.sd.x;
- if(o.a.z>19.5){let ly=i32(o.a.z-19.5);let G2=normalize(o.n);let M2=mat3x3f(M[0],M[1],G2);let t=textureSampleGrad(tProp,sW,uv,ly,gx,gy).rgb;let n=textureSampleGrad(tPropN,sW,uv,ly,gx,gy).rgb*2.-1.;let N=normalize(M2*vec3f(n.xy*1.2,max(n.z,.2)));let alb=t*(.80+.35*b);let sh=shadowW(o.w,G2,noiseT(o.p.xy),6,o.sd.y)*shadowR(o.w,G2,o.p.xy).x;let ao=clamp(o.a.w*1.5,.30,1.);let am=alb*mix(o.l.rgb,env(N,0)*clamp(lum3(o.l.rgb)/up0(),.35,1.3),.6)*ao*(.6+.4*n.z);
+ if(o.a.z>19.5){let ly=i32(o.a.z-19.5);let G2=normalize(o.n);let M2=mat3x3f(M[0],M[1],G2);let t=textureSampleGrad(tProp,sW,uv,BENDA[ly],gx,gy).rgb;let n=textureSampleGrad(tPropN,sW,uv,BENDA[ly],gx,gy).rgb*2.-1.;let N=normalize(M2*vec3f(n.xy*1.2,max(n.z,.2)));let alb=t*(.80+.35*b);let sh=shadowW(o.w,G2,noiseT(o.p.xy),6,o.sd.y)*shadowR(o.w,G2,o.p.xy).x;let ao=clamp(o.a.w*1.5,.30,1.);let am=alb*mix(o.l.rgb,env(N,0)*clamp(lum3(o.l.rgb)/up0(),.35,1.3),.6)*ao*(.6+.4*n.z);
   // where boughs fork the bark is a few broad flat faces. right beside the road one of them in full sun would streak past as an orange blot: there it is as grey and dim as the crown round it
   let by=smoothstep(24.,10.,distance(F.cam.xyz,o.w));let c=(mix(alb,vec3f(lum3(alb)),.55*by)/PI*sat(dot(N,L))+sunSpec(N,V,L,.8,vec3f(.035)))*E*sh*(1.-.86*by)+am;fo.v=vel(o,1.,shr(am,c)*.8);fo.c=vec4f(fog(c,o.w),1.);return fo;}
  let ly=i32(o.a.z-9.5);let mo=smoothstep(1.5,9.,length((o.c.xy/o.c.w-o.q.xy/o.q.w)*F.res.xy)*.5);let gk=mix(.35,.80,mo); // what rushes past is never seen twice in one place, so its dots can't average out: there the leaf is drawn softer and cut cleaner
@@ -572,12 +577,12 @@ struct CV{@builtin(position) p:vec4f,@location(0) w:vec3f,@location(1) n:vec3f,@
 fn carW(a:vec4f,g:f32,p:vec3f)->vec3f{let s=sin(a.w);let c=cos(a.w);let f=normalize(vec3f(s,c,-g));let r=vec3f(c,-s,0.);return a.xyz+r*p.x+f*p.y+cross(r,f)*p.z;}
 @vertex fn vsCar(v:VI,@builtin(instance_index) ii:u32)->CV{var o:CV;let i=i32(ii);let a=F.carA[i];let g=F.carC[i].w;let W=vec4f(carW(a,g,v.p),1.);o.w=W.xyz;o.p=F.vp*W;o.c=F.vpN*W;o.q=F.vpP*vec4f(carW(F.carB[i],g,v.p),1.);o.n=carW(vec4f(0.,0.,0.,a.w),g,v.n);o.r=v.p;o.rn=v.n;o.k=vec2f(v.a.x,f32(i));return o;}
 // trucks, vans, pickups and motorbikes (build/kendaraan.rs). they were built facing -y. what has a hundred on its material turns with the nearer wheel, a bike leans about the line its tyres stand on, and tail lamps flare up while it brakes
-@vertex fn vsRig(v:VI,@builtin(instance_index) ii:u32)->VO{let i=i32(ii);let a=F.carA[i];let C=F.carC[i];let R=F.rig[i*4+2];let r=F.rig[i*4+3].x;
+@vertex fn vsRig(v:VI,@builtin(instance_index) ii:u32)->VO{let i=i32(ii&15u);let a=F.carA[i];let C=F.carC[i];let R=F.rig[i*4+2];let r=F.rig[i*4+3].x;
  var p=vec3f(-v.p.xy,v.p.z);var n=vec3f(-v.n.xy,v.n.z);var m=v.a;let stop=step(1.,C.x);
  if(m.z>99.5){m.z-=100.;let y=select(R.w,R.z,abs(p.y-R.z)<abs(p.y-R.w));let s=sin(C.y);let c=cos(C.y);let q=vec2f(p.y-y,p.z-r);p=vec3f(p.x,y+q.x*c+q.y*s,r+q.y*c-q.x*s);n=vec3f(n.x,n.y*c+n.z*s,n.z*c-n.y*s);}
  let k=C.x-2.*stop;let s=sin(k);let c=cos(k);p=vec3f(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3f(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
  if(m.z>7.9&&m.z<8.9&&m.x>.2&&m.y<.05){m=vec4f(m.xy*mix(.55,3.4,stop),m.z,m.w*mix(.55,3.4,stop));}
- var o=fin(carW(a,C.w,p),carW(vec4f(0.,0.,0.,a.w),C.w,n),m,vec3f(fract(f32(i)*.37),1.,-1.-f32(i)),vec4f(vec3f(up0()),1.));o.q=F.vpP*vec4f(carW(F.carB[i],C.w,p),1.);return o;}
+ var o=fin(carW(a,C.w,p),carW(vec4f(0.,0.,0.,a.w),C.w,n),m,vec3f(fract(f32(i)*.37),1.,-1.-f32(i)),vec4f(vec3f(up0()),1.));o.q=F.vpP*vec4f(carW(F.carB[i],C.w,p),1.);let much=ii>>4u;if(much>0u){o.fd=f32(much&127u)/127.*select(1.,-1.,much>127u);}return o;}
 fn bx(p:vec2f,c:vec2f,h:vec2f,r:f32)->f32{let q=abs(p-c)-h+r;return length(max(q,vec2f(0.)))+min(max(q.x,q.y),0.)-r;}
 fn ln(x:f32,w:f32,e:f32)->f32{return 1.-smoothstep(w-e,w+e,abs(x));}
 // what the paint and glass of a car mirror. d is seen from the car: x to its right, y forward. below the horizon the road it drives on, with the line in its middle, the car's own shade and the grass beyond;

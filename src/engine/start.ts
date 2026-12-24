@@ -17,11 +17,11 @@ export function start(canvas: HTMLCanvasElement): Promise<unknown> {
       ),
     (e: unknown) => {
       console.error(e);
-      const msg = document.getElementById("msg");
-      if (!msg) return;
-      msg.textContent = `Mesin game gagal dimuat. Periksa koneksi lalu muat ulang halaman.`;
-      msg.hidden = false;
-      msg.classList.add("bad");
+      const galat = document.getElementById("galat");
+      if (!galat) return;
+      galat.textContent =
+        "Mesin game gagal dimuat. Periksa koneksi lalu muat ulang halaman.";
+      document.getElementById("muat")?.classList.add("rusak");
     },
   ));
 }

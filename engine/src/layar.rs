@@ -1,22 +1,25 @@
 //! Draws the ride: rider, road, hillside, sea and sky, then a camera's worth of blur, glow and grain. WebGPU, no libraries.
 use crate::armada::ARMADA;
-use crate::build::hero::Hero;
 use crate::car::wagon;
-use crate::chassis::{FLOATS as FLOATS_H, Look, Motor, Sikap};
+use crate::chassis::{FLOATS as FLOATS_H, Motor, Sikap};
 use crate::debu::Debu;
 use crate::fx::{MS, NM, NP, PS};
-use crate::game::{Kamera, Lawan, Ride, Root, View, hand};
+use crate::game::{Kamera, Lawan, Ride, Root, View};
 use crate::gpu::*;
 use crate::js;
 use crate::juru::*;
 use crate::light::{CARS, SOFT, Soft, Titik};
 use crate::loose::{FLOATS, Loose, MOST, Rupa, cone, shades, shape};
 use crate::math::*;
+use crate::mobil::{self, HATCH, MPV, Ukuran as Mobil};
+use crate::mutu::Mutu;
 use crate::noise::NOISE;
+use crate::orang;
 use crate::panggung::{Bahan, Benda, Panggung};
 use crate::rocks::KINDS;
-use crate::see::{CAP, KATA, See};
-use crate::tumble::Batang;
+use crate::see::{CAP, Jarak, KELUAR, Mata, See, versi};
+use crate::tepi::Tepi;
+use crate::tubuh::TITIK;
 use crate::web::*;
 use crate::world::{Path, run};
 use js_sys::Object;
@@ -30,15 +33,15 @@ use web_sys::gpu_texture_usage as TU;
 use web_sys::*;
 
 const NEAR: f64 = 0.05;
+/// The distances at which things get plainer are meant for a picture this wide: one over the tangent of half its angle.
+const LENSA: f64 = 1.45;
 /// Numbers in the frame's own buffer, and after them the noise and the soft light.
 const FL: usize = 548;
 const FN: usize = FL * 4 + 4096 + SOFT * 16;
 /// The rider's own shadow map.
-const SR: u32 = 2048;
-const LOOK: [Look; 2] = [
-    Look { paint: [0.72, 0.70, 0.62], who: 0.0, shirt: [0.028, 0.108, 0.134], shell: [0.66, 0.61, 0.5], stripe: 0.0, trim: [0.03, 0.052, 0.085] },
-    Look { paint: [0.53, 0.032, 0.016], who: 1.0, shirt: [0.27, 0.075, 0.042], shell: [0.6, 0.56, 0.47], stripe: 0.0, trim: [0.26, 0.045, 0.022] },
-];
+const MOBIL: [&Mobil; 2] = [&MPV, &HATCH];
+/// Up to which distance the two cars are drawn finely.
+const HALUS: f64 = 30.0;
 
 // ---------- matrices
 fn cam_mat(k: &Kamera, fx: f64, fy: f64, jx: f64, jy: f64) -> M16 {
@@ -74,7 +77,6 @@ struct Setelan {
     motes: bool,
     ao: bool,
     ns: bool,
-    all: f64,
     cut: Option<[u32; 4]>,
 }
 /// How long the graphics card and the script took, and how much was drawn.
@@ -96,7 +98,11 @@ struct Pewaktu {
 struct Pipa {
     rider: usize,
     rider_s: usize,
-    glass: usize,
+    /// The cars: whole, fading from one form to the other, in the shade map, and their windows.
+    mobil: usize,
+    pudar: usize,
+    mobil_s: usize,
+    kaca: usize,
     sky: usize,
     dust: usize,
     wires: usize,
@@ -185,8 +191,10 @@ pub struct Perender {
     pub dbg: Option<f64>,
     /// For looking at a car from close by in a test: eye, aim, opening, and whether from the other rider's. Places measured from the car, x right, y ahead, z up.
     pub eye: Option<(V3, V3, f64, bool)>,
+    pub mutu: Mutu,
     path: Rc<Path>,
-    things: Rc<Vec<Batang>>,
+    /// What stands beside the road and stops a car.
+    pub tepi: Rc<Tepi>,
     sun: V3,
     sun_e: V3,
     ns: f64,
@@ -197,7 +205,9 @@ pub struct Perender {
     pub debu: Debu,
     loose: Lepasan,
     gulls: Camar,
-    bodies: [[Geo; 2]; 2],
+    /// Whoever sits in them: who, fine and plain. The cars: whose, fine and plain, body and glass.
+    orang: [[Geo; 2]; 2],
+    mobil: [[[Geo; 2]; 2]; 2],
     car: Geo,
     rigs: Vec<Option<[Geo; 3]>>,
     // buffers
@@ -206,6 +216,7 @@ pub struct Perender {
     f_s: GpuBuffer,
     f_sm: GpuBuffer,
     h_b: [GpuBuffer; 2],
+    o_b: [GpuBuffer; 2],
     fx_p: GpuBuffer,
     fx_m: GpuBuffer,
     see: See,
@@ -216,6 +227,7 @@ pub struct Perender {
     sbg: [GpuBindGroup; 2],
     lbg: GpuBindGroup,
     rbg: [GpuBindGroup; 2],
+    obg: [GpuBindGroup; 2],
     dgl: GpuBindGroupLayout,
     pbgl: GpuBindGroupLayout,
     s_edge: GpuSampler,
@@ -243,6 +255,10 @@ pub struct Perender {
     a: Box<[f32; FL]>,
 }
 
+/// How much of a thing shows, in 128ths, as the shaders read it: 0 all of it. Below nothing: what the other form leaves.
+fn bagian(f: f32) -> u32 {
+    if f >= 1.0 { 0 } else { max(1.0, round(f.abs() as f64 * 127.0)) as u32 | if f < 0.0 { 128 } else { 0 } }
+}
 fn regex_jenis(k: &str) -> bool {
     // Prop, Misc and FarT cut themselves out while they are coloured in
     matches!(k, "fsMisc" | "fsProp" | "fsFarT")
@@ -263,8 +279,10 @@ fn dua<T>(mut f: impl FnMut(usize) -> Hasil<T>) -> Hasil<[T; 2]> {
 /// What the workers and the files have brought, ready to be put on the card.
 pub struct Isi {
     pub b: Bahan,
-    pub hero: Hero,
-    pub hb: Gudang,
+    pub orang: orang::Isi,
+    pub ob: Gudang,
+    pub mobil: mobil::Isi,
+    pub mb: Gudang,
     pub env: (u32, Gudang),
     pub tree: [GpuTexture; 2],
     pub ground: [GpuTexture; 2],
@@ -272,7 +290,18 @@ pub struct Isi {
     pub cliff: [GpuTexture; 2],
     pub prop: [GpuTexture; 2],
     pub art: GpuTexture,
+    /// Colours and relief of the two who drive.
+    pub kulit: GpuTexture,
     pub s_l: GpuSampler,
+}
+impl Isi {
+    /// Empties what the workers have brought.
+    fn buang(self) {
+        self.b.buang();
+        self.ob.buang();
+        self.mb.buang();
+        self.env.1.buang();
+    }
 }
 
 impl Perender {
@@ -285,6 +314,7 @@ impl Perender {
         path: Rc<Path>,
         ts: bool,
         r11: bool,
+        mutu: Mutu,
     ) -> Hasil<Perender> {
         let k = &kartu;
         let b = &isi.b;
@@ -306,14 +336,13 @@ impl Perender {
             motes: !tanya.is("motes", "0"),
             ao: !tanya.is("ao", "0"),
             ns: !tanya.is("ns", "0"),
-            all: tanya.num("all", 0.0),
             cut: tanya
                 .get("cut")
                 .filter(|_| step)
                 .and_then(|c| c.split(',').map(|x| x.trim().parse().ok()).collect::<Option<Vec<u32>>>()?.try_into().ok()),
         };
         let skip = tanya.get("skip").filter(|s| step && !s.is_empty()).map(|s| js_sys::RegExp::new(&s, ""));
-        let things = Rc::new(b.things());
+        let tepi = Rc::new(Tepi::baru(&path, b.things(), &b.rails()));
         let mut p = Panggung::new(k, b, &path, |n| skip.as_ref().is_some_and(|r| r.test(n)))?;
         let sky_t = k.e9(&b.wb.iris(w.sky, 256 * 128 * 4), 256, 128, 1, "2d")?;
         let (layers, env) = (isi.env.0 * 6, &isi.env.1);
@@ -321,8 +350,8 @@ impl Perender {
         // ---------- targets
         let glow = if r11 { "rg11b10ufloat" } else { HDR };
         let t = |w: u32, h: u32, f: &str| k.tekstur(w, h, f, SASARAN);
-        let sh_r = t(SR * 2, SR, DEPTH)?;
-        let maps = |_| t(SW as u32, SW as u32, DEPTH);
+        let sh_r = t(mutu.peta * 2, mutu.peta, DEPTH)?;
+        let maps = |_| t(mutu.peta, mutu.peta, DEPTH);
         let (sh_w, sh_n) = (dua(maps)?, dua(maps)?);
         let gpu = crate::web::window().navigator().gpu();
         let mut fmt = JsValue::from(gpu.get_preferred_canvas_format()).as_string().unwrap_or_default();
@@ -397,15 +426,22 @@ impl Perender {
         let lbg = k.ikat(&lgl, [(0, res(&f_s)), (2, (&s_w).into()), (18, arr(&isi.tree[0])?.into())]);
         let rbgl = k.denah([b_storage(0)])?;
         let h_b = dua(|_| k.kosong(FLOATS_H * 4, BU::STORAGE | BU::COPY_DST))?;
+        let o_b = dua(|_| k.kosong(orang::FLOATS * 4, BU::STORAGE | BU::COPY_DST))?;
         let rbg = [&h_b[0], &h_b[1]].map(|b| k.ikat(&rbgl, [(0, res(b))]));
+        let ogl = k.denah([b_storage(0), b_array(1)])?;
+        let kulit = arr(&isi.kulit)?;
+        let obg = [&o_b[0], &o_b[1]].map(|b| k.ikat(&ogl, [(0, res(b)), (1, (&kulit).into())]));
         let dgl = k.denah([b_depth(0), b_tex(1), b_tex(2), b_tex(3)])?;
         let pbgl = k.denah([b_buffer(0), b_sampler(1), b_tex(2), b_tex(3), b_tex(4), b_depth(5), b_tex(6)])?;
 
         let common = include_str!("shader/common.wgsl");
         let sea = bersiap(w)?;
-        let m = |c: &str, l: &str| k.modul(&c.replace("const GLOOM=.084;", &format!("const GLOOM={};", tetap(nz(run().gloom, 0.084), 3))), l);
+        let gloom = format!("const GLOOM={};", tetap(nz(run().gloom, 0.084), 3));
+        let common = common.replace("const GLOOM=.084;", &gloom).replace("const HEMAT=false;", &format!("const HEMAT={};", mutu.hemat));
+        let m = |c: &str, l: &str| k.modul(c, l);
         let world_m = m(&format!("{common}{sea}"), "world");
-        let hero_m = m(&format!("{common}{sea}{}", include_str!("shader/hero.wgsl")), "hero");
+        let orang_m = m(&format!("{common}{sea}{}", include_str!("shader/orang.wgsl")), "people");
+        let mobil_m = m(&format!("{common}{sea}{}", include_str!("shader/mobil.wgsl")), "mobil");
         let cut = |a: &str| common.find(a).unwrap_or(0);
         let ign = &common[cut("fn ign")..cut("fn noiseT")];
         let post_m = m(&format!("{}{}{ign}", &common[..cut("@group(0)")], include_str!("shader/post.wgsl")), "post");
@@ -413,10 +449,15 @@ impl Perender {
 
         let vb = lapis(48, false, &[BASE[0], BASE[1], BASE[2], (5, 40, "float16x4")]);
         let ib0 = lapis(40, false, &BASE);
-        let ib1 = lapis(28, true, &[(3, 0, "float32x4"), (4, 16, "unorm8x4"), (5, 20, "float16x4")]);
-        let cb1 = lapis(28, true, &[(3, 0, "float32x4"), (4, 16, "unorm8x4")]);
+        let ib1 = lapis(KELUAR * 4, true, &[(3, 0, "float32x4"), (4, 16, "unorm8x4"), (5, 20, "float16x4"), (6, 28, "float32")]);
+        let cb1 = lapis(KELUAR * 4, true, &[(3, 0, "float32x4"), (4, 16, "unorm8x4"), (6, 28, "float32")]);
         let cb2 = lapis(8, false, &[(5, 0, "float16x4")]);
-        let hvb = lapis(48, false, &[BASE[0], BASE[1], BASE[2], (3, 40, "uint8x4"), (4, 44, "unorm8x4")]);
+        let ovb = lapis(
+            orang::SUDUT,
+            false,
+            &[(0, 0, "snorm16x4"), (1, 8, "snorm16x2"), (2, 12, "unorm16x2"), (3, 16, "uint8x4"), (4, 20, "unorm8x4"), (5, 24, "uint8x4")],
+        );
+        let mvb = lapis(mobil::SUDUT, false, &[(0, 0, "snorm16x4"), (1, 8, "snorm16x2"), (2, 12, "uint8x4")]);
         let lvb1 = lapis(FLOATS * 4, true, &[0, 1, 2, 3, 4].map(|i| (3 + i, i * 16, "float32x4")));
         let gvb = lapis(32, true, &[(3, 0, "float32x4"), (4, 16, "float32x4")]);
         let ib = [&ib0, &ib1];
@@ -430,8 +471,17 @@ impl Perender {
         let warna = |f: &str| js!(format: f);
         let campur = |f: &str, color: Object, alpha: Object| js!(format: f, blend: js!(color: color, alpha: alpha));
         let tg = [warna(HDR), warna(HDR)];
-        let (l_b, l_br, l_s, l_sr, l_l, l_f, l_p) =
-            (k.pl(&[&bgl]), k.pl(&[&bgl, &rbgl]), k.pl(&[&sbgl]), k.pl(&[&sbgl, &rbgl]), k.pl(&[&lgl]), k.pl(&[&fgl, &dgl]), k.pl(&[&pbgl]));
+        let (l_b, l_br, l_bo, l_s, l_sr, l_so, l_l, l_f, l_p) = (
+            k.pl(&[&bgl]),
+            k.pl(&[&bgl, &rbgl]),
+            k.pl(&[&bgl, &ogl]),
+            k.pl(&[&sbgl]),
+            k.pl(&[&sbgl, &rbgl]),
+            k.pl(&[&sbgl, &ogl]),
+            k.pl(&[&lgl]),
+            k.pl(&[&fgl, &dgl]),
+            k.pl(&[&pbgl]),
+        );
         let o = Pesanan::default();
         let keep = || faktor("zero", "one");
         let over = || faktor("one", "one-minus-src-alpha");
@@ -490,9 +540,12 @@ impl Perender {
         let adapt = pp("adapt", HDR, "vs", None);
         let glass = [campur(HDR, over(), keep()), js!(format: HDR, writeMask: 0)];
         let x = Pipa {
-            rider: o.buat(k, &l_br, &hero_m, "vsHero", Some("fsHero"), &[&hvb], ds(), &tg),
-            rider_s: o.buat(k, &l_sr, &hero_m, "vsHeroS", None, &[&hvb], sh(), &[]),
-            glass: o.buat(k, &l_br, &hero_m, "vsHero", Some("fsGlass"), &[&hvb], Some(uji_dalam("greater", false)), &glass),
+            rider: o.buat(k, &l_bo, &orang_m, "vsOrang", Some("fsOrang"), &[&ovb], ds(), &tg),
+            rider_s: o.buat(k, &l_so, &orang_m, "vsOrangS", None, &[&ovb], sh(), &[]),
+            mobil: o.buat(k, &l_br, &mobil_m, "vsMobil", Some("fsMobil"), &[&mvb], ds(), &tg),
+            pudar: o.buat(k, &l_br, &mobil_m, "vsMobil", Some("fsPudar"), &[&mvb], ds(), &tg),
+            mobil_s: o.buat(k, &l_sr, &mobil_m, "vsMobilS", None, &[&mvb], sh(), &[]),
+            kaca: o.buat(k, &l_br, &mobil_m, "vsMobil", Some("fsKaca"), &[&mvb], Some(uji_dalam("greater", false)), &glass),
             sky: o.buat(k, &l_b, &world_m, "vsSky", Some("fsSky"), &[], Some(uji_dalam("equal", false)), &tg),
             dust,
             wires,
@@ -522,8 +575,9 @@ impl Perender {
             adapt,
         };
         // ---------- what moves: the cars with whoever sits in them, the others on the road, stones and cones, gulls
-        let potong = |m: &crate::build::hero::Potong| k.geo(&isi.hb, m.off, m.n, 48, m.ioff, m.ni);
-        let bodies = dua(|i| dua(|g| potong(&isi.hero[i][g])))?;
+        let orang = dua(|i| dua(|l| k.geo_potong(&isi.ob, &isi.orang.bentuk[i][l], orang::SUDUT)))?;
+        let mata = isi.orang.titik.map(|t| mul(add(t[TITIK], t[TITIK + 1]), 0.5));
+        let mobil = dua(|i| dua(|l| dua(|g| k.geo_potong(&isi.mb, &isi.mobil[i][l][g], mobil::SUDUT))))?;
         let made =
             |(v, i): (Vec<f32>, Vec<u32>)| -> Hasil<Geo> { Ok(Geo { vb: k.buf(&v, BU::VERTEX)?, ib: k.buf(&i, BU::INDEX)?, n: i.len() as u32 }) };
         let car = made(wagon(false))?;
@@ -558,29 +612,33 @@ impl Perender {
         } else {
             None
         };
-        say("Menyiapkan tampilan", false);
-        muat.mark("Menyiapkan tampilan");
-        let pipa = o.jadi().await?;
+        muat.phase("Menyiapkan tampilan", DITATA);
+        // all of it lies on the card now
+        let (sun, sun_e, ns) = (w.sun, w.sunE, w.ns as f64);
+        isi.buang();
+        let pipa = o.jadi(|k| muat.sampai(mix(DITATA, DISIAPKAN, k))).await?;
         Ok(Perender {
             q,
             stats: Rc::default(),
             no: None,
             dbg: None,
             eye: None,
-            things,
-            sun: w.sun,
-            sun_e: w.sunE,
-            ns: w.ns as f64,
+            mutu,
+            tepi,
+            sun,
+            sun_e,
+            ns,
             wide: Bayang::new(&p.world, two(&sh_w)?, true),
             fine: Bayang::new(&p.world, two(&sh_n)?, false),
             v_r: lihat(&sh_r)?,
             p,
-            motor: LOOK.map(|l| Motor::new(path.clone(), l)),
+            motor: [0, 1].map(|i| Motor::new(path.clone(), MOBIL[i], i, mata[i])),
             soft,
             debu: Debu::default(),
             loose,
             gulls: camar(k, &path)?,
-            bodies,
+            orang,
+            mobil,
             car,
             rigs,
             f_b,
@@ -588,15 +646,17 @@ impl Perender {
             f_s,
             f_sm,
             h_b,
+            o_b,
             fx_p: k.kosong(NP * PS * 4, BU::VERTEX | BU::COPY_DST)?,
             fx_m: k.kosong(NM * MS * 4, BU::VERTEX | BU::COPY_DST)?,
             see: See::default(),
-            see_vb: k.kosong(CAP * KATA * 4, BU::VERTEX | BU::COPY_DST)?,
+            see_vb: k.kosong(CAP * KELUAR * 4, BU::VERTEX | BU::COPY_DST)?,
             bg,
             fbg,
             sbg,
             lbg,
             rbg,
+            obg,
             dgl,
             pbgl,
             s_edge,
@@ -759,28 +819,36 @@ impl Perender {
     }
     // ---------- pose: the two cars with whoever sits in them (chassis.rs), and what becomes of the player's in a crash (tumble.rs)
     fn pose(&mut self, g: &mut Ride, v: &View, dt: f64) {
-        g.topple(v, &self.things, None);
         let sim = g.fall.as_ref().and_then(|f| f.sim.as_ref());
-        self.pose_one(0, &Sikap { r: &v.r, life: &v.life, sim, depth: v.depth, v: v.v, t: v.t }, dt);
+        self.pose_one(0, &Sikap { r: &v.r, life: &v.life, sim, rusak: sim.map_or(&g.rusak, |s| &s.rusak), depth: v.depth, v: v.v, t: v.t }, dt);
     }
-    fn pose_mate(&mut self, m: &Lawan, dt: f64) {
-        self.pose_one(1, &Sikap { r: &m.r, life: &m.life, sim: None, depth: m.depth, v: m.v, t: m.t }, dt);
+    fn pose_mate(&mut self, g: &Ride, m: &Lawan, dt: f64) {
+        let Some(r) = g.mate.as_ref().map(|m| &m.r) else { return };
+        let sim = r.fall.as_ref().and_then(|f| f.sim.as_ref());
+        self.pose_one(1, &Sikap { r: &m.r, life: &m.life, sim, rusak: sim.map_or(&r.rusak, |s| &s.rusak), depth: m.depth, v: m.v, t: m.t }, dt);
     }
     fn pose_one(&mut self, i: usize, v: &Sikap, dt: f64) {
         let m = &mut self.motor[i];
         let car = m.pose(v, dt);
-        m.data[14 * 2 * 16 + 5 * 4 + 3] = v.r.u as f32;
         self.kartu.tulis(&self.h_b[i], 0, &m.data);
-        self.soft.body(i, &car);
+        self.kartu.tulis(&self.o_b[i], 0, &m.orang);
+        self.soft.body(i, &car, m.ukuran);
     }
     pub fn smoke(&mut self, g: &mut Ride, cur: &View, dt: f64) {
         self.pose(g, cur, dt);
         let mate = self.on("MATE");
         self.debu.smoke(g, cur, &self.motor[0].spots, mate, dt);
     }
-    fn eyed(&self, cur: &mut View) {
+    fn eyed(&self, g: &Ride, cur: &mut View) {
         let Some((at, to, fov, mate)) = self.eye.filter(|_| self.q.step) else { return };
-        let m = cur.mate.as_ref().filter(|_| mate).map_or(cur.r.m, |m| m.r.m);
+        let mut m = cur.mate.as_ref().filter(|_| mate).map_or(cur.r.m, |m| m.r.m);
+        let r = g.mate.as_ref().filter(|_| mate).map_or(g, |m| &m.r);
+        if let Some(q) = r.fall.as_ref().and_then(|f| f.sim.as_ref()).map(|s| s.matrix()) {
+            // a wreck is looked at from beside it, however it lies
+            let l = nz(hypot(&[q[4], q[5]]), 1.0);
+            let (x, y) = (q[4] / l, q[5] / l);
+            m = [y, -x, 0.0, 0.0, x, y, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, q[12], q[13], q[14], 1.0];
+        }
         let p = |a: V3| [0, 1, 2].map(|i| m[12 + i] + m[i] * a[0] + m[4 + i] * a[1] + m[8 + i] * a[2]);
         let c = p(at);
         let d = sub(p(to), c);
@@ -803,7 +871,7 @@ impl Perender {
         if self.s.is_none() {
             return Ok(());
         }
-        self.eyed(&mut cur);
+        self.eyed(g, &mut cur);
         let t0 = kini();
         let first = self.prev.is_none();
         if first {
@@ -847,6 +915,8 @@ impl Perender {
         let (lx, eye, ns) = (set.lx, set.eye, set.ns);
         let (fine_m, wide_m) = (self.fine.m, self.wide.m);
         self.put32(208, &fine_m);
+        let (gw, gn) = (self.wide.geser(&self.path, s), self.fine.geser(&self.path, s));
+        self.put(192, &[gw[0], gw[1], gn[0], gn[1]]);
         self.put(224, &[0.024 / (2.0 * NH), 0.02 / (2.0 * NV), 0.00022, if ns { 1.0 } else { 0.0 }]);
         self.put32(64, &wide_m);
         self.put(80, &cur.r.m);
@@ -867,13 +937,20 @@ impl Perender {
             e[0], e[1], e[2], down,
             rw, rh, 1.0 / rw, 1.0 / rh,
         ]);
-        let lee = fallen.is_some_and(|(_, off)| off > 6.0);
+        let lee = fallen.map_or(0.0, |(_, off)| sst(1.5, 6.0, off));
         let falls = g.fall.is_some();
         let mt = cur.mate.clone().filter(|_| self.on("MATE")); // the rival, when he can be seen
-        let wider = if hand() > 0 { max(1.0, tan((c.fov * PI) / 360.0) / 0.625) } else { 1.0 };
-        let body_at = |r: &Root| if hypot(&[0, 1, 2].map(|i| r.m[12 + i] - c.c[i])) * wider < 16.0 { 0 } else { 1 };
-        let mb = mt.as_ref().map_or(0, |m| body_at(&m.r));
-        let me = if self.on("FEWER") && !falls { body_at(&cur.r) } else { 0 };
+        // how finely each of the two cars is drawn: which form and how much of it shows, twice while one gives way to the other
+        let rupa = {
+            let to = Jarak { to: vec![HALUS, 1e9], thin: 0.0 };
+            let lens = fx / LENSA;
+            let bentuk = |p: V3| match self.mutu.mobil {
+                0 => versi(&to, hypot(&sub(p, c.c)) / lens, 0.5, &self.mutu),
+                l => [Some((l, 1.0)), None],
+            };
+            let own = fallen.map_or(cur.r.p, |(p, _)| p);
+            [bentuk(own), mt.as_ref().map_or([None; 2], |m| bentuk(m.r.p))]
+        };
         let set = &self.q;
         let (dbg, lens, wr, haze, shp) = (self.dbg.unwrap_or(set.dbg), set.lens, set.wr, set.haze, set.shp);
         let steady = if set.step { 0.0 } else { 1.0 };
@@ -975,7 +1052,7 @@ impl Perender {
         }
         self.kartu.tulis(&self.f_s, 0, &self.a[..]);
         match &mt {
-            Some(m) => self.pose_mate(m, min(dt, 0.05)),
+            Some(m) => self.pose_mate(g, m, min(dt, 0.05)),
             None => self.motor[1].fresh = true,
         }
         self.smoke(g, &cur, min(dt, 0.05) * slow);
@@ -1013,8 +1090,8 @@ impl Perender {
                 let load = if clear { "clear" } else { "load" };
                 let k =
                     e.begin_render_pass(&sebagai(js!(colorAttachments: js_sys::Array::new(), depthStencilAttachment: dalam(v, 1.0, load, "store"))))?;
-                let mut j = Juru { k: &k, see: &mut self.see, vb: &self.see_vb, tris: 0.0, all: self.q.all, lee, kept: None };
-                m.shade(&mut j, &self.p, &self.path, &alat);
+                let mut j = Juru { k: &k, see: &mut self.see, vb: &self.see_vb, tris: 0.0, mata: None, lee, kept: None };
+                m.shade(&mut j, &self.p, &alat);
                 k.end();
             }
         }
@@ -1026,24 +1103,27 @@ impl Perender {
                 2,
                 3,
             )))?;
-            let body = &self.bodies[1][0];
-            k.set_pipeline(&self.pipa[self.x.rider_s]);
             for i in 0..1 + mt.is_some() as usize {
-                k.set_viewport((SR * i as u32) as f32, 0.0, SR as f32, SR as f32, 0.0, 1.0);
+                k.set_viewport((self.mutu.peta * i as u32) as f32, 0.0, self.mutu.peta as f32, self.mutu.peta as f32, 0.0, 1.0);
                 k.set_bind_group(0, Some(&self.sbg[i]));
+                // the same form as in the picture, or its own shade would cut through it
+                let bentuk = rupa[i].iter().flatten().max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()));
+                let l = bentuk.map_or(1, |b| b.0);
+                let (body, orang) = (&self.mobil[i][l][0], &self.orang[i][l]);
+                k.set_pipeline(&self.pipa[self.x.mobil_s]);
                 k.set_bind_group(1, Some(&self.rbg[i]));
-                mesh(&k, body);
+                mesh16(&k, body);
                 k.draw_indexed(body.n);
+                k.set_pipeline(&self.pipa[self.x.rider_s]);
+                k.set_bind_group(1, Some(&self.obg[i]));
+                mesh16(&k, orang);
+                k.draw_indexed(orang.n);
             }
             k.end();
         }
         let t2 = kini();
         self.see.camera(c.c, c.r, c.u, c.f, fx, fy, rh);
-        // what is drawn lies ahead of the rider. a camera turned round to look back needs what lies behind him instead, and in between both
-        let hd = self.path.at(s).h;
-        let ahead = c.f[0] * sin(hd) + c.f[1] * cos(hd);
-        let rear = if ahead < 0.65 { 550.0 } else { max(22.0, 12.0 + hypot(&[c.c[0] - cur.r.p[0], c.c[1] - cur.r.p[1]])) };
-        let front = if ahead < -0.55 { 65.0 } else { 1e9 };
+        let mata = Mata { c: c.c, lens: fx / LENSA, px: fx * rw / 2.0, mutu: self.mutu };
         let sz = self.s.as_ref().unwrap_throw();
         let on = |n: &str| !self.no.as_ref().is_some_and(|r| r.test(n));
         let tris;
@@ -1054,40 +1134,59 @@ impl Perender {
                 k.set_scissor_rect(x, y, w, h);
             }
             k.set_bind_group(0, Some(bg));
-            let mut j = Juru { k: &k, see: &mut self.see, vb: &self.see_vb, tris: 0.0, all: self.q.all, lee, kept: None };
-            let hero = |j: &mut Juru, p: usize, what: &Geo, q: &GpuBindGroup| {
-                k.set_pipeline(&self.pipa[p]);
-                k.set_bind_group(1, Some(q));
-                mesh(&k, what);
-                k.draw_indexed(what.n);
-                j.tris += what.n as f64 / 3.0;
+            let mut j = Juru { k: &k, see: &mut self.see, vb: &self.see_vb, tris: 0.0, mata: Some(mata), lee, kept: None };
+            // part: 0 the body with whoever sits in it, 1 the windows
+            let mobil = |j: &mut Juru, i: usize, part: usize| {
+                k.set_bind_group(0, Some([bg, bg_m][i]));
+                k.set_bind_group(1, Some(&self.rbg[i]));
+                for (l, f) in rupa[i].into_iter().flatten() {
+                    let what = &self.mobil[i][l][part];
+                    k.set_pipeline(
+                        &self.pipa[if part == 1 {
+                            self.x.kaca
+                        } else if f < 1.0 {
+                            self.x.pudar
+                        } else {
+                            self.x.mobil
+                        }],
+                    );
+                    mesh16(&k, what);
+                    banyak(&k, what.n, 1, 0, bagian(f));
+                    j.tris += what.n as f64 / 3.0;
+                }
+                if part == 0 {
+                    k.set_pipeline(&self.pipa[self.x.rider]);
+                    k.set_bind_group(1, Some(&self.obg[i]));
+                    for (l, f) in rupa[i].into_iter().flatten() {
+                        let what = &self.orang[i][l];
+                        mesh16(&k, what);
+                        banyak(&k, what.n, 1, 0, bagian(f));
+                        j.tris += what.n as f64 / 3.0;
+                    }
+                }
+                k.set_bind_group(0, Some(bg));
             };
             if on("RIDER") {
-                hero(&mut j, self.x.rider, &self.bodies[me][0], &self.rbg[0]);
+                mobil(&mut j, 0, 0);
             }
             if mt.is_some() {
-                k.set_bind_group(0, Some(bg_m));
-                hero(&mut j, self.x.rider, &self.bodies[mb][0], &self.rbg[1]);
-                k.set_bind_group(0, Some(bg));
+                mobil(&mut j, 1, 0);
             }
+            let rigs_to = Jarak { to: vec![60.0, 165.0, 1e9], thin: 0.0 };
             if on("CAR") {
                 for (i, a) in cur.cars.iter().enumerate() {
-                    let d = hypot(&[a.p[0] - c.c[0], a.p[1] - c.c[1]]) * (c.fov / 60.0);
-                    let l = if d < 46.0 {
-                        0
-                    } else if d < 126.0 {
-                        1
-                    } else {
-                        2
-                    };
-                    let (p, car) = match &self.rigs[a.jenis] {
-                        Some(r) => (self.x.rig, &r[l]),
-                        None => (self.x.car, &self.car),
+                    let d = hypot(&sub(a.p, c.c)) / mata.lens;
+                    let (p, l) = match &self.rigs[a.jenis] {
+                        Some(r) => (self.x.rig, versi(&rigs_to, d, 0.5, &self.mutu).map(|v| v.map(|(l, f)| (&r[l], f * a.muncul as f32)))),
+                        None => (self.x.car, [Some((&self.car, 1.0)), None]),
                     };
                     k.set_pipeline(&self.pipa[p]);
-                    mesh(&k, car);
-                    banyak(&k, car.n, 1, 0, i as u32);
-                    j.tris += car.n as f64 / 3.0;
+                    for (car, f) in l.into_iter().flatten() {
+                        mesh(&k, car);
+                        // which car it is, and above that how much of it shows
+                        banyak(&k, car.n, 1, 0, i as u32 | bagian(f) << 4);
+                        j.tris += car.n as f64 / 3.0;
+                    }
                 }
             }
             if self.loose.l.n > 0 && on("LOOSE") {
@@ -1106,16 +1205,14 @@ impl Perender {
             k.draw_with_instance_count(39, self.gulls.n + self.gulls.own);
 
             let world = &self.p.world;
-            let span = |w: &Benda| (s - max(w.back, min(w.far, rear)), s + min(w.far, front));
-            let seen = |w: &Benda| on(&w.name).then(|| span(w));
-            let mut crowns = Tajuk { world, pipa: &self.pipa, span: &seen, s, l: None };
+            let mut crowns = Tajuk { world, pipa: &self.pipa, on: &on, l: None };
             let early = run().crowns.is_empty() || run().crowns.iter().any(|c| s >= c[0] && s < c[1]);
             if early {
                 crowns.potong(&mut j);
             }
             if !self.p.cliffs.is_empty() && on("CLIFF") {
                 k.set_pipeline(&self.pipa[self.x.cliff]);
-                j.cliffs(&self.p.cliffs, s - max(30.0, rear), s + min(800.0, front + 14.0), s);
+                j.cliffs(&self.p.cliffs);
             }
             let mut lp = usize::MAX;
             for w in world {
@@ -1130,21 +1227,19 @@ impl Perender {
                     lp = w.p;
                     k.set_pipeline(&self.pipa[lp]);
                 }
-                let (a, b) = span(w);
-                j.draw(w, a, b, Untuk::Gambar, s);
+                j.draw(w);
             }
             crowns.gambar(&mut j);
             if on("SKY") {
                 k.set_pipeline(&self.pipa[self.x.sky]);
                 k.draw(3);
             }
-            if mt.is_some() {
-                k.set_bind_group(0, Some(bg_m));
-                hero(&mut j, self.x.glass, &self.bodies[mb][1], &self.rbg[1]);
-                k.set_bind_group(0, Some(bg));
-            }
-            if on("RIDER") {
-                hero(&mut j, self.x.glass, &self.bodies[me][1], &self.rbg[0]);
+            // whoever is farther away first
+            let far = |i: usize| hypot(&sub(if i == 0 { cur.r.p } else { mt.as_ref().map_or([1e9; 3], |m| m.r.p) }, c.c));
+            for i in if far(0) > far(1) { [0, 1] } else { [1, 0] } {
+                if if i == 0 { on("RIDER") } else { mt.is_some() } {
+                    mobil(&mut j, i, 1);
+                }
             }
             k.end();
             tris = j.tris;
@@ -1159,7 +1254,8 @@ impl Perender {
             k.end();
             Ok(())
         };
-        for (go, v, p) in [(on("HAZE"), &sz.vol, self.x.haze), (self.q.ao && on("CORNERS"), &sz.ao, self.x.ao)] {
+        let ao = self.q.ao && self.mutu.sudut;
+        for (go, v, p) in [(on("HAZE"), &sz.vol, self.x.haze), (ao && on("CORNERS"), &sz.ao, self.x.ao)] {
             if go {
                 let k = e.begin_render_pass(&sebagai(js!(colorAttachments: warna(&[v], "clear"))))?;
                 k.set_bind_group(0, Some(fbg));
@@ -1176,7 +1272,7 @@ impl Perender {
             ))?;
             k.set_bind_group(0, Some(fbg));
             k.set_bind_group(1, Some(&sz.dep_));
-            if self.q.ao {
+            if ao {
                 k.set_pipeline(&self.pipa[self.x.ao_up]);
                 k.draw(3);
             }
@@ -1260,7 +1356,7 @@ impl Perender {
         }
         let t3 = kini();
         if self.see.n > 0 {
-            self.kartu.tulis(&self.see_vb, 0, &self.see.out[..self.see.n * KATA]);
+            self.kartu.tulis(&self.see_vb, 0, &self.see.out[..self.see.n * KELUAR]);
             self.see.n = 0;
         }
         self.kartu.q.submit(&[e.finish()]);
@@ -1331,9 +1427,8 @@ async fn baca_waktu(ada: impl JsCast, b: GpuBuffer, busy: Rc<Cell<bool>>, stats:
 struct Tajuk<'a, 'b> {
     world: &'a [Benda],
     pipa: &'b [GpuRenderPipeline],
-    /// From where to where a thing is drawn, if at all.
-    span: &'b dyn Fn(&Benda) -> Option<(f64, f64)>,
-    s: f64,
+    /// Whether a thing is drawn at all.
+    on: &'b dyn Fn(&str) -> bool,
     /// What the first round drew, for each pipeline of the picture.
     l: Option<Vec<(usize, Vec<Tumpuk<'a>>)>>,
 }
@@ -1341,10 +1436,10 @@ impl<'a> Tajuk<'a, '_> {
     fn potong(&mut self, j: &mut Juru<'a>) {
         let l = self.l.insert(vec![]);
         for w in self.world {
-            if let Some((pz, (a, b))) = w.pz.zip((self.span)(w)) {
+            if let Some(pz) = w.pz.filter(|_| (self.on)(&w.name)) {
                 j.k.set_pipeline(&self.pipa[pz]);
                 j.kept = Some(vec![]);
-                j.draw(w, a, b, Untuk::Gambar, self.s);
+                j.draw(w);
                 l.push((w.p, j.kept.take().unwrap_or_default()));
             }
         }

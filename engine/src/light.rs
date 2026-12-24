@@ -1,6 +1,7 @@
 //! The soft light that reaches whatever moves on the road, and the shade its own body throws into it.
 //! Along the road stand points whose light was traced beforehand (probes in build/raise.rs): six colours each, one for every way a surface can face. Every picture, the light at each rider and car is blended from the points round it.
 use crate::math::*;
+use crate::mobil::Ukuran;
 use crate::world::{Path, crown};
 use std::rc::Rc;
 
@@ -68,10 +69,10 @@ impl Soft {
         a[o * 4 + 7] = (1.0 / (hs[1] - hs[0])) as f32;
         a[o * 4 + 11] = (s / 20.0) as f32;
     }
-    /// Called once a car stands where it stands: which = 0 the player's, 1 the rival's. m: from the car as it was built into the world.
-    pub fn body(&mut self, which: usize, m: &[f64; 16]) {
+    /// Called once a car stands where it stands: which = 0 the player's, 1 the rival's. m: from the car as it was built into the world. u: how big it is.
+    pub fn body(&mut self, which: usize, m: &[f64; 16], u: &Ukuran) {
         let w = |p: V3| [0, 1, 2].map(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]);
-        let c = w([0.0, 0.0, 0.55]);
+        let c = w([0.0, 0.0, 0.7]);
         let l = w([0.0, 0.0, 0.2]);
         let mut set = |o: usize, v: V3, x: f64| {
             for (a, b) in self.a[o..o + 4].iter_mut().zip([v[0], v[1], v[2], x]) {
@@ -79,11 +80,12 @@ impl Soft {
             }
         };
         let o = (DCK + which * 4) * 4;
-        set(o, l, 1.0);
-        set(o + 4, [m[0], m[1], m[2]], 0.78);
-        set(o + 8, [m[4], m[5], m[6]], 1.92);
-        set(o + 12, [m[8], m[9], m[10]], 0.0);
-        set((RND + which) * 4, c, 3.3);
+        let [half, long] = u.setengah;
+        set(o, l, u.sumbu);
+        set(o + 4, [m[0], m[1], m[2]], half - 0.05);
+        set(o + 8, [m[4], m[5], m[6]], long - 0.1);
+        set(o + 12, [m[8], m[9], m[10]], u.jejak);
+        set((RND + which) * 4, c, 3.4);
         self.p[which] = Some(c);
     }
     /// Everything of this picture. s: where along the road the rider is, and the other one if he is drawn. cars: their places and metres, up to CARS.

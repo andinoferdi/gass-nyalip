@@ -4,7 +4,7 @@ use crate::build::model::{Sifat, daftar, nama};
 use crate::build::raise::{Bentang, Dunia};
 use crate::gpu::*;
 use crate::math::*;
-use crate::see::{Heap, Sheet, balls, round_about};
+use crate::see::{Heap, Jarak, KATA, Kelompok, ROW, Sheet, balls, kelompok, round_about};
 use crate::tumble::Batang;
 use crate::web::Hasil;
 use crate::world::{Path, crown, place, run};
@@ -61,6 +61,10 @@ impl Bahan {
         o.w = w;
         o
     }
+    /// Empties the stores.
+    pub fn buang(&self) {
+        self.mesh.iter().map(|q| &q.2).chain([&self.wb, &self.pb]).for_each(Gudang::buang);
+    }
     fn put(&mut self, k: String, m: Bentang, b: &Gudang) {
         let q = (k.clone(), m, b.clone());
         match self.at.get(&k) {
@@ -87,6 +91,11 @@ impl Bahan {
     }
     pub fn pts_batu(&self, k: &str) -> Option<Vec<f32>> {
         self.batu.get(k).map(|m| self.pb.salin_f32(m.off, m.n * 10))
+    }
+    /// Where each module of the guardrail stands.
+    pub fn rails(&self) -> Vec<V3> {
+        let Some((_, q)) = self.w.inst.iter().find(|q| q.0 == "pagar") else { return vec![] };
+        self.wb.salin_f32(q.off, q.n * 7).chunks_exact(7).map(|f| [0, 1, 2].map(|i| f[i] as f64)).collect()
     }
     /// What a falling body can run into beside the road: trunks, poles, boulders as upright cylinders.
     pub fn things(&self) -> Vec<Batang> {
@@ -159,33 +168,66 @@ impl Bahan {
         })
     }
 }
+/// How much sooner than the last of a kind the first of them are left out.
+fn tipis(k: &str) -> f64 {
+    let on = |l: &[&str]| l.iter().any(|p| k.starts_with(p));
+    match () {
+        _ if rumput(k) || on(&["stone", "chip", "ilalang", "padi", "jagung", "singkong"]) => 0.5,
+        _ if on(&["bit", "bush", "shrub", "rock", "shard"]) => 0.35,
+        _ => 0.1,
+    }
+}
+/// How far the ground drawn with every so-manieth row lies from the true one at most, for every block of it.
+fn selisih(v: &[f32], rows: usize, cols: usize, stride: usize) -> Vec<f64> {
+    let at = |r: usize, c: usize| -> V3 { [0, 1, 2].map(|i| v[(r * cols + c) * 12 + i] as f64) };
+    let block = ROW * stride;
+    (0..(rows - 1).div_ceil(block))
+        .map(|b| {
+            let mut most = 0.0;
+            for r in b * block..((b + 1) * block).min(rows - 1) {
+                let a = r - r % stride;
+                let e = (a + stride).min(rows - 1);
+                let t = (r - a) as f64 / (e - a) as f64;
+                for c in 0..cols {
+                    let (p, q, x) = (at(a, c), at(e, c), at(r, c));
+                    most = max(most, hypot(&[0, 1, 2].map(|i| mix(p[i], q[i], t) - x[i])));
+                }
+            }
+            most
+        })
+        .collect()
+}
 /// Grass goes by g and a letter.
 fn rumput(k: &str) -> bool {
     matches!(k.as_bytes(), [b'g', b'A'..=b'E'])
 }
 
-/// The plainer the farther away: drawn up to so many metres.
-pub struct Tingkat {
-    pub geo: Geo,
-    pub to: f64,
-}
 pub enum Potongan {
     Sheet(Sheet),
     Heap(Heap),
 }
 /// Everything of one kind.
 pub struct Kawan {
-    pub buf: GpuBuffer,
     pub raw: Vec<u32>,
     pub ball: Vec<f32>,
     pub ni: usize,
-    /// How many of them stand before every fourth metre.
-    pub bins: Vec<u32>,
-    pub all: bool,
+    /// Those that stand together along the road.
+    pub grup: Vec<Kelompok>,
+    /// Far things that are drawn in one version and never left out for their distance, ready on the card.
+    pub buf: Option<GpuBuffer>,
 }
 impl Kawan {
-    pub fn bin(&self, s: f64) -> usize {
-        self.bins[clamp((s / 4.0).floor(), 0.0, self.bins.len() as f64 - 1.0) as usize] as usize
+    /// bins: how many of them stand before every fourth metre. Five of those make a group; without them it is so many in a row.
+    fn baru(raw: Vec<u32>, ball: impl Fn(&[u32]) -> Vec<f32>, bins: &[u32]) -> Kawan {
+        let ball = ball(&raw);
+        let ni = raw.len() / KATA;
+        let mut ends: Vec<usize> = bins.iter().step_by(5).map(|&b| b as usize).collect();
+        if bins.is_empty() {
+            ends.extend((0..ni).step_by(24));
+        }
+        ends.push(ni);
+        let grup = kelompok(&ball, ends);
+        Kawan { raw, ball, ni, grup, buf: None }
     }
 }
 /// One thing to draw: a stretch of ground, or all things of a kind.
@@ -193,16 +235,15 @@ pub struct Benda {
     pub name: String,
     pub geo: Geo,
     pub cut: Option<Potongan>,
-    /// Metres from one row of the ground to the next.
-    pub ds: Option<f64>,
-    pub distant: Option<(Sheet, GpuBuffer)>,
+    /// The same ground with fewer rows, and for every block of it how far the two lie apart at most, in metres.
+    pub distant: Option<(Sheet, GpuBuffer, Vec<f64>)>,
     pub inst: Option<Kawan>,
-    pub lod: Vec<Tingkat>,
+    /// Its versions from fine to plain, and how far each is drawn.
+    pub lod: Vec<Geo>,
+    pub jarak: Jarak,
     pub fs: &'static str,
     pub shadow: bool,
     pub near: bool,
-    pub far: f64,
-    pub back: f64,
     pub leaf: bool,
     /// Only for whoever falls off the outer edge.
     pub lee: bool,
@@ -219,15 +260,13 @@ impl Benda {
             name: name.into(),
             geo,
             cut: None,
-            ds: None,
             distant: None,
             inst: None,
             lod: vec![],
+            jarak: Jarak::default(),
             fs,
             shadow: false,
             near: false,
-            far: 0.0,
-            back: 0.0,
             leaf: false,
             lee: false,
             last: false,
@@ -243,12 +282,9 @@ pub struct Tebing {
     pub g: Rc<[Geo; 2]>,
     /// How many bytes of light each version has.
     pub nv: [u32; 2],
-    pub inst: Rc<GpuBuffer>,
+    pub raw: [u32; KATA],
     pub lb: Rc<GpuBuffer>,
-    pub i: u32,
     pub o: [f64; 4],
-    pub s: f64,
-    pub w: f64,
     pub at: [u32; 2],
 }
 pub struct Panggung {
@@ -493,8 +529,7 @@ impl Panggung {
                 if let Some(g) = m.grid {
                     let mut s = Sheet::new(g.rows, g.cols, g.flip, &v, DISTANT_STRIDE);
                     let i = std::mem::take(&mut s.index);
-                    q.distant = Some((s, kartu.buf(&i, BU::INDEX)?));
-                    q.ds = Some(g.ds);
+                    q.distant = Some((s, kartu.buf(&i, BU::INDEX)?, selisih(&v, g.rows, g.cols, DISTANT_STRIDE)));
                     if k == "terrL" {
                         outer = Some((v, g.rows, g.cols, g.ds));
                     }
@@ -505,8 +540,6 @@ impl Panggung {
             };
             q.near = k == "jembatan";
             q.shadow = strip || q.near;
-            q.far = if m.grid.is_some() { 550.0 } else { 200.0 };
-            q.back = if strip { 26.0 } else { 12.0 };
             self.world.push(q);
         }
         Ok(outer)
@@ -567,30 +600,25 @@ impl Panggung {
                 "fsRock"
             };
             let mut o = Benda::new(k, geo(k)?, fs);
-            o.far = b.reach(k);
-            o.back = match sifat {
-                Some(s) => s.back,
-                None if has(&["tree", "fir", "boul", "block", "crag"]) => 11.0,
-                None if begins(&["pole", "sign"]) => 6.0,
-                None => 3.0,
-            };
             o.shadow = !(rumput(k) || has(&["stone", "chip", "wires"]) || begins(&["far_"]));
             o.near = !(has(&["tree", "fir", "boul", "block", "crag", "pole", "car", "wires"]) || begins(&["far_"]));
             o.leaf = leaf;
+            o.lod.push(o.geo.clone());
             if let Some(st) = st.filter(|_| own || b.batu.contains_key(&nama(k, 1))) {
-                o.lod.push(Tingkat { geo: o.geo.clone(), to: st[0] });
                 for i in 0..st.len() {
-                    o.lod.push(Tingkat { geo: geo(&nama(k, i + 1))?, to: st.get(i + 1).copied().unwrap_or(o.far) });
+                    o.jarak.to.push(st[i]);
+                    o.lod.push(geo(&nama(k, i + 1))?);
                 }
             }
-            o.inst = Some(Kawan {
-                buf: kartu.buf(&raw, BU::VERTEX)?,
-                ball: balls(&raw, shapes.iter().map(|v| &v[..]), grass),
-                ni: raw.len() / 7,
-                raw,
-                bins: over.map_or_else(|| q.bins.clone(), |s| s.bins.clone()),
-                all: q.all,
-            });
+            o.jarak.to.push(b.reach(k));
+            o.jarak.thin = tipis(k);
+            let bins = over.map_or(&q.bins, |s| &s.bins);
+            let mut i = Kawan::baru(raw, |raw| balls(raw, shapes.iter().map(|v| &v[..]), grass), if q.all { &[] } else { bins });
+            if q.all && o.lod.len() == 1 {
+                let ready: Vec<u32> = i.raw.chunks_exact(KATA).flat_map(|r| r.iter().copied().chain([1f32.to_bits()])).collect();
+                i.buf = Some(kartu.buf(&ready, BU::VERTEX)?);
+            }
+            o.inst = Some(i);
             if !skip(k) {
                 self.world.push(o);
             }
@@ -667,27 +695,10 @@ impl Panggung {
                 }
                 let own = b.mesh(q).is_some();
                 let shapes: Vec<Vec<f32>> = (0..3).filter_map(|e| if own { b.pts(&nama(q, e)) } else { b.pts_batu(&nama(q, e)) }).collect();
-                let n = w.inst.as_ref().map_or(0, |i| i.bins.len());
-                let mut i = 0;
-                let bins = (0..n)
-                    .map(|b| {
-                        while i < l.len() && l[i].0[0] < b as f64 * 4.0 {
-                            i += 1;
-                        }
-                        i as u32
-                    })
-                    .collect();
+                let bins: Vec<u32> = (1..=(path.len / 4.0) as usize + 1).map(|b| l.partition_point(|p| p.0[0] < b as f64 * 4.0) as u32).collect();
                 let mut o = Benda::new(&format!("lee_{q}"), w.geo.clone(), w.fs);
-                o.lod = w.lod.iter().map(|l| Tingkat { geo: l.geo.clone(), to: l.to }).collect();
-                (o.far, o.back, o.leaf, o.lee) = (w.far, w.back, w.leaf, true);
-                o.inst = Some(Kawan {
-                    buf: kartu.buf(&raw, BU::VERTEX)?,
-                    ball: balls(&raw, shapes.iter().map(|v| &v[..]), rumput(q).then_some(true)),
-                    ni: l.len(),
-                    raw,
-                    bins,
-                    all: false,
-                });
+                (o.lod, o.jarak, o.leaf, o.lee) = (w.lod.clone(), w.jarak.clone(), w.leaf, true);
+                o.inst = Some(Kawan::baru(raw, |raw| balls(raw, shapes.iter().map(|v| &v[..]), rumput(q).then_some(true)), &bins));
                 self.world.push(o);
             }
         }
@@ -706,7 +717,7 @@ impl Panggung {
         let i = std::mem::take(&mut cut.index);
         let geo = Geo { vb: kartu.buf(&e, BU::VERTEX)?, ib: kartu.buf(&i, BU::INDEX)?, n: i.len() as u32 };
         let mut o = Benda::new("lee_terrL", geo, "fsTerr");
-        (o.cut, o.ds, o.far, o.back, o.lee) = (Some(Potongan::Sheet(cut)), Some(ds), 120.0, 26.0, true);
+        o.cut = Some(Potongan::Sheet(cut));
         self.world.push(o);
         Ok(())
     }
@@ -716,19 +727,16 @@ impl Panggung {
             let nv = [k, &far].map(|n| b.batu[n].n as u32 * 8);
             let g = Rc::new([b.geo_batu(kartu, k)?, b.geo_batu(kartu, &far)?]);
             let shapes = [k, &far].map(|n| b.pts_batu(n).unwrap_or_default());
-            let ball = balls(&b.wb.salin_u32(q.off, q.n * 7), shapes.iter().map(|v| &v[..]), None);
-            let inst = Rc::new(kartu.buf_js(&b.wb.iris(q.off, q.n * 28), BU::VERTEX)?);
+            let raw = b.wb.salin_u32(q.off, q.n * KATA);
+            let ball = balls(&raw, shapes.iter().map(|v| &v[..]), None);
             let lb = Rc::new(kartu.buf_js(&b.wb.iris(q.loff, q.llen), BU::VERTEX)?);
             for i in 0..q.n {
                 self.cliffs.push(Tebing {
                     g: g.clone(),
                     nv,
-                    inst: inst.clone(),
+                    raw: std::array::from_fn(|j| raw[i * KATA + j]),
                     lb: lb.clone(),
-                    i: i as u32,
                     o: std::array::from_fn(|j| ball[i * 4 + j] as f64),
-                    s: q.s[i],
-                    w: q.w,
                     at: [q.at[i], q.at[i] + nv[0]],
                 });
             }

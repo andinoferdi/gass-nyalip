@@ -5,12 +5,10 @@ The 5.2 km course goes from Dlodo past Tebing Sine and Kalibatur to Sine.
 On the first race, watch for falling rocks near the 4.2 km mark. They fall
 from one bank at a time, leaving the opposite lane open. The side can change
 when you retry. Supri adapts his target time to your best finish on later races.
-It's 17.10 WIB after a shower. Traffic keeps left, both hatchbacks are
+It's 17.17 WIB on 23 December after a shower. Traffic keeps left, both cars are
 right-hand drive and wet reflections leave tyre grip unchanged.
 
 The [road data](engine/src/jls_data.rs) lists the map and elevation sources.
-The physics test uses the recorded road's
-original curvature and gradients so it can still compare every sampled state.
 
 The game engine is written in Rust, compiled to WebAssembly and draws with
 WebGPU. The page around it is a Next.js app. The in-game text is in Indonesian.
@@ -32,24 +30,30 @@ You don't need Rust for this: the compiled engine is in the repository under
 `src/engine/pkg`. That is also why Vercel can build the project as it is, with
 the default settings for Next.js.
 
-The game builds the world in workers when the page opens. First load time depends on the device.
+The game builds the world in workers when the page opens. First load time depends
+on the device: the red bar shows how much is done. The race starts with the Gas
+button, Enter or any driving key.
 
 ## Controls
 
 | Key                   | What it does                                      |
 | --------------------- | ------------------------------------------------- |
 | Left, right (or A, D) | steer                                             |
-| Up (or W)             | full throttle                                     |
-| Space                 | slide: tap to tighten the line, hold to slow down |
+| Up (or W)             | throttle                                          |
+| Down (or S)           | brake, and reverse once the car stands            |
+| Space                 | handbrake                                         |
 | R                     | start over                                        |
+| M                     | sound on or off                                   |
+| P or Esc              | pause                                             |
 | C                     | film a clip                                       |
 | Q                     | switch between sharper graphics and smoother play |
 | X                     | HDR on or off, on a screen that has it            |
 | H                     | hide the texts                                    |
 | T                     | speed test                                        |
 
-On a phone, touch the left or right side to steer and the middle to slide. Let
-go for full throttle.
+A gamepad works too: stick, right trigger for the throttle, left trigger for the
+brake, A for the handbrake. On a phone the left thumb steers and the right thumb
+brakes or pulls the handbrake. The car accelerates by itself.
 
 ## Change the engine
 
@@ -68,42 +72,119 @@ together with your change. A machine without Rust stops the build when the two
 don't match, so an outdated engine is never published.
 
 `npm test` checks the compiled engine and runs the engine's own tests, which
-need Rust.
+need Rust. Before a pull request, also run `npm run lint`, and `cargo fmt` in
+`engine` if you changed the engine.
 
 ## How it is put together
 
-| Folder               | What is in it                                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------------------- |
-| `src/app`            | the page, the texts over the picture, the styles                                                    |
-| `src/engine`         | `start.ts` loads the compiled engine, `worker.ts` runs it in a worker, `pkg` is the compiled engine |
-| `engine/src`         | the game: road, ride, traffic, rival, camera, sound, on-screen numbers, clips and renderer          |
-| `engine/src/build`   | the code that makes every shape: car, drivers, cliffs, rocks, plants, poles, signs, land            |
-| `engine/src/shader`  | the WGSL shaders                                                                                    |
-| `engine/src/tes`     | the tests of the ride and the shapes                                                                |
-| `scripts/engine.mjs` | compiles the engine when its sources have changed                                                   |
-| `public/drive`       | textures, sky and sounds, with their sources in `credits.json`                                      |
-| `tests`              | the tests of what is shipped: compiled engine and assets                                            |
+| Folder                       | What is in it                                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `src/app`                    | the page, the texts over the picture, the styles                                                        |
+| `src/engine`                 | `start.ts` loads the compiled engine, `worker.ts` runs it in a worker, `pkg` is the compiled engine     |
+| `engine/src`                 | the game: road, ride, traffic, rival, camera, sound, on-screen numbers (`papan.rs`), clips and renderer |
+| `engine/src/build`           | the code that makes most shapes: traffic, cliffs, rocks, plants, poles, signs, land                     |
+| `engine/src/shader`          | the WGSL shaders                                                                                        |
+| `engine/src/tes`             | the tests of the ride and the shapes                                                                    |
+| `scripts/engine.mjs`         | compiles the engine when its sources have changed                                                       |
+| `scripts/mobil`              | the models of the two cars that race, as Blender scripts                                                |
+| `scripts/orang`              | the two drivers, as Blender scripts                                                                     |
+| `scripts/suara`              | the script that makes every sound file                                                                  |
+| `scripts/merek`              | the script that draws the logo                                                                          |
+| `public/drive`               | textures, sky and sounds, with their sources in `credits.json`                                          |
+| `public/muat`, `public/ikon` | the loading pictures, the app icons                                                                     |
+| `brand`                      | the logo (`logo`) and pictures for social media (`sosial`)                                              |
+| `docs/brand.md`              | colours, voice and rules for the logo, in Indonesian                                                    |
+| `tests`                      | the tests of what is shipped: compiled engine and assets                                                |
 
-No model files are used. The shapes are computed in Web Workers each time the
-page loads. The motor, insects, birdsong, scooter, fishing boat, rolling stones and distant conversation are
-synthesized with Web Audio. Other sounds, including the surf and gulls,
-use the recordings under `public/drive`.
+The two cars that race come from `public/drive/mobil.bin`. After a change in
+`scripts/mobil`, make that file again with Blender (it was made with 5.3):
+
+```
+blender -b --factory-startup -P scripts/mobil/kemas.py
+```
+
+All other shapes are computed in Web Workers each time the page loads.
+
+### The drivers
+
+`public/drive/orang.bin` and the four `orang_*.webp` hold both drivers. To make
+them again you need the [MPFB](https://extensions.blender.org/add-ons/mpfb/)
+add-on (2.0.18 was used) in Blender and the CC0 system assets of
+[MakeHuman](https://static.makehumancommunity.org), unpacked somewhere. Make
+`mobil.bin` first, because the drivers are seated in the cars:
+
+```
+ASET_MAKEHUMAN=<folder of the assets> blender -b -P scripts/orang/kemas.py
+```
+
+### The sounds
+
+`scripts/suara/olah.py` makes all 57 sound files. It needs numpy, ffmpeg and a
+folder with these CC0 recordings from [Freesound](https://freesound.org), each
+as `<number>.mp3` (the preview files were used):
+
+| Recordings                             | By             | Used for                              |
+| -------------------------------------- | -------------- | ------------------------------------- |
+| 183654                                 | dezoris        | both engines under load               |
+| 522221                                 | Nox_Sound      | an engine idling and let go           |
+| 697835                                 | conicity       | a gear that goes in                   |
+| 401556, 401557                         | GiocoSound     | a truck, an engine that stops         |
+| 516621                                 | chromakei      | motorbikes                            |
+| 371450                                 | redafs         | the telolet horn of trucks            |
+| 693388                                 | derjuli        | the surf                              |
+| 749659                                 | gnfritz        | cicadas                               |
+| 335482                                 | AugustSandberg | the drumming of the body              |
+| 71738, 71741                           | audible-edge   | tyres that slide                      |
+| 737192                                 | Sadiquecat     | somebody else who brakes hard         |
+| 637162, 453499                         | kyles          | gravel and stones, a window           |
+| 385939                                 | Pól            | metal that is dragged                 |
+| 237375                                 | squareal       | a crash                               |
+| 592388, 641048                         | magnuswaker    | a crash and glass, a part that breaks |
+| 332056                                 | qubodup        | a crash                               |
+| 321482                                 | dslrguide      | sheet metal                           |
+| 726486                                 | JoMungus       | sheet metal                           |
+| 340539                                 | mickyman5000   | heavy thuds                           |
+
+```
+python scripts/suara/olah.py <folder of the recordings> public/drive
+```
+
+The engine recordings are cut into working cycles, brought to one speed and laid
+in rings, so that `engine/src/suara/mesin.rs` can cross-fade them in step: by
+engine speed, and by how far the throttle is open. The script computes the rest
+from noise and sines: tyre hiss, wind, joints in the road, cones, wings and the
+horns of cars and motorbikes. Nothing is synthesised while the game runs.
+
+### The logo
+
+`python scripts/merek/logo.py` writes the SVG files in `brand/logo` and the
+shapes the page uses (`src/app/logo-jalur.ts`). It needs only Python. After a
+change, copy `brand/logo/ikon-kecil.svg` to `src/app/icon.svg` and render these
+again from the SVG files: `brand/logo/png`, `public/ikon`, `brand/sosial`,
+`src/app/favicon.ico`, `apple-icon.png` and `opengraph-image.jpg`.
 
 ## Where it comes from
 
 The engine is adapted from the game "Low Sun (Copy)": its WebGPU renderer,
-shaders, road, ride physics, camera, on-screen numbers and sound mix. The car,
-the drivers and all other shapes were made for this project.
+shaders, road, camera, on-screen numbers and the way a body falls in a crash.
+The driving, the cars, the sounds and all other shapes were made for this
+project.
+
+[LICENSE.md](LICENSE.md) says what you may do with each part. Clips and
+screenshots are free to post; the code is not open source.
 
 **Two things are not settled yet. Check both before you reuse this code or its
 files:**
 
 1. **The licence of the original game.** The copy this was made from contains no
-   licence file. Reuse is only allowed if its author permits it.
-2. **65 files without a recorded source.** These are the 50 sound recordings,
-   the leaf pictures, the sky and the sea waves. They came with the original
-   game, which does not say where they are from.
+   licence file, and no public page about the game that was read on 24 December
+   2026 states one. Reuse is only allowed if its author permits it.
+2. **15 files without a recorded source.** These are the leaf pictures, the sky
+   and the sea waves. They came with the original game, which does not say where
+   they are from.
 
-The other 28 files are the ground, rock, road and bark textures. They come from
-[Poly Haven](https://polyhaven.com) and are CC0. `public/drive/credits.json`
-lists every file with its source.
+The two cars were modelled for this project. The bodies, hair and clothes of the
+drivers come from MakeHuman and the recordings from Freesound, all CC0. The
+ground, rock, road and bark textures come from
+[Poly Haven](https://polyhaven.com) and are CC0 as well.
+`public/drive/credits.json` lists every file with its source.

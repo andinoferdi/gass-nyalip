@@ -1,10 +1,58 @@
-//! Leaves out of a picture, or of a shadow map, what lies wholly outside it. Nothing that could show is ever left out: every thing counts as a ball around its largest shape, wind and lean included.
+//! Leaves out of a picture, or of a shadow map, what lies wholly outside it, and picks how finely each thing is drawn by how far it is from the camera. Nothing that could show is ever left out: every thing counts as a ball around its largest shape, wind and lean included.
 use crate::math::*;
+use crate::mutu::Mutu;
 
 /// As many as can be copied for one picture.
-pub const CAP: usize = 48000;
-/// Seven words for each of them.
+pub const CAP: usize = 96000;
+/// Seven words for each of them where they are kept, and one more where they are drawn: how much of it shows.
 pub const KATA: usize = 7;
+pub const KELUAR: usize = KATA + 1;
+/// Versions of one thing, from fine to plain.
+pub const VERSI: usize = 4;
+/// However little a machine can take, nothing gets plainer nearer than this, in metres: one version needs room to give way to the next, or it is a jump again.
+const TERDEKAT: f64 = 7.0;
+
+/// Things that stand together, looked at as one: a ball round all of them, and from where to where they are in the list.
+#[derive(Clone, Copy, Debug)]
+pub struct Kelompok {
+    pub ball: [f32; 4],
+    pub a: u32,
+    pub b: u32,
+}
+/// Up to which distance each version is drawn, the last one until the thing is gone. thin: how much sooner than that some of them go already, so that a field gets thinner instead of ending in a line.
+#[derive(Clone, Debug, Default)]
+pub struct Jarak {
+    pub to: Vec<f64>,
+    pub thin: f64,
+}
+/// Who looks at things, and how closely: from where, how many times nearer the lens brings them, and what this machine can take.
+#[derive(Clone, Copy)]
+pub struct Mata {
+    pub c: V3,
+    pub lens: f64,
+    /// How many pixels one metre fills at a distance of one metre.
+    pub px: f64,
+    pub mutu: Mutu,
+}
+/// The versions a thing is seen in from some distance: one, or two while the first gives way to the second. The number says how much of it shows, and below zero that it fills what the other one leaves open.
+pub fn versi(j: &Jarak, d: f64, dice: f64, m: &Mutu) -> [Option<(usize, f32)>; 2] {
+    let last = j.to.len() - 1;
+    for (i, &to) in j.to.iter().enumerate() {
+        // each thing at a distance of its own, or a ring of change would run ahead of the car
+        let to = if i == last { to * m.jauh * (1.0 - j.thin * dice) } else { max(to * m.halus, TERDEKAT) * (0.9 + 0.2 * dice) };
+        if d >= to {
+            continue;
+        }
+        let band = max(0.24 * to, min(5.0, 0.7 * to));
+        let f = (to - d) / band;
+        if f >= 1.0 {
+            return [Some((i, 1.0)), None];
+        }
+        let f = max(f, 1.0 / 512.0) as f32;
+        return [Some((i, f)), (i < last).then_some((i + 1, -f))];
+    }
+    [None, None]
+}
 
 /// Whoever draws a run of the index list: how many, from where.
 pub type Gambar<'a> = &'a mut dyn FnMut(u32, u32);
@@ -12,13 +60,13 @@ pub type Gambar<'a> = &'a mut dyn FnMut(u32, u32);
 pub struct See {
     pub out: Vec<u32>,
     pub n: usize,
-    /// Where the last pick begins.
-    pub at: usize,
     p: [f32; 20],
+    /// What goes to each version, before it is copied: which one, and how much of it shows.
+    pilihan: [Vec<(u32, f32)>; VERSI],
 }
 impl Default for See {
     fn default() -> See {
-        See { out: vec![0; CAP * KATA], n: 0, at: 0, p: [0.0; 20] }
+        See { out: vec![0; CAP * KELUAR], n: 0, p: [0.0; 20], pilihan: Default::default() }
     }
 }
 impl See {
@@ -58,22 +106,67 @@ impl See {
         self.ball(b[i * 4] as f64, b[i * 4 + 1] as f64, b[i * 4 + 2] as f64, b[i * 4 + 3] as f64)
     }
     // ---------- things that stand in many places
-    /// Copies those between the places i and j in the list that can be seen, in the same order. They lie from .at on, and as many as it answers. None when there is no room left.
-    pub fn pick(&mut self, raw: &[u32], b: &[f32], i: usize, j: usize) -> Option<usize> {
-        self.at = self.n;
-        if self.n + j - i > CAP {
-            return None;
-        }
+    /// Copies those that can be seen, sorted by version: from where in .out each version begins, and how many it has. from: whose picture it is. Without it all are drawn whole in the only version asked for, as a shadow map wants them. most: how much of anything shows.
+    pub fn pilih(&mut self, raw: &[u32], b: &[f32], l: &[Kelompok], j: &Jarak, from: Option<&Mata>, most: f32) -> [(usize, usize); VERSI] {
         let planes = self.planes();
-        for (b, row) in b[i * 4..j * 4].chunks_exact(4).zip(raw[i * KATA..j * KATA].chunks_exact(KATA)) {
-            let [x, y, z, r] = [b[0] as f64, b[1] as f64, b[2] as f64, -(b[3] as f64)];
-            if planes.iter().any(|p| p[0] * x + p[1] * y + p[2] * z + p[3] < r) {
+        let out = |x: f64, y: f64, z: f64, r: f64| planes.iter().any(|p| p[0] * x + p[1] * y + p[2] * z + p[3] < -r);
+        let whole = |x: f64, y: f64, z: f64, r: f64| planes.iter().all(|p| p[0] * x + p[1] * y + p[2] * z + p[3] > r);
+        let reach = j.to.last().copied().unwrap_or(0.0) * from.map_or(1.0, |m| m.mutu.jauh);
+        // what covers the ground by the thousand stands less close where the machine is slow
+        let rapat = from.filter(|_| j.thin > 0.4).map_or(1.0, |m| m.mutu.rapat);
+        for l in &mut self.pilihan {
+            l.clear();
+        }
+        for k in l {
+            let [x, y, z, r] = k.ball.map(|v| v as f64);
+            if out(x, y, z, r) {
                 continue;
             }
-            self.out[self.n * KATA..(self.n + 1) * KATA].copy_from_slice(row);
-            self.n += 1;
+            let near = from.map(|m| max(0.0, hypot(&[x - m.c[0], y - m.c[1], z - m.c[2]]) - r) / m.lens);
+            if near.is_some_and(|d| d > reach) {
+                continue;
+            }
+            let all = whole(x, y, z, r);
+            for i in k.a..k.b {
+                let q = i as usize;
+                let [x, y, z, r] = std::array::from_fn(|a| b[q * 4 + a] as f64);
+                if !all && out(x, y, z, r) {
+                    continue;
+                }
+                let Some(m) = from else {
+                    self.pilihan[0].push((i, most));
+                    continue;
+                };
+                let d = max(0.0, hypot(&[x - m.c[0], y - m.c[1], z - m.c[2]]) - 0.5 * r) / m.lens;
+                let dice = ((raw[q * KATA + 4] >> 8) & 255) as f64 / 255.0;
+                if dice > rapat {
+                    continue;
+                }
+                for (v, f) in versi(j, d, dice / rapat, &m.mutu).into_iter().flatten() {
+                    self.pilihan[v].push((i, if f > 0.0 { f * most } else { f }));
+                }
+            }
         }
-        Some(self.n - self.at)
+        let mut o = [(0, 0); VERSI];
+        for (o, l) in o.iter_mut().zip(&self.pilihan) {
+            let n = l.len().min(CAP - self.n);
+            *o = (self.n, n);
+            for &(i, f) in &l[..n] {
+                let to = &mut self.out[self.n * KELUAR..][..KELUAR];
+                to[..KATA].copy_from_slice(&raw[i as usize * KATA..][..KATA]);
+                to[KATA] = f.to_bits();
+                self.n += 1;
+            }
+        }
+        o
+    }
+    /// One single thing, shown as far as f says. Where in .out it lies.
+    pub fn satu(&mut self, raw: &[u32], f: f32) -> usize {
+        let at = self.n.min(CAP - 1);
+        self.out[at * KELUAR..][..KATA].copy_from_slice(&raw[..KATA]);
+        self.out[at * KELUAR + KATA] = f.to_bits();
+        self.n = at + 1;
+        at
     }
     /// The stretches of the list with something in view.
     pub fn runs(&self, b: &[f32], n: usize, draw: Gambar) {
@@ -126,6 +219,23 @@ pub fn balls<'a>(raw: &[u32], shapes: impl IntoIterator<Item = &'a [f32]>, grass
             + if g { k * (0.8 + 0.2 * k) + 0.05 } else { 0.02 }
             + if grass == Some(false) { s * 0.2 } else { 0.0 };
         o.extend([x as f32, y as f32, (z + (t + l) / 2.0) as f32, hypot(&[q, (t - l) / 2.0]) as f32]);
+    }
+    o
+}
+/// Bunches of things that stand next to each other in the list, each with its ball. ends: where each bunch ends.
+pub fn kelompok(b: &[f32], ends: impl IntoIterator<Item = usize>) -> Vec<Kelompok> {
+    let (mut a, mut o) = (0, vec![]);
+    for e in ends {
+        if e <= a {
+            continue;
+        }
+        let mut k = Kotak::new();
+        for q in b[a * 4..e * 4].chunks_exact(4) {
+            k.add(&[q[0] - q[3], q[1] - q[3], q[2] - q[3]]);
+            k.add(&[q[0] + q[3], q[1] + q[3], q[2] + q[3]]);
+        }
+        o.push(Kelompok { ball: k.ball(1.0001), a: a as u32, b: e as u32 });
+        a = e;
     }
     o
 }
@@ -188,7 +298,7 @@ impl Sambung {
     }
 }
 // ---------- ground laid out in rows and columns: the same triangles, sorted into blocks of ROW rows and COL columns, each with a ball around it
-const ROW: usize = 8;
+pub const ROW: usize = 8;
 const COL: f64 = 14.0;
 pub struct Sheet {
     pub rows: usize,
@@ -242,10 +352,14 @@ impl Sheet {
             b,
         }
     }
+    /// How far a point is from the nearest part of a row of blocks.
+    pub fn dekat(&self, q: usize, c: V3) -> f64 {
+        let l = &self.b[q * self.wide * 4..(q + 1) * self.wide * 4];
+        l.chunks_exact(4).map(|b| max(0.0, hypot(&[0, 1, 2].map(|i| b[i] as f64 - c[i])) - b[3] as f64)).fold(f64::INFINITY, min)
+    }
     /// The rows from r0 up to r1, as runs of the index list. How many triangles that was.
-    pub fn draw(&self, see: impl Fn(f64, f64, f64, f64) -> bool, r0: f64, r1: f64, draw: Gambar) -> usize {
-        let r0 = max(0.0, r0) as usize;
-        let r1 = max(0.0, min(self.rows as f64, r1)) as usize;
+    pub fn draw(&self, see: impl Fn(f64, f64, f64, f64) -> bool, r0: usize, r1: usize, draw: Gambar) -> usize {
+        let r1 = r1.min(self.rows);
         if r0 >= r1 {
             return 0;
         }

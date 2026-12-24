@@ -1,18 +1,19 @@
 //! Where it begins: the graphics card, everything on disk, the workers that build the world, and then the ride.
-use crate::build::hero::Hero;
 use crate::build::kit::Letak;
 use crate::build::raise::Dunia;
 use crate::bungkus::buka;
 use crate::game::{Ride, set_hand};
-use crate::gpu::{Gudang, Kartu, Mip};
+use crate::gpu::{Gudang, Kartu, Pabrik};
 use crate::jalan::{jendela, kemudi, play};
 use crate::js;
 use crate::layar::{Isi, Perender};
 use crate::lukis::lukis;
 use crate::math::*;
+use crate::mutu::Mutu;
 use crate::panggung::Bahan;
+use crate::tepi::Tepi;
 use crate::web::*;
-use crate::world::{Path, run};
+use crate::world::{Path, place, run};
 use js_sys::{Array, Function, JsString, Object, Promise, RegExp, Uint8Array};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -26,21 +27,18 @@ const GL: [&str; 7] = ["worn_asphalt", "dry_ground_rocks", "cliff_side", "wither
 /// The scans the rocks of code are clothed in: tiles, by layer (build/stone.rs, build/things.rs).
 const STONE: [&str; 4] = ["rock_face_03", "cliff_side", "rocks_ground_02", "dry_ground_rocks"];
 const FACE: [&str; 3] = ["rock_face_03", "cliff_side", "rock_face_03"];
-/// Layers of things that have a picture of their own, the others borrow the eighth.
+/// Things that have a picture of their own. The others borrow that of the first (BENDA in world.wgsl).
 const PROPS: [usize; 7] = [8, 10, 12, 14, 16, 17, 18];
 /// All of them are brought to this size.
 const GN: u32 = 1024;
 
 fn prop(s: &str) -> Vec<String> {
-    let one = |i: usize| match STONE.get(i) {
-        Some(n) => format!("{n}_{s}.jpg"),
-        _ if PROPS.contains(&i) => format!("p{s}_{i}.jpg"),
-        _ => format!("p{s}_8.jpg"),
-    };
-    (0..19).map(one).collect()
+    STONE.iter().map(|n| format!("{n}_{s}.jpg")).chain(PROPS.map(|i| format!("p{s}_{i}.jpg"))).collect()
 }
 /// One of the things that are under way at the same time.
 enum Datang {
+    Mobil(Uint8Array),
+    Orang(Uint8Array),
     Gambar(GpuTexture),
     Buatan(Vec<Uint8Array>),
     Langit,
@@ -68,9 +66,14 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
     }
     let has = |k: &str| call(&get(&ad, "features"), "has", &[k.into()]).is_ok_and(|v| v.is_truthy());
     let (ts, r11) = (has("timestamp-query"), has("rg11b10ufloat-renderable"));
+    // pictures packed the way desktop cards read them. phones have another way and get smaller pictures instead
+    let bc = has("texture-compression-bc") && !tanya.is("bc", "0");
+    let touch = window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|q| q.matches());
+    let info = |k: &str| get(&get(&ad, "info"), k).as_string().unwrap_or_default();
+    let mutu = Mutu::pilih(tanya.get("mutu").as_deref(), touch, &info("vendor"), &info("architecture"));
     let limit = |k: &str, most: f64| min(most, get(&get(&ad, "limits"), k).as_f64().unwrap_or(most));
     let want = js!(
-        requiredFeatures: larik([(ts, "timestamp-query"), (r11, "rg11b10ufloat-renderable")].into_iter().filter(|q| q.0).map(|q| q.1)),
+        requiredFeatures: larik([(ts, "timestamp-query"), (r11, "rg11b10ufloat-renderable"), (bc, "texture-compression-bc")].into_iter().filter(|q| q.0).map(|q| q.1)),
         requiredLimits: js!(
             maxStorageBuffersPerShaderStage: limit("maxStorageBuffersPerShaderStage", 10.0),
             maxTextureArrayLayers: limit("maxTextureArrayLayers", 1024.0),
@@ -81,9 +84,11 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
     let k = Kartu::new(d);
 
     // ---------- everything on disk, and everything that is built
-    muat.phase("Membangun JLS Tulungono");
+    muat.phase("Membangun jalan", 0.0);
     let s_l = k.sampler(js!(magFilter: "linear", minFilter: "linear", mipmapFilter: "linear"));
-    let mip = Rc::new(Mip::new(&k, &s_l)?);
+    let pabrik = Rc::new(Pabrik::new(&k, &s_l, bc, mutu.paruh)?);
+    // the world takes longest, so it starts at once. the others share what is left
+    let tukang = Giliran::new(mutu.tukang);
     let sky = [Titipan::<Uint8Array>::default(), Titipan::default()];
     let shore = Titipan::<JsValue>::default();
     let file = |n: String| -> Kerja<Hasil<JsValue>> {
@@ -91,13 +96,16 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
         Box::pin(async move { muat.blob(&n).await })
     };
     let tex = |l: Vec<Kerja<Hasil<JsValue>>>, srgb: bool, size: u32| -> Kerja<Hasil<Datang>> {
-        let (k, mip) = (k.clone(), mip.clone());
-        Box::pin(async move { Ok(Datang::Gambar(k.tex(l, srgb, size, &mip).await?)) })
+        let (k, pabrik) = (k.clone(), pabrik.clone());
+        Box::pin(async move { Ok(Datang::Gambar(k.tex(l, srgb, size, &pabrik).await?)) })
     };
     let files = |l: Vec<String>, srgb: bool, size: u32| tex(l.into_iter().map(file).collect(), srgb, size);
     let make = |i: usize, job: &'static str, steps: f64, part: usize| -> Kerja<Hasil<Datang>> {
-        let (muat, spawn) = (muat.clone(), spawn.clone());
-        Box::pin(async move { Ok(Datang::Buatan(muat.make(i, &spawn, job, steps, None, part).await?)) })
+        let (muat, spawn, tukang) = (muat.clone(), spawn.clone(), tukang.clone());
+        Box::pin(async move {
+            let _giliran = tukang.masuk().await;
+            Ok(Datang::Buatan(muat.make(i, &spawn, job, steps, None, part).await?))
+        })
     };
     let mut all: Vec<Kerja<Hasil<Datang>>> = vec![];
     {
@@ -108,12 +116,15 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
             Ok(Datang::Buatan(o))
         }));
     }
-    all.push(make(1, "hero", 14.0, 0));
     {
-        let (muat, spawn, sky) = (muat.clone(), spawn.clone(), sky[1].clone());
-        all.push(Box::pin(async move { Ok(Datang::Buatan(muat.make(2, &spawn, "mirrors", 1.0, Some(&sky.await), 0).await?)) }));
+        let (muat, spawn, sky, tukang) = (muat.clone(), spawn.clone(), sky[1].clone(), tukang.clone());
+        all.push(Box::pin(async move {
+            let sky = sky.await;
+            let _giliran = tukang.masuk().await;
+            Ok(Datang::Buatan(muat.make(1, &spawn, "mirrors", 1.0, Some(&sky), 0).await?))
+        }));
     }
-    all.extend((0..4).map(|p| make(3 + p, "models", 24.0, p)));
+    all.extend((0..4).map(|p| make(2 + p, "models", 24.0, p)));
     {
         let (muat, sky) = (muat.clone(), sky);
         all.push(Box::pin(async move {
@@ -121,6 +132,14 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
             sky.iter().for_each(|s| s.beri(b.clone()));
             Ok(Datang::Langit)
         }));
+    }
+    {
+        let muat = muat.clone();
+        all.push(Box::pin(async move { Ok(Datang::Mobil(muat.bytes("mobil.bin").await?)) }));
+    }
+    {
+        let muat = muat.clone();
+        all.push(Box::pin(async move { Ok(Datang::Orang(muat.bytes("orang.bin").await?)) }));
     }
     let named = |l: &[&str], s: &str| l.iter().map(|n| format!("{n}_{s}.jpg")).collect::<Vec<_>>();
     all.push(files((0..6).map(|i| format!("ta_{i}.webp")).collect(), true, 0));
@@ -136,28 +155,37 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
     all.push(files(prop("n"), false, GN));
     let art = lukis(&|n| OffscreenCanvas::new(n, n))?;
     all.push(tex(art.into_iter().map(|c| Box::pin(async move { Ok(c.into()) }) as Kerja<_>).collect(), true, 0));
+    all.push(files((0..4).map(|i| format!("orang_{i}.webp")).collect(), false, 0));
 
-    let (mut made, mut pic) = (vec![], vec![]);
+    let (mut made, mut pic, mut mobil, mut orang) = (vec![], vec![], None, None);
     for q in semua(all).await? {
         match q {
             Datang::Buatan(o) => made.push(o),
             Datang::Gambar(t) => pic.push(t),
+            Datang::Mobil(b) => mobil = Some(b),
+            Datang::Orang(b) => orang = Some(b),
             Datang::Langit => {}
         }
     }
-    let [world, hero, env, parts @ ..] = &made[..] else { return Err(salah("the world is not there")) };
-    let Ok([tree, tree_n, ground, ground_n, sky, cliff, cliff_n, prop, prop_n, art]) = <[GpuTexture; 10]>::try_from(pic) else {
+    let Some((mobil, mb)) = mobil.and_then(|b| Some((crate::mobil::kepala(&b.to_vec())?, Gudang(b)))) else {
+        return Err(salah("the cars are not there"));
+    };
+    let Some((orang, ob)) = orang.and_then(|b| Some((crate::orang::kepala(&b.to_vec())?, Gudang(b)))) else {
+        return Err(salah("the drivers are not there"));
+    };
+    let [world, env, parts @ ..] = &made[..] else { return Err(salah("the world is not there")) };
+    let Ok([tree, tree_n, ground, ground_n, sky, cliff, cliff_n, prop, prop_n, art, kulit]) = <[GpuTexture; 11]>::try_from(pic) else {
         return Err(salah("the pictures are not there"));
     };
-    muat.quiet();
-    say("Menata lintasan", false);
-    muat.mark("Menata lintasan");
+    muat.phase("Menata lintasan", DIBANGUN);
     let (w, p) = buka::<(Dunia, Vec<(String, Letak)>)>(&world[0].to_vec());
     let store = |o: &Vec<Uint8Array>, i: usize| Gudang(o[i].clone());
     let isi = Isi {
         b: Bahan::new(w, store(world, 1), p, store(world, 2), parts.iter().map(|o| (buka(&o[0].to_vec()), store(o, 1))).collect()),
-        hero: buka::<Hero>(&hero[0].to_vec()),
-        hb: store(hero, 1),
+        orang,
+        ob,
+        mobil,
+        mb,
         env: (buka::<usize>(&env[0].to_vec()) as u32, store(env, 1)),
         tree: [tree, tree_n],
         ground: [ground, ground_n],
@@ -165,28 +193,30 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
         cliff: [cliff, cliff_n],
         prop: [prop, prop_n],
         art,
+        kulit,
         s_l,
     };
     let path = Rc::new(Path::new());
-    let mut l = Perender::new(k, cv, &tanya, isi, &muat, path.clone(), ts, r11).await?;
+    let mut l = Perender::new(k, cv, &tanya, isi, &muat, path.clone(), ts, r11, mutu).await?;
     if tanya.on("step") {
         l.set_size(tanya.num("w", 1920.0) as u32, tanya.num("h", 1080.0) as u32, tanya.num("scale", 1.0))?;
         let l = RefCell::new(l);
         game(Rc::new(move |f| f(&mut l.borrow_mut())), ts);
-        say("", false);
+        minggir();
         return Ok(());
     }
-    play(tanya, muat, l, Ride::new(path), ts).await
+    let mut g = Ride::new(path);
+    g.pasang(l.tepi.clone());
+    play(tanya, muat, l, g, ts).await
 }
 /// What the address says about the camera.
 fn settings(tanya: &Tanya) {
     let mut o = run().opening;
     let usual = o;
     o.up = tanya.num("open_up", usual.up);
-    o.back = tanya.num("open_back", usual.back);
     o.level = tanya.num("open_level", usual.level);
     o.room = tanya.num("open_room", usual.room);
-    if ["open_up", "open_back", "open_level", "open_room"].iter().any(|k| tanya.on(k)) {
+    if ["open_up", "open_level", "open_room"].iter().any(|k| tanya.on(k)) {
         let mut r = run().clone();
         r.opening = o;
         crate::world::use_run(r);
@@ -252,6 +282,30 @@ fn nth() -> Ride {
     }
     g
 }
+/// A test may begin anywhere, FROM: metre, speed, metres right of the middle, how far ahead Supri is. And it may end soon, CELAKA: "tiang", a pole nine metres ahead that is so far off his middle, "guling", thrown sideways at that speed. With "supri" as the third it is him.
+fn dari(g: &mut Ride) {
+    let global = js_sys::global();
+    let Ok(f) = get(&global, "FROM").dyn_into::<Array>() else { return };
+    let [s, v, u] = run().start;
+    let of = |i: u32, usual: f64| f.get(i).as_f64().unwrap_or(usual);
+    g.reset(of(0, s), of(1, v), of(2, u), of(3, 0.0));
+    let Ok(c) = get(&global, "CELAKA").dyn_into::<Array>() else { return };
+    let x = c.get(1).as_f64().unwrap_or(0.0);
+    let r = match &mut g.mate {
+        Some(m) if c.get(2) == "supri" => {
+            let s = m.r.s;
+            m.r.reset(s, of(1, v), of(2, u), 0.0);
+            &mut m.r
+        }
+        _ => g,
+    };
+    if c.get(0) == "tiang" {
+        let p = place(&r.path, r.s + 9.0, r.u + x, 0.0);
+        r.tepi = Some(Rc::new(Tepi::baru(&r.path, vec![[p[0], p[1], 0.15, p[2] + 7.0, 0.5]], &[])));
+    } else {
+        (r.vu, r.b.vy, r.b.r) = (x, x, 1.5);
+    }
+}
 async fn read(p: &Pinjam, q: f64) -> Hasil<String> {
     let f = pakai(p, |l| l.read(q));
     f.await
@@ -262,12 +316,7 @@ async fn shot(p: Pinjam, t: f64, warm: f64) -> Hasil<JsValue> {
     if lead != 0.0 {
         g.start(lead);
     }
-    // a test may begin anywhere: metre, speed, metres right of the middle
-    if let Ok(f) = get(&js_sys::global(), "FROM").dyn_into::<Array>() {
-        let [s, v, u] = run().start;
-        let of = |i: u32, usual: f64| f.get(i).as_f64().unwrap_or(usual);
-        g.reset(of(0, s), of(1, v), of(2, u), of(3, 0.0));
-    }
+    dari(&mut g);
     let n = round((t + lead) * 120.0) as i32;
     pakai(&p, Perender::cut);
     for i in 0..n {
@@ -293,6 +342,7 @@ async fn shot(p: Pinjam, t: f64, warm: f64) -> Hasil<JsValue> {
 /// The same for a run of pictures, 30 a second, to judge how things move.
 async fn film(p: Pinjam, t: f64, n: i32, save: Function) -> Hasil<JsValue> {
     let mut g = nth();
+    dari(&mut g);
     pakai(&p, Perender::cut);
     let a = round(t * 120.0) as i32;
     for i in 0..a + n * 4 {

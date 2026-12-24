@@ -1,9 +1,8 @@
 //! Short words for the browser's sound nodes.
+use super::rekaman::Kaset;
 use crate::math::*;
-use web_sys::{
-    AudioBufferSourceNode, AudioContext, AudioNode, AudioParam, BiquadFilterNode, BiquadFilterType, GainNode, OscillatorNode, OscillatorType,
-    StereoPannerNode,
-};
+use std::cell::Cell;
+use web_sys::{AudioBufferSourceNode, AudioContext, AudioNode, AudioParam, BiquadFilterNode, BiquadFilterType, GainNode, StereoPannerNode};
 
 const ADA: &str = "a sound node";
 #[derive(Clone)]
@@ -32,11 +31,6 @@ impl Alat {
     pub fn source(&self) -> AudioBufferSourceNode {
         self.a.create_buffer_source().expect(ADA)
     }
-    pub fn osc(&self, kind: OscillatorType) -> OscillatorNode {
-        let o = self.a.create_oscillator().expect(ADA);
-        o.set_type(kind);
-        o
-    }
 }
 /// One into the next.
 pub fn line(l: &[&AudioNode]) {
@@ -44,15 +38,82 @@ pub fn line(l: &[&AudioNode]) {
         let _ = w[0].connect_with_audio_node(w[1]);
     }
 }
+/// A dial that is only touched when it has to move.
+pub struct Tombol {
+    p: AudioParam,
+    lama: Cell<f64>,
+}
+impl Tombol {
+    pub fn new(p: AudioParam) -> Tombol {
+        Tombol { p, lama: Cell::new(f64::NAN) }
+    }
+    pub fn ke(&self, x: f64, t: f64, s: f64) {
+        let l = self.lama.get();
+        if !((x - l).abs() <= 2e-4 * max(1.0, l.abs())) {
+            self.lama.set(x);
+            ke(&self.p, x, t, s);
+        }
+    }
+    /// The same, but touched every time: for dials that have to move together.
+    pub fn pasti(&self, x: f64, t: f64, s: f64) {
+        self.lama.set(x);
+        ke(&self.p, x, t, s);
+    }
+}
+/// Something played round and round: how loud, and how fast.
+pub struct Putar {
+    s: AudioBufferSourceNode,
+    pub g: Tombol,
+    pub r: Tombol,
+}
+impl Putar {
+    /// Silent at first. mulai: how far into the loop it begins, 0 to 1.
+    pub fn new(a: &Alat, rec: &Kaset, k: &str, to: &AudioNode, mulai: f64) -> Option<Putar> {
+        Putar::pada(a, rec, k, to, mulai, a.t() + 0.03, 1.0)
+    }
+    /// at, rate: when it begins, and how fast it plays from there on.
+    pub fn pada(a: &Alat, rec: &Kaset, k: &str, to: &AudioNode, mulai: f64, at: f64, rate: f64) -> Option<Putar> {
+        let r = rec.get(k)?;
+        let (s, g) = (a.source(), a.gain(0.0));
+        s.set_buffer(Some(&r.b));
+        s.set_loop(true);
+        s.set_loop_start(r.dari);
+        s.set_loop_end(r.sampai);
+        line(&[&s, &g, to]);
+        s.playback_rate().set_value(rate as f32);
+        let _ = s.start_with_when_and_grain_offset(at, r.dari + mulai * (r.sampai - r.dari));
+        Some(Putar { g: Tombol::new(g.gain()), r: Tombol::new(s.playback_rate()), s })
+    }
+    pub fn habis(&self, t: f64, s: f64) {
+        self.g.ke(0.0, t, s);
+        let _ = self.s.stop_with_when(t + s * 6.0);
+    }
+}
+/// One recording, played once: how loud, how fast, from which side, and in how many seconds.
+pub struct Sekali {
+    pub s: AudioBufferSourceNode,
+    pub g: AudioParam,
+    pub r: AudioParam,
+    /// When it is over.
+    pub habis: f64,
+}
+pub fn sekali(a: &Alat, rec: &Kaset, k: &str, to: &AudioNode, vol: f64, rate: f64, pan: f64, wait: f64) -> Option<Sekali> {
+    let r = rec.get(k)?;
+    let (s, g, p) = (a.source(), a.gain(vol), a.pan());
+    s.set_buffer(Some(&r.b));
+    s.playback_rate().set_value(rate as f32);
+    p.pan().set_value(clamp(pan, -1.0, 1.0) as f32);
+    line(&[&s, &g, &p, to]);
+    let at = a.t() + wait;
+    let _ = s.start_with_when(at);
+    Some(Sekali { g: g.gain(), r: s.playback_rate(), habis: at + r.sampai / rate, s })
+}
 /// Lets a dial move toward x from the time t on, s seconds slow.
 pub fn ke(p: &AudioParam, x: f64, t: f64, s: f64) {
     let _ = p.set_target_at_time(x as f32, t, s);
 }
 pub fn di(p: &AudioParam, x: f64, t: f64) {
     let _ = p.set_value_at_time(x as f32, t);
-}
-pub fn lurus(p: &AudioParam, x: f64, t: f64) {
-    let _ = p.linear_ramp_to_value_at_time(x as f32, t);
 }
 pub fn lengkung(p: &AudioParam, x: f64, t: f64) {
     let _ = p.exponential_ramp_to_value_at_time(x as f32, t);

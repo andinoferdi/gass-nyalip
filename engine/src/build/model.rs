@@ -15,7 +15,6 @@ pub type Buat = Box<dyn Fn(usize) -> Mesh>;
 pub struct Sifat {
     pub jauh: f64,
     pub lod: &'static [f64],
-    pub back: f64,
     pub sun: Option<f64>,
     pub tabrak: Option<&'static [f64]>,
 }
@@ -25,15 +24,15 @@ pub struct Model {
     pub sifat: Sifat,
     pub part: usize,
 }
-const KOSONG: Sifat = Sifat { jauh: 0.0, lod: &[], back: 0.0, sun: None, tabrak: None };
+const KOSONG: Sifat = Sifat { jauh: 0.0, lod: &[], sun: None, tabrak: None };
 /// buildings: never seen to appear
-const G: Sifat = Sifat { jauh: 2600.0, lod: &[55.0, 170.0], back: 14.0, ..KOSONG };
+const G: Sifat = Sifat { jauh: 2600.0, lod: &[55.0, 170.0], ..KOSONG };
 /// people
-const O: Sifat = Sifat { jauh: 330.0, lod: &[20.0], back: 3.0, sun: Some(0.0), ..KOSONG };
+const O: Sifat = Sifat { jauh: 330.0, lod: &[20.0], sun: Some(0.0), ..KOSONG };
 /// vehicles
-const K: Sifat = Sifat { jauh: 900.0, lod: &[46.0, 126.0], back: 6.0, ..KOSONG };
+const K: Sifat = Sifat { jauh: 900.0, lod: &[46.0, 126.0], ..KOSONG };
 /// trees
-const T: Sifat = Sifat { jauh: 900.0, lod: &[44.0, 144.0], back: 11.0, ..KOSONG };
+const T: Sifat = Sifat { jauh: 900.0, lod: &[44.0, 144.0], ..KOSONG };
 
 pub fn daftar() -> Vec<Model> {
     let mut o: Vec<Model> = vec![];
@@ -69,7 +68,7 @@ pub fn daftar() -> Vec<Model> {
     put("gerobak", Box::new(gerobak), k(&[0.7, 1.9]), 3);
     put("ekska", Box::new(ekskavator), Sifat { jauh: 1400.0, ..k(&[1.7, 3.0]) }, 3);
     for v in 0..4 {
-        put(&format!("jukung{v}"), Box::new(move |l| jukung(l, v, false)), Sifat { jauh: 2600.0, lod: &[60.0, 200.0], back: 6.0, ..KOSONG }, 3);
+        put(&format!("jukung{v}"), Box::new(move |l| jukung(l, v, false)), Sifat { jauh: 2600.0, lod: &[60.0, 200.0], ..KOSONG }, 3);
     }
     put("jukungD", Box::new(|l| jukung(l, 1, true)), Sifat { jauh: 1400.0, ..K }, 3);
     put("kelapa", Box::new(|l| kelapa(l, 0)), Sifat { jauh: 1300.0, tabrak: Some(&[0.2, 8.0]), ..T }, 3);
@@ -83,7 +82,7 @@ pub fn daftar() -> Vec<Model> {
     put("singkong", Box::new(singkong), Sifat { jauh: 300.0, lod: &[14.0, 45.0], ..T }, 3);
     put("jagung", Box::new(jagung), Sifat { jauh: 340.0, lod: &[14.0, 48.0], ..T }, 3);
     put("padi", Box::new(padi), Sifat { jauh: 420.0, lod: &[16.0, 46.0], ..T }, 3);
-    put("ilalang", Box::new(ilalang), Sifat { jauh: 170.0, lod: &[11.0, 36.0], back: 3.0, ..T }, 3);
+    put("ilalang", Box::new(ilalang), Sifat { jauh: 170.0, lod: &[11.0, 36.0], ..T }, 3);
     for (n, f, s) in rambu().into_iter().chain(marka()) {
         put(&n, f, s, 1);
     }

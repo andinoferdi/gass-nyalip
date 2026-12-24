@@ -34,12 +34,13 @@ struct Serangga {
     g: bool,
     e: f64,
 }
-/// What a puff is made of: pale dust, the same in torn shreds, dry earth, a clod or stone, a torn blade of grass.
+/// What a puff is made of: pale dust, the same in torn shreds, dry earth, a clod or stone, a torn blade of grass, a crumb of glass.
 pub const DEBU: f64 = 0.0;
 pub const SERPIH: f64 = 0.3;
 pub const TANAH: f64 = 1.0;
 pub const BATU: f64 = 2.0;
 pub const RUMPUT: f64 = 3.0;
+pub const KACA: f64 = 4.0;
 
 pub struct Fx {
     p: Vec<Butir>,
