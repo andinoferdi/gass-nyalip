@@ -1,6 +1,7 @@
 //! Draws the still world into a picture or a shadow map, and keeps the two shadow maps that follow the ride.
 //! In a picture every thing gives way to its plainer copy where the difference is about a pixel, and it does so by thinning out, never at a stroke. The shadow maps draw one and the same copy at any distance, so that a shadow keeps its shape.
 use crate::gpu::*;
+use crate::halang::Halang;
 use crate::math::*;
 use crate::panggung::{Benda, DISTANT_STRIDE, Panggung, Potongan, Tebing};
 use crate::see::{Jarak, Mata, ROW, See, versi};
@@ -32,12 +33,23 @@ pub struct Juru<'a> {
     pub tris: f64,
     /// Whose picture it is. None: a shadow map.
     pub mata: Option<Mata>,
+    /// What the hills hide in it.
+    pub halang: Option<&'a Halang>,
     /// How far somebody has fallen down the bank, 0 to 1: what grows there shows by that much.
     pub lee: f64,
     pub kept: Option<Vec<Tumpuk<'a>>>,
 }
-/// Up to here the near version of a big rock, and beyond it the far one.
+/// Up to here the near version of a big rock, and beyond it the far one, which gets plainer still.
 const TEBING: f64 = 62.0;
+impl Tebing {
+    /// Each plainer one takes over where nobody can tell it from the one before: its corners are about a pixel apart there, and what it leaves out is less.
+    fn jarak(&self, m: &Mata) -> Jarak {
+        let s = f32::from_bits(self.raw[3]) as f64;
+        // a machine that is slow takes the far version sooner, but this is counted in its own pixels already
+        let far = self.kasar.iter().map(|k| max(k[0] / 1.2, k[1] / 0.5) * s * m.px / m.lens / m.mutu.halus);
+        Jarak { to: std::iter::once(TEBING).chain(far).chain([1e9]).collect(), thin: 0.0 }
+    }
+}
 pub fn mesh(k: &GpuRenderPassEncoder, g: &Geo) {
     k.set_vertex_buffer(0, Some(&g.vb));
     k.set_index_buffer(&g.ib, GpuIndexFormat::Uint32);
@@ -77,7 +89,9 @@ impl<'a> Juru<'a> {
         if most <= 0.0 {
             return;
         }
-        let l = self.see.pilih(&q.raw, &q.ball, &q.grup, &w.jarak, self.mata.as_ref(), most as f32);
+        let hidden = self.halang;
+        let hidden = |b: [f64; 4]| hidden.is_some_and(|h| h.tertutup(b[0], b[1], b[2], b[3]));
+        let l = self.see.pilih(&q.raw, &q.ball, &q.grup, &w.jarak, self.mata.as_ref(), most as f32, &hidden);
         let one = 1.min(w.lod.len() - 1);
         for (i, (at, n)) in l.into_iter().enumerate() {
             if n > 0 {
@@ -93,7 +107,8 @@ impl<'a> Juru<'a> {
         let k = self.k;
         mesh(k, &w.geo);
         let see = &*self.see;
-        let ball = |x: f64, y: f64, z: f64, r: f64| see.ball(x, y, z, r);
+        let hidden = self.halang;
+        let ball = |x: f64, y: f64, z: f64, r: f64| see.ball(x, y, z, r) && !hidden.is_some_and(|h| h.tertutup(x, y, z, r));
         let mut go = |n: u32, from: u32| k.draw_indexed_with_instance_count_and_first_index(n, 1, from);
         self.tris += match (&w.cut, &w.distant, self.mata) {
             // the same ground in fewer rows wherever that is less than a pixel off. both share the rows a block begins and ends with, so there is no gap between them
@@ -118,7 +133,7 @@ impl<'a> Juru<'a> {
                 n as f64
             }
             (Some(Potongan::Sheet(cut)), ..) => cut.draw(ball, 0, cut.rows, &mut go) as f64,
-            (Some(Potongan::Heap(cut)), ..) => cut.draw(see, &mut go) as f64,
+            (Some(Potongan::Heap(cut)), ..) => cut.draw(ball, &mut go) as f64,
             (None, ..) => {
                 k.draw_indexed(w.geo.n);
                 w.geo.n as f64 / 3.0
@@ -127,25 +142,24 @@ impl<'a> Juru<'a> {
     }
     pub fn cliffs(&mut self, l: &'a [Tebing]) {
         let k = self.k;
-        let j = Jarak { to: vec![TEBING, 1e9], thin: 0.0 };
         k.set_vertex_buffer(1, Some(self.vb));
         let mut g0: Option<&Geo> = None;
         for c in l {
-            if !self.see.ball(c.o[0], c.o[1], c.o[2], c.o[3]) {
+            if !self.see.ball(c.o[0], c.o[1], c.o[2], c.o[3]) || self.halang.is_some_and(|h| h.tertutup(c.o[0], c.o[1], c.o[2], c.o[3])) {
                 continue;
             }
             let v = match self.mata {
-                Some(m) => versi(&j, max(0.0, hypot(&[0, 1, 2].map(|i| c.o[i] - m.c[i])) - c.o[3]) / m.lens, 0.5, &m.mutu),
+                Some(m) => versi(&c.jarak(&m), max(0.0, hypot(&[0, 1, 2].map(|i| c.o[i] - m.c[i])) - c.o[3]) / m.lens, 0.5, &m.mutu),
                 None => [Some((1, 1.0)), None],
             };
             for (v, f) in v.into_iter().flatten() {
-                let g = &c.g[v];
+                let (g, l) = &c.g[v];
                 if !g0.is_some_and(|q| std::ptr::eq(q, g)) {
                     mesh(k, g);
                     g0 = Some(g);
                 }
                 let at = self.see.satu(&c.raw, f);
-                k.set_vertex_buffer_with_u32_and_u32(2, Some(&c.lb), c.at[v], c.nv[v]);
+                k.set_vertex_buffer_with_u32_and_u32(2, Some(&c.lb), c.at[*l], c.nv[*l]);
                 banyak(k, g.n, 1, 0, at as u32);
                 self.tris += g.n as f64 / 3.0;
             }

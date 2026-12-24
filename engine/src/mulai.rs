@@ -3,13 +3,13 @@ use crate::build::kit::Letak;
 use crate::build::raise::Dunia;
 use crate::bungkus::buka;
 use crate::game::{Ride, set_hand};
-use crate::gpu::{Gudang, Kartu, Pabrik};
-use crate::jalan::{jendela, kemudi, play};
+use crate::gpu::{Gudang, Kartu, Kemasan, Pabrik};
+use crate::jalan::{Detak, jendela, kemudi, play};
 use crate::js;
-use crate::layar::{Isi, Perender};
+use crate::layar::{Cetakan, Isi, Perender};
 use crate::lukis::lukis;
 use crate::math::*;
-use crate::mutu::Mutu;
+use crate::mutu::{Mutu, PENUH, PONSEL};
 use crate::panggung::Bahan;
 use crate::tepi::Tepi;
 use crate::web::*;
@@ -20,7 +20,7 @@ use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{future_to_promise, spawn_local};
-use web_sys::{GpuDevice, GpuTexture, HtmlCanvasElement, ImageData, OffscreenCanvas};
+use web_sys::{GpuDevice, GpuSampler, GpuTexture, HtmlCanvasElement, ImageData, OffscreenCanvas};
 
 /// The scans on the ground, by the layer the shaders ask for.
 const GL: [&str; 7] = ["worn_asphalt", "dry_ground_rocks", "cliff_side", "withered_grass", "rock_face_03", "rocks_ground_02", "asphalt_01"];
@@ -28,7 +28,7 @@ const GL: [&str; 7] = ["worn_asphalt", "dry_ground_rocks", "cliff_side", "wither
 const STONE: [&str; 4] = ["rock_face_03", "cliff_side", "rocks_ground_02", "dry_ground_rocks"];
 const FACE: [&str; 3] = ["rock_face_03", "cliff_side", "rock_face_03"];
 /// Things that have a picture of their own. The others borrow that of the first (BENDA in world.wgsl).
-const PROPS: [usize; 7] = [8, 10, 12, 14, 16, 17, 18];
+const PROPS: [usize; 7] = [8, 8, 8, 14, 16, 17, 18];
 /// All of them are brought to this size.
 const GN: u32 = 1024;
 
@@ -41,7 +41,7 @@ enum Datang {
     Orang(Uint8Array),
     Gambar(GpuTexture),
     Buatan(Vec<Uint8Array>),
-    Langit,
+    Beres,
 }
 fn tambah_salah(t: &str) -> String {
     let g = js_sys::global();
@@ -50,43 +50,137 @@ fn tambah_salah(t: &str) -> String {
     all
 }
 
+thread_local!(static PUTUS: Cell<bool> = const { Cell::new(false) });
+pub const TERPUTUS: &str = "Koneksi ke kartu grafis terputus. Muat ulang halaman untuk bermain lagi.";
+/// Whether the graphics card has gone away under the game: its driver started anew, or a phone took it for something else.
+pub fn putus() -> bool {
+    PUTUS.get()
+}
+
+/// What a renderer is built from. Kept, because it can be needed again.
+#[derive(Clone)]
+pub struct Bengkel {
+    cv: HtmlCanvasElement,
+    spawn: Function,
+    webgl: Function,
+    tanya: Rc<Tanya>,
+    touch: bool,
+    /// What kind of card it turned out to be: WebGL or not, and how much it is given to draw.
+    kenal: Rc<Cell<Option<(bool, Mutu)>>>,
+}
+impl Bengkel {
+    /// WebGPU where there is a card for it, WebGL everywhere else.
+    async fn kartu(self) -> Hasil<Graphics> {
+        if !self.tanya.is("renderer", "webgl")
+            && let Ok(g) = webgpu(&self.cv, &self.tanya, self.touch).await
+        {
+            return Ok(g);
+        }
+        dengar(&self.cv, "webglcontextlost", |e: web_sys::Event| {
+            // without this the browser never gives the context back
+            e.prevent_default();
+            PUTUS.set(true);
+        });
+        let mutu = Mutu::pilih(self.tanya.get("mutu").as_deref(), self.touch, "", "");
+        match self.webgl(mutu).await {
+            Ok(g) => Ok(g),
+            Err(e) => {
+                jeda(100).await;
+                if putus() { self.lagi(true, mutu).await } else { Err(e) }
+            }
+        }
+    }
+    async fn webgl(&self, mutu: Mutu) -> Hasil<Graphics> {
+        // it starts on its shaders at once, long before they are asked for
+        let gl = tunggu(self.webgl.call2(&JsValue::NULL, &self.cv, &mutu.hemat.into())?).await?;
+        let k = Kartu::new(get(&gl, "device").unchecked_into(), Some(gl.unchecked_into()));
+        Ok(Graphics { k, ts: false, r11: false, kemasan: None, mutu })
+    }
+    /// The same kind of card once more: a canvas never changes between WebGPU and WebGL. The browser may need a while before it has one again.
+    async fn lagi(&self, gl: bool, mutu: Mutu) -> Hasil<Graphics> {
+        for _ in 0..40 {
+            jeda(500).await;
+            PUTUS.set(false);
+            let g = if gl {
+                let c = self.cv.get_context("webgl2")?;
+                if c.is_none_or(|c| call(&c, "isContextLost", &[]).is_ok_and(|v| v.is_truthy())) {
+                    continue;
+                }
+                self.webgl(mutu).await
+            } else {
+                webgpu(&self.cv, &self.tanya, self.touch).await.map(|g| Graphics { mutu, ..g })
+            };
+            if g.is_ok() && !putus() {
+                return g;
+            }
+        }
+        Err(salah(TERPUTUS))
+    }
+    /// Everything anew after the card has gone, for the ride that is under way.
+    pub async fn ulang(&self, gl: bool, mutu: Mutu, muat: &Rc<Muat>) -> Hasil<(Perender, bool)> {
+        let b = self.clone();
+        self.sampai_jadi(Box::pin(async move { b.lagi(gl, mutu).await }), muat).await
+    }
+    /// The card can also go while the world is being built.
+    async fn sampai_jadi(&self, mut kartu: Kerja<Hasil<Graphics>>, muat: &Rc<Muat>) -> Hasil<(Perender, bool)> {
+        for sisa in (0..3).rev() {
+            let o = bangun(self, kartu, muat).await;
+            if o.is_err() {
+                // calls that fail because the card is gone come before the word that it is
+                jeda(100).await;
+            }
+            let Some((gl, mutu)) = self.kenal.get().filter(|_| putus() && sisa > 0) else { return o };
+            let b = self.clone();
+            kartu = Box::pin(async move { b.lagi(gl, mutu).await });
+        }
+        Err(salah(TERPUTUS))
+    }
+}
+
 async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<()> {
     let tanya = Rc::new(Tanya::baca());
     let muat = Rc::new(Muat::default());
     set(&js_sys::global(), "LOAD", Array::new());
     settings(&tanya);
+    let detak = Detak::default();
+    detak.dengar();
     let touch = window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|q| q.matches());
-    let native = if tanya.is("renderer", "webgl") { None } else { webgpu(&cv, &tanya, touch).await.ok() };
-    let Graphics { k, ts, r11, bc, mutu } = if let Some(g) = native {
-        g
-    } else {
-        let gl = tunggu(webgl.call1(&JsValue::NULL, &cv)?).await?;
-        let k = Kartu::new(get(&gl, "device").unchecked_into(), Some(gl.unchecked_into()));
-        let mutu = Mutu::pilih(tanya.get("mutu").as_deref(), touch, "", "");
-        dengar(&cv, "webglcontextlost", |_: JsValue| say("Koneksi ke kartu grafis terputus. Muat ulang halaman untuk bermain lagi.", true));
-        Graphics { k, ts: false, r11: false, bc: false, mutu }
-    };
-
-    // ---------- everything on disk, and everything that is built
+    let b = Bengkel { cv, spawn, webgl, tanya: tanya.clone(), touch, kenal: Rc::default() };
+    let (mut l, ts) = b.sampai_jadi(Box::pin(b.clone().kartu()), &muat).await?;
+    if tanya.on("step") {
+        l.set_size(tanya.num("w", 1920.0) as u32, tanya.num("h", 1080.0) as u32, tanya.num("scale", 1.0))?;
+        let l = RefCell::new(l);
+        game(Rc::new(move |f| f(&mut l.borrow_mut())), ts);
+        minggir();
+        return Ok(());
+    }
+    let mut g = Ride::new(Rc::new(Path::new()));
+    g.pasang(l.tepi.clone());
+    play(tanya, muat, l, g, ts, b, detak).await
+}
+/// Everything on disk, and everything that is built, up to a renderer that can draw.
+/// Nothing waits for the card that can do without it: files, workers and the card itself come at the same time.
+async fn bangun(b: &Bengkel, kartu: Kerja<Hasil<Graphics>>, muat: &Rc<Muat>) -> Hasil<(Perender, bool)> {
+    let (tanya, spawn) = (&b.tanya, &b.spawn);
     muat.phase("Membangun jalan", 0.0);
-    let s_l = k.sampler(js!(magFilter: "linear", minFilter: "linear", mipmapFilter: "linear"));
-    let pabrik = if k.gl.is_some() { None } else { Some(Rc::new(Pabrik::new(&k, &s_l, bc, mutu.paruh)?)) };
     // the world takes longest, so it starts at once. the others share what is left
-    let tukang = Giliran::new(mutu.tukang);
+    let tukang = Giliran::new(if b.touch { PONSEL } else { PENUH }.tukang);
     let sky = [Titipan::<Uint8Array>::default(), Titipan::default()];
     let shore = Titipan::<JsValue>::default();
+    let meja = Bersama::<Rc<Meja>>::default();
     let file = |n: String| -> Kerja<Hasil<JsValue>> {
         let muat = muat.clone();
         Box::pin(async move { muat.blob(&n).await })
     };
     let tex = |l: Vec<Kerja<Hasil<JsValue>>>, srgb: bool, size: u32| -> Kerja<Hasil<Datang>> {
-        let (k, pabrik) = (k.clone(), pabrik.clone());
+        let meja = meja.clone();
         Box::pin(async move {
-            let texture = match pabrik {
-                Some(p) => k.tex(l, srgb, size, &p).await?,
-                None => k.tex_gl(l, srgb, size, mutu.paruh).await?,
-            };
-            Ok(Datang::Gambar(texture))
+            let l = semua(l).await?;
+            let m = meja.await;
+            Ok(Datang::Gambar(match &m.pabrik {
+                Some(p) => m.g.k.tex(l, srgb, size, p).await?,
+                None => m.g.k.tex_gl(l, srgb, size, m.g.mutu.paruh).await?,
+            }))
         })
     };
     let files = |l: Vec<String>, srgb: bool, size: u32| tex(l.into_iter().map(file).collect(), srgb, size);
@@ -120,7 +214,19 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<
         all.push(Box::pin(async move {
             let b = muat.bytes("sky.bin").await?;
             sky.iter().for_each(|s| s.beri(b.clone()));
-            Ok(Datang::Langit)
+            Ok(Datang::Beres)
+        }));
+    }
+    {
+        let (meja, b) = (meja.clone(), b.clone());
+        all.push(Box::pin(async move {
+            let g = kartu.await?;
+            b.kenal.set(Some((g.k.gl.is_some(), g.mutu)));
+            let s_l = g.k.sampler(js!(magFilter: "linear", minFilter: "linear", mipmapFilter: "linear"));
+            let pabrik = if g.k.gl.is_some() { None } else { Some(Pabrik::new(&g.k, &s_l, g.kemasan, g.mutu.paruh)?) };
+            let cetak = Cell::new(Some(Cetakan::buat(&g.k, &b.tanya, g.r11, g.mutu)?));
+            meja.beri(Rc::new(Meja { g, s_l, pabrik, cetak }));
+            Ok(Datang::Beres)
         }));
     }
     {
@@ -154,7 +260,7 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<
             Datang::Gambar(t) => pic.push(t),
             Datang::Mobil(b) => mobil = Some(b),
             Datang::Orang(b) => orang = Some(b),
-            Datang::Langit => {}
+            Datang::Beres => {}
         }
     }
     let Some((mobil, mb)) = mobil.and_then(|b| Some((crate::mobil::kepala(&b.to_vec())?, Gudang(b)))) else {
@@ -168,6 +274,8 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<
         return Err(salah("the pictures are not there"));
     };
     muat.phase("Menata lintasan", DIBANGUN);
+    let m = meja.await;
+    let cetak = m.cetak.take().ok_or_else(|| salah("no programs"))?;
     let (w, p) = buka::<(Dunia, Vec<(String, Letak)>)>(&world[0].to_vec());
     let store = |o: &Vec<Uint8Array>, i: usize| Gudang(o[i].clone());
     let isi = Isi {
@@ -184,26 +292,23 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<
         prop: [prop, prop_n],
         art,
         kulit,
-        s_l,
+        s_l: m.s_l.clone(),
     };
-    let path = Rc::new(Path::new());
-    let mut l = Perender::new(k, cv, &tanya, isi, &muat, path.clone(), ts, r11, mutu).await?;
-    if tanya.on("step") {
-        l.set_size(tanya.num("w", 1920.0) as u32, tanya.num("h", 1080.0) as u32, tanya.num("scale", 1.0))?;
-        let l = RefCell::new(l);
-        game(Rc::new(move |f| f(&mut l.borrow_mut())), ts);
-        minggir();
-        return Ok(());
-    }
-    let mut g = Ride::new(path);
-    g.pasang(l.tepi.clone());
-    play(tanya, muat, l, g, ts).await
+    let g = &m.g;
+    Ok((Perender::new(g.k.clone(), b.cv.clone(), tanya, cetak, isi, muat, Rc::new(Path::new()), g.ts, g.mutu).await?, g.ts))
+}
+/// The card and what is made with it alone.
+struct Meja {
+    g: Graphics,
+    s_l: GpuSampler,
+    pabrik: Option<Pabrik>,
+    cetak: Cell<Option<Cetakan>>,
 }
 struct Graphics {
     k: Kartu,
     ts: bool,
     r11: bool,
-    bc: bool,
+    kemasan: Option<Kemasan>,
     mutu: Mutu,
 }
 async fn webgpu(cv: &HtmlCanvasElement, tanya: &Tanya, touch: bool) -> Hasil<Graphics> {
@@ -218,13 +323,19 @@ async fn webgpu(cv: &HtmlCanvasElement, tanya: &Tanya, touch: bool) -> Hasil<Gra
     }
     let has = |k: &str| call(&get(&ad, "features"), "has", &[k.into()]).is_ok_and(|v| v.is_truthy());
     let (ts, r11) = (has("timestamp-query"), has("rg11b10ufloat-renderable"));
-    // pictures packed the way desktop cards read them. phones have another way and get smaller pictures instead
-    let bc = has("texture-compression-bc") && !tanya.is("bc", "0");
+    // pictures packed the way the card reads them, in a quarter of the memory. computers and phones each have their own way
+    let kemasan = [("bc", "texture-compression-bc", Kemasan::Bc7), ("astc", "texture-compression-astc", Kemasan::Astc)]
+        .into_iter()
+        .find(|q| has(q.1) && !tanya.is(q.0, "0"));
     let info = |k: &str| get(&get(&ad, "info"), k).as_string().unwrap_or_default();
-    let mutu = Mutu::pilih(tanya.get("mutu").as_deref(), touch, &info("vendor"), &info("architecture"));
+    let mut mutu = Mutu::pilih(tanya.get("mutu").as_deref(), touch, &info("vendor"), &info("architecture"));
+    if kemasan.is_some() {
+        // whole pictures, packed, take no more room than halved ones that are not
+        mutu.paruh = 0;
+    }
     let limit = |k: &str, most: f64| min(most, get(&get(&ad, "limits"), k).as_f64().unwrap_or(most));
     let want = js!(
-        requiredFeatures: larik([(ts, "timestamp-query"), (r11, "rg11b10ufloat-renderable"), (bc, "texture-compression-bc")].into_iter().filter(|q| q.0).map(|q| q.1)),
+        requiredFeatures: larik([ts.then_some("timestamp-query"), r11.then_some("rg11b10ufloat-renderable"), kemasan.map(|q| q.1)].into_iter().flatten()),
         requiredLimits: js!(
             maxStorageBuffersPerShaderStage: limit("maxStorageBuffersPerShaderStage", 10.0),
             maxTextureArrayLayers: limit("maxTextureArrayLayers", 1024.0),
@@ -237,7 +348,7 @@ async fn webgpu(cv: &HtmlCanvasElement, tanya: &Tanya, touch: bool) -> Hasil<Gra
         return Err(salah("Kanvas WebGPU tidak tersedia."));
     }
     watch(&d, &who(&ad, &nav.user_agent().unwrap_or_default()));
-    Ok(Graphics { k: Kartu::new(d, None), ts, r11, bc, mutu })
+    Ok(Graphics { k: Kartu::new(d, None), ts, r11, kemasan: kemasan.map(|q| q.2), mutu })
 }
 
 /// What the address says about the camera.
@@ -278,12 +389,13 @@ fn watch(d: &GpuDevice, who: &str) {
             say(&format!("Terjadi masalah pada kartu grafis ({who}):\n\n{}", all.chars().take(2400).collect::<String>()), true);
         }
     });
-    let (lost, tell) = (get(d, "lost"), bad.clone());
+    let lost = get(d, "lost");
     spawn_local(async move {
         if let Ok(i) = tunggu(lost).await
             && get(&i, "reason").as_string().as_deref() != Some("destroyed")
         {
-            tell(&format!("Koneksi ke kartu grafis terputus. {}", get(&i, "message").as_string().unwrap_or_default()));
+            web_sys::console::warn_2(&"WebGPU:".into(), &get(&i, "message"));
+            PUTUS.set(true);
         }
     });
     dengar(d, "uncapturederror", move |e: JsValue| bad(&pesan(&get(&e, "error"))));
@@ -480,13 +592,14 @@ thread_local!(static RUNNING: RefCell<Option<Promise>> = const { RefCell::new(No
 pub fn lapor() {
     std::panic::set_hook(Box::new(|i| web_sys::console::error_1(&i.to_string().into())));
 }
-/// Called by the page once its canvas is there. It starts once, however often the page asks. spawn: gives a new worker.
+/// Called by the page once its canvas is there. It starts once, however often the page asks. spawn: gives a new worker. versi: the edition of the files in public/drive.
 #[wasm_bindgen]
-pub fn start(canvas: HtmlCanvasElement, spawn: Function, webgl: Function) -> Promise {
+pub fn start(canvas: HtmlCanvasElement, spawn: Function, webgl: Function, versi: &str) -> Promise {
     if let Some(p) = RUNNING.with_borrow(Clone::clone) {
         return p;
     }
     lapor();
+    edisi(versi);
     dengar(&window(), "unhandledrejection", |e: JsValue| say(&pesan(&get(&e, "reason")), true));
     let p = future_to_promise(async move {
         if let Err(e) = boot(canvas, spawn, webgl).await {

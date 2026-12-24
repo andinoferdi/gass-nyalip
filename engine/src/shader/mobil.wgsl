@@ -59,7 +59,7 @@ fn layar_(uv:vec2f,e:f32)->vec3f{
 fn bodi(o:MO,ff:bool)->FO{let r=o.r.xyz;let ax=abs(r.x);let rn=normalize(o.rn);let kd=o.k.x;let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;let who=u32(M.cat.w+.5);let U=M.ukur;
  var N=normalize(o.n);if(!ff){N=-N;}let gn=N;let dist=distance(F.cam.xyz,o.w);let e=dist*F.cR.w+.0003;let fine=1.-smoothstep(.0012,.0045,e);
  var alb=vec3f(.05);var f0=vec3f(.04);var rg=.5;var coat=0.;var occ=o.r.w;var emi=vec3f(0.);var hgt=0.;var kain=0.;
- let wy=select(-U.x,U.x,r.y>0.);let wd=length(vec2f(r.y-wy,r.z-U.y));let fn_=normalize(cross(dpdx(o.w),dpdy(o.w)));let grime=fb2(vec2f(r.y*2.2+r.x*1.7,r.z*8.));let part=o.k.y;let wheel=part>0u&&part<5u;
+ let wy=select(-U.x,U.x,r.y>0.);let wd=length(vec2f(r.y-wy,r.z-U.y));let fn_=arah(cross(dpdx(o.w),dpdy(o.w)),V);let grime=fb2(vec2f(r.y*2.2+r.x*1.7,r.z*8.));let part=o.k.y;let wheel=part>0u&&part<5u;
  // earth from the road: low on the sides and behind the wheels
  let side=smoothstep(.40,.62,abs(rn.x));let beh=smoothstep(U.y+.32,U.y,wd)*step(r.y,wy+.06);
  let kotor=select(sat(smoothstep(.66,.16,r.z)*(.20+.95*grime)*.9+beh*side*(.35+.6*fb2(r.yz*vec2f(6.,17.)+3.))*.75+.10*fb2(r.yx*5.)*(1.-side)+.06*vn2(r.yz*90.)*side),0.,wheel);
@@ -105,7 +105,7 @@ fn bodi(o:MO,ff:bool)->FO{let r=o.r.xyz;let ax=abs(r.x);let rn=normalize(o.rn);l
  if(kd==0u||kd==4u||kd==23u){let lip=o.uv.x;coat*=1.-lip;f0*=1.-lip;rg=mix(rg,.8,lip);occ*=1.-.75*lip;}
  // a surface that turns within a pixel shines as widely as a rough one
  let nx=dpdx(o.n);let ny=dpdy(o.n);let tajam=min(.5*(dot(nx,nx)+dot(ny,ny)),.18);rg=sqrt(sqrt(sq(rg*rg)+tajam));
- let nl=dot(N,L);let nv=max(dot(N,V),.02);let wn=shadowW(o.w,gn,noiseT(o.p.xy),8,1.)*carS(o.w);soft_=select(.0018,.0060,kain>0.);let sr=shadowR(o.w,gn,o.p.xy);let vis=wn*sr.x;
+ let nl=dot(N,L);let nv=clamp(dot(N,V),.02,1.);let wn=shadowW(o.w,gn,noiseT(o.p.xy),8,1.)*carS(o.w);soft_=select(.0018,.0060,kain>0.);let sr=shadowR(o.w,gn,o.p.xy);let vis=wn*sr.x;
  // ends turned away from the sun are lit by the whole bright road and sky round whoever looks at them
  let away=1.+.75*smoothstep(.1,-.5,nl)*smoothstep(.2,.8,abs(dot(gn,M.m[0][1].xyz)));
  // hollows that light fills with their own colour are not as dark as their depth says
@@ -117,7 +117,7 @@ fn bodi(o:MO,ff:bool)->FO{let r=o.r.xyz;let ax=abs(r.x);let rn=normalize(o.rn);l
  c+=emi;var fo:FO;fo.c=vec4f(fog(c,o.w),1.);let a=o.c.xy/o.c.w;let b=o.q.xy/max(o.q.w,1e-3);fo.v=vec4f((a-b)*vec2f(.5,-.5),.985,0.);return fo;}
 // windows and lamp glass, last of all and see-through: what they mirror, a film of dust the low sun lights, the arcs of the wipers
 struct GO{@location(0) c:vec4f,@location(1) v:vec4f};
-@fragment fn fsKaca(o:MO)->GO{near_(F.brd.x,.5);let V=normalize(F.cam.xyz-o.w);var N=normalize(o.n);if(dot(N,V)<0.){N=-N;}let L=F.sun.xyz;let E=F.sunE.rgb;let kd=o.k.x;let r=o.r.xyz;let rn=normalize(o.rn);let nv=max(dot(N,V),.02);let f=.05+.95*pow(1.-nv,5.);let R=reflect(-V,N);let vis=shadowW(o.w,N,noiseT(o.p.xy),4,1.)*carS(o.w);let m=pantul(r,hl(R),R,.03);let sky_=env(vec3f(0.,0.,1.),0)*.9;
+@fragment fn fsKaca(o:MO)->GO{near_(F.brd.x,.5);let V=normalize(F.cam.xyz-o.w);var N=normalize(o.n);if(dot(N,V)<0.){N=-N;}let L=F.sun.xyz;let E=F.sunE.rgb;let kd=o.k.x;let r=o.r.xyz;let rn=normalize(o.rn);let nv=clamp(dot(N,V),.02,1.);let f=.05+.95*pow(1.-nv,5.);let R=reflect(-V,N);let vis=shadowW(o.w,N,noiseT(o.p.xy),4,1.)*carS(o.w);let m=pantul(r,hl(R),R,.03);let sky_=env(vec3f(0.,0.,1.),0)*.9;
  var c=m*f+sunSpec(N,V,L,.06,vec3f(.04))*E*vis;var a=f;
  // which pane: a door's, the tailgate's, or one of the body's own. what has burst is gone, but for crumbs along the frame
  let bg=o.k.y;let ki=select(select(select(7u,6u,r.x<0.),0u,r.y>.1),bg-6u,bg>0u);let pc=M.kaca[ki/4u][ki%4u];

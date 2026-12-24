@@ -1,7 +1,54 @@
-import { framebuffer, type GL, type BindGroup, type Buffer, type Pass, type Texture } from "./resources";
-import type { Pipeline } from "./shaders";
+import { framebuffer, Texture, type GL, type BindGroup, type Buffer, type Pass } from "./resources";
+import { CARA, type Pipeline } from "./shaders";
 
 type Command = () => void;
+
+/** Takes the main pass's one picture of whole numbers apart into the two it stands for (Programs.padat). */
+export class Pemisah {
+  private readonly program;
+  private satu?: Texture;
+
+  constructor(private gl: GL) {
+    this.program = gl.createProgram();
+    for (const [jenis, code] of [
+      [gl.VERTEX_SHADER, "void main() { gl_Position = vec4(float(gl_VertexID & 1) * 4.0 - 1.0, float(gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }"],
+      // the triangle is wound like naga's, whose clip Y is flipped, but nothing here is culled
+      [gl.FRAGMENT_SHADER, `precision highp float; precision highp int; uniform highp usampler2D satu;
+layout(location = 0) out vec4 a; layout(location = 1) out vec4 b;
+void main() { uvec4 q = texelFetch(satu, ivec2(gl_FragCoord.xy), 0); a = vec4(unpackHalf2x16(q.x), unpackHalf2x16(q.y)); b = vec4(unpackHalf2x16(q.z), unpackHalf2x16(q.w)); }`],
+    ] as const) {
+      const s = gl.createShader(jenis)!;
+      gl.shaderSource(s, "#version 300 es\n" + code);
+      gl.compileShader(s);
+      gl.attachShader(this.program, s);
+      gl.deleteShader(s);
+    }
+    gl.linkProgram(this.program);
+  }
+
+  wadah({ width, height }: Texture) {
+    if (this.satu?.width !== width || this.satu.height !== height) {
+      this.satu?.destroy();
+      this.satu = new Texture(this.gl, [width, height], this.gl.RGBA32UI);
+    }
+    return this.satu;
+  }
+
+  /** Leaves the program, the framebuffer and texture unit 0 as its own. */
+  pisah(colors: Texture[]) {
+    const { gl } = this;
+    gl.useProgram(this.program);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer(gl, colors));
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.satu!.handle);
+    gl.bindSampler(0, null);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}
 
 // The engine uploads the culled instance list *after* recording draws. Defer
 // GL calls until queue.submit so every draw reads this frame's instance data.
@@ -15,13 +62,35 @@ class RenderPass {
   private vertexDirty = true;
   private lastInstance = -1;
   private enabled = 0;
+  /** The main pass while its two pictures are still one: what finishes them. */
+  private pisah?: () => void;
 
-  constructor(private gl: GL, private commands: Command[], pass: Pass) {
+  constructor(private gl: GL, private commands: Command[], pass: Pass, pemisah?: Pemisah) {
     commands.push(() => {
       gl.disable(gl.SCISSOR_TEST);
       const colors = pass.colorAttachments.map(a => a.view);
       const depth = pass.depthStencilAttachment;
       const attachment = depth?.view.depthAttachment(!!depth.depthReadOnly);
+      if (pemisah && colors.length === 2) {
+        const satu = pemisah.wadah(colors[0]);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer(gl, [satu], attachment));
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+        gl.viewport(0, 0, satu.width, satu.height);
+        gl.clearBufferuiv(gl.COLOR, 0, [0, 0, 0, 0]);
+        gl.depthMask(true);
+        gl.clearBufferfv(gl.DEPTH, 0, [depth!.depthClearValue!]);
+        this.pisah = () => {
+          this.pisah = undefined;
+          this.disable(this.enabled);
+          this.enabled = 0;
+          this.dirty = this.vertexDirty = true;
+          gl.disable(gl.SCISSOR_TEST);
+          pemisah.pisah(colors);
+          // what is still to come is seen through, and drawn into the first picture only
+          gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer(gl, [colors[0]], attachment));
+        };
+        return;
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer(gl, colors, attachment));
       const size = colors[0] ?? attachment!;
       gl.viewport(0, 0, size.width, size.height);
@@ -43,8 +112,11 @@ class RenderPass {
       this.dirty = true;
       this.vertexDirty = true;
       const gl = this.gl;
+      const satu = !!this.pisah;
+      if (p.blend) this.pisah?.();
       gl.useProgram(p.program);
-      if (p.drawBuffers.length) gl.drawBuffers(p.drawBuffers);
+      gl.vertexAttrib1f(CARA, p.cara);
+      if (p.drawBuffers.length) gl.drawBuffers(satu ? p.drawBuffers.slice(0, 1) : p.drawBuffers);
       if (p.depth) {
         gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(p.depth.func);
@@ -159,19 +231,22 @@ class RenderPass {
   }
 
   end() {
-    this.commands.push(() => this.disable(this.enabled));
+    this.commands.push(() => {
+      this.pisah?.();
+      this.disable(this.enabled);
+    });
   }
 }
 
 export class Encoder {
   private readonly commands: Command[] = [];
-  constructor(private gl: GL) {}
+  constructor(private gl: GL, private pemisah?: Pemisah) {}
 
   // The initial empty pass normally records WebGPU timestamps.
   beginComputePass() { return { end() {} }; }
 
   beginRenderPass(pass: Pass) {
-    return new RenderPass(this.gl, this.commands, pass);
+    return new RenderPass(this.gl, this.commands, pass, this.pemisah);
   }
 
   copyTextureToBuffer({ texture }: { texture: Texture }, { buffer, bytesPerRow }: { buffer: Buffer; bytesPerRow: number }) {

@@ -115,11 +115,10 @@ impl Kartu {
     }
     /// Pictures as the layers of one texture, each with its smaller copies. srgb: colours, not directions. size: they are brought to it first, 0 leaves them as they are.
     /// One after the other: a picture that has been unpacked takes many times the room of its file.
-    pub async fn tex(&self, l: Vec<Kerja<Hasil<JsValue>>>, srgb: bool, size: u32, alat: &Pabrik) -> Hasil<GpuTexture> {
+    pub async fn tex(&self, l: Vec<JsValue>, srgb: bool, size: u32, alat: &Pabrik) -> Hasil<GpuTexture> {
         let mut o: Option<Lembaran> = None;
         let n = l.len() as u32;
         for (z, q) in l.into_iter().enumerate() {
-            let q = q.await?;
             let _giliran = alat.meja.masuk().await;
             let b = img(&q, size).await?;
             if o.is_none() {
@@ -140,11 +139,11 @@ impl Kartu {
         Ok(o.jadi)
     }
     /// WebGL can generate the whole mip chain directly, including sRGB layers.
-    pub async fn tex_gl(&self, l: Vec<Kerja<Hasil<JsValue>>>, srgb: bool, size: u32, paruh: u32) -> Hasil<GpuTexture> {
+    pub async fn tex_gl(&self, l: Vec<JsValue>, srgb: bool, size: u32, paruh: u32) -> Hasil<GpuTexture> {
         let layers = l.len() as u32;
         let mut texture = JsValue::UNDEFINED;
         for (i, q) in l.into_iter().enumerate() {
-            let b = img(&q.await?, size).await?;
+            let b = img(&q, size).await?;
             let upload = call(&self.d, "uploadLayer", &[texture, (&b).into(), (i as u32).into(), layers.into(), srgb.into(), paruh.into()]);
             let result = tunggu(upload?).await;
             b.close();
@@ -186,12 +185,18 @@ async fn img(src: &JsValue, size: u32) -> Hasil<ImageBitmap> {
     }
     Ok(tunggu(create_image_bitmap(src, &o)?).await?.unchecked_into())
 }
+/// How the pictures lie packed on the card: as graphics cards in computers read them, or as those in phones do. Both take a byte for a pixel.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kemasan {
+    Bc7,
+    Astc,
+}
 /// Makes textures out of pictures: draws the smaller copies, and packs them all where the card can read them packed.
 pub struct Pabrik {
     s: GpuSampler,
     srgb: GpuRenderPipeline,
     unorm: GpuRenderPipeline,
-    kemas: Option<GpuComputePipeline>,
+    kemas: Option<(GpuComputePipeline, Kemasan)>,
     /// How often each picture is halved before it is used.
     paruh: u32,
     /// So many pictures are unpacked at once.
@@ -212,7 +217,7 @@ fn baris(w: u32) -> u32 {
     (w.div_ceil(4) * 16).next_multiple_of(256)
 }
 impl Pabrik {
-    pub fn new(k: &Kartu, s: &GpuSampler, bc: bool, paruh: u32) -> Hasil<Pabrik> {
+    pub fn new(k: &Kartu, s: &GpuSampler, cara: Option<Kemasan>, paruh: u32) -> Hasil<Pabrik> {
         let m = k.modul(include_str!("shader/mip.wgsl"), "mip");
         let p = |f: &str| {
             k.d.create_render_pipeline(&sebagai(js!(
@@ -222,11 +227,11 @@ impl Pabrik {
                 primitive: js!(topology: "triangle-list"),
             )))
         };
-        let kemas = bc.then(|| {
-            let m = k.modul(include_str!("shader/kemas.wgsl"), "kemas");
-            k.d.create_compute_pipeline(&sebagai(js!(layout: "auto", compute: js!(module: &m))))
+        let kemas = cara.map(|c| {
+            let m = k.modul(if c == Kemasan::Bc7 { include_str!("shader/kemas.wgsl") } else { include_str!("shader/kemas_astc.wgsl") }, "kemas");
+            (k.d.create_compute_pipeline(&sebagai(js!(layout: "auto", compute: js!(module: &m)))), c)
         });
-        Ok(Pabrik { s: s.clone(), srgb: p("rgba8unorm-srgb")?, unorm: p("rgba8unorm")?, kemas, paruh, meja: Giliran::new(2) })
+        Ok(Pabrik { s: s.clone(), srgb: p("rgba8unorm-srgb")?, unorm: p("rgba8unorm")?, kemas, paruh, meja: Giliran::new(4) })
     }
     fn lembaran(&self, k: &Kartu, wh: [u32; 2], n: u32, srgb: bool) -> Hasil<Lembaran> {
         let [w, h] = wh;
@@ -240,11 +245,13 @@ impl Pabrik {
         )))?;
         let (w, h) = (w >> self.paruh, h >> self.paruh);
         let packed = self.kemas.is_some();
-        let f = match (packed, srgb) {
-            (true, true) => "bc7-rgba-unorm-srgb",
-            (true, false) => "bc7-rgba-unorm",
-            (false, true) => "rgba8unorm-srgb",
-            (false, false) => "rgba8unorm",
+        let f = match (self.kemas.as_ref().map(|k| k.1), srgb) {
+            (Some(Kemasan::Bc7), true) => "bc7-rgba-unorm-srgb",
+            (Some(Kemasan::Bc7), false) => "bc7-rgba-unorm",
+            (Some(Kemasan::Astc), true) => "astc-4x4-unorm-srgb",
+            (Some(Kemasan::Astc), false) => "astc-4x4-unorm",
+            (None, true) => "rgba8unorm-srgb",
+            (None, false) => "rgba8unorm",
         };
         let jadi = k.d.create_texture(&sebagai(
             js!(size: larik([w, h, n]), format: f, mipLevelCount: all - self.paruh, usage: TU::TEXTURE_BINDING | TU::COPY_DST),
@@ -274,7 +281,7 @@ impl Pabrik {
             let (w, h) = ((w >> i).max(1), (h >> i).max(1));
             let to = js!(texture: &o.jadi, mipLevel: i - self.paruh, origin: larik([0, 0, z]));
             match (&self.kemas, &o.wadah) {
-                (Some(p), Some(b)) => {
+                (Some((p, _)), Some(b)) => {
                     let c = e.begin_compute_pass();
                     c.set_pipeline(p);
                     c.set_bind_group(0, Some(&k.ikat(&p.get_bind_group_layout(0), [(0, v(i, "rgba8unorm")?.into()), (1, res(b))])));
@@ -364,8 +371,15 @@ impl Pesanan {
         );
         self.0.push(&k.d.create_render_pipeline_async(&sebagai(o))) as usize - 1
     }
+    /// They are waited for much later. One that fails before that is no news for the console.
+    pub fn jaga(&self) {
+        let all = Promise::all(&self.0);
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = tunggu(all).await;
+        });
+    }
     /// maju hears how much of them is done, 0 to 1.
-    pub async fn jadi(self, maju: impl Fn(f64)) -> Hasil<Vec<GpuRenderPipeline>> {
+    pub async fn jadi(&self, maju: impl Fn(f64)) -> Hasil<Vec<GpuRenderPipeline>> {
         // asked for all of them first: one that fails is an answer to that, whichever is waited for just now
         let all = wasm_bindgen_futures::JsFuture::from(Promise::all(&self.0));
         let n = self.0.length();

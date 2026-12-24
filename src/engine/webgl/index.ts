@@ -1,16 +1,17 @@
 // The engine already records all geometry, shadow, lighting and post-processing
 // commands. Implement just that interface on a private WebGL 2 context.
-import { init } from "naga-wasm";
-import { Encoder } from "./commands";
+import { Encoder, Pemisah } from "./commands";
+import { Pengemas } from "./kemas";
 import { Buffer, Texture, framebuffer, sampler, uploadLayer, type BindGroup, type GL, type Size } from "./resources";
-import { ShaderModule, pipeline, type PipelineDescription } from "./shaders";
+import { Programs, pipeline, type Kumpulan, type PipelineDescription, type ShaderModule } from "./shaders";
 
-export async function createContext(canvas: HTMLCanvasElement) {
+/** hemat: the shaders of the cheaper presets (engine/src/mutu.rs). */
+export async function createContext(canvas: HTMLCanvasElement, hemat: boolean) {
+  const naskah = fetch(hemat ? new URL("./glsl/hemat.json", import.meta.url) : new URL("./glsl/penuh.json", import.meta.url));
   const gl = canvas.getContext("webgl2", {
     powerPreference: "high-performance", alpha: false, antialias: false, depth: false,
   });
   if (!gl) throw new Error("Gass Nyalip memerlukan WebGPU atau WebGL 2. Aktifkan akselerasi grafis atau coba peramban lain.");
-  await init({ module_or_path: new URL("naga-wasm/naga_bg.wasm", import.meta.url) });
   const float = gl.getExtension("EXT_color_buffer_float");
   const half = float || gl.getExtension("EXT_color_buffer_half_float");
   const formats: Record<string, number> = {
@@ -20,10 +21,18 @@ export async function createContext(canvas: HTMLCanvasElement) {
     depth32float: gl.DEPTH_COMPONENT32F,
     rgb9e5ufloat: gl.RGB9_E5,
   };
+  const nama = gl.getExtension("WEBGL_debug_renderer_info");
+  const direct3d = /direct3d|d3d1/i.test(gl.getParameter(nama ? nama.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  const jawab = await naskah;
+  if (!jawab.ok) throw new Error("Shader WebGL gagal dimuat. Periksa koneksi lalu muat ulang halaman.");
+  const kumpulan = (await jawab.json()) as Kumpulan;
+  const pengemas = Pengemas.buat(gl, kumpulan);
+  const programs = new Programs(gl, kumpulan, direct3d);
+  const pemisah = programs.padat ? new Pemisah(gl) : undefined;
   // Naga flips clip Y, so texture row 0 stays at the top throughout. Only
   // presentation to the browser changes orientation.
   gl.frontFace(gl.CW);
-  const modules: ShaderModule[] = [];
+  let siap = false;
   let screen: Texture | undefined;
   let present = false;
   const queue = {
@@ -55,7 +64,11 @@ export async function createContext(canvas: HTMLCanvasElement) {
     createTexture({ size, format }: { size: Size; format: string }) {
       return new Texture(gl, size, formats[format]);
     },
-    uploadLayer: uploadLayer.bind(null, gl),
+    // Whole pictures, packed, take no more room than halved ones that are not.
+    async uploadLayer(texture: Texture | undefined, image: ImageBitmap, layer: number, count: number, srgb: boolean, shift: number) {
+      const muat = Math.max(image.width, image.height) <= gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      return pengemas && muat ? pengemas.isi(texture, image, layer, count, srgb) : uploadLayer(gl, texture, image, layer, count, srgb, shift);
+    },
     createSampler: sampler.bind(null, gl),
     // GL links the layout from the compiled program's active uniforms.
     createBindGroupLayout() { return {}; },
@@ -65,16 +78,17 @@ export async function createContext(canvas: HTMLCanvasElement) {
       for (const { binding, resource } of entries) group[binding] = resource;
       return group;
     },
-    createShaderModule({ code }: { code: string }) {
-      const shader = new ShaderModule(code);
-      modules.push(shader);
-      return shader;
-    },
-    createRenderPipelineAsync(desc: PipelineDescription) { return pipeline(gl, desc); },
+    // The name is enough: the text was translated beforehand.
+    createShaderModule({ label }: ShaderModule) { return { label }; },
+    createRenderPipelineAsync(desc: PipelineDescription) { return pipeline(gl, programs, desc); },
     createCommandEncoder() {
       // All pipelines have finished linking before the first frame.
-      while (modules.length) modules.pop()!.free(gl);
-      return new Encoder(gl);
+      if (!siap) {
+        programs.selesai();
+        pengemas?.selesai();
+      }
+      siap = true;
+      return new Encoder(gl, pemisah);
     },
   };
   return {

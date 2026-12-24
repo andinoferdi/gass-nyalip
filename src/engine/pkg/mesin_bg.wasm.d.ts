@@ -1,8 +1,9 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
-export const kerja: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-export const start: (a: any, b: any, c: any) => any;
+export const kerja: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+export const shader: (a: number) => [number, number, number];
+export const start: (a: any, b: any, c: any, d: number, e: number) => any;
 export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64__core_d941ad8722425d2e___option__Option_f64___js_sys_50a9a041a0d6fa16___Promise__true_: (a: number, b: number, c: number, d: number, e: number) => any;
 export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64__i32__js_sys_50a9a041a0d6fa16___Function__js_sys_50a9a041a0d6fa16___Promise__true_: (a: number, b: number, c: number, d: number, e: any) => any;
 export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64______true_: (a: number, b: number, c: number) => void;
@@ -16,6 +17,7 @@ export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___js_s
 export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true_: (a: number, b: number, c: any) => void;
 export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true__1_: (a: number, b: number, c: any) => void;
 export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true__1__9: (a: number, b: number, c: any) => void;
+export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true__1__10: (a: number, b: number, c: any) => void;
 export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue__true_: (a: number, b: number) => any;
 export const wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke_______true_: (a: number, b: number) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;

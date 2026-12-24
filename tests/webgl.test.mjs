@@ -1,37 +1,22 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { parseWgsl, validate, writeGlsl } from "naga-wasm";
-import { webglSource } from "../src/engine/webgl/source.mjs";
+import { semuanya } from "../scripts/shader.mjs";
+import { initSync } from "../src/engine/pkg/mesin.js";
 
-const shader = name =>
-  readFileSync(new URL(`../engine/src/shader/${name}.wgsl`, import.meta.url), "utf8");
-
-// Match the module boundaries in Perender::new. Cover every pass, including
-// ones the startup scene may never draw (wrecks, foliage, camera effects).
+// Every pass, including ones the startup scene may never draw (wrecks, foliage, camera effects), as the compiled engine writes them.
 test("all game shaders translate to GLSL ES 3.00 for WebGL 2", () => {
-  const common = shader("common");
-  const world = common + shader("world");
-  const post = common.slice(0, common.indexOf("@group(0)")) + shader("post")
-    + common.slice(common.indexOf("fn ign"), common.indexOf("fn noiseT"));
-  const seen = new Set();
-  for (const [prefix, code] of [[common, shader("world")], [world, shader("mobil")],
-    [world, shader("orang")], [common, shader("fx")], ["", post]]) {
-    const mod = parseWgsl(webglSource(prefix + code));
-    const info = validate(mod);
-    try {
-      for (const [, stage, entryPoint] of code.matchAll(/@(vertex|fragment)\s+fn\s+(\w+)/g)) {
-        const result = writeGlsl(mod, info, { version: "300 es", stage, entryPoint });
-        assert.match(result.code, /^#version 300 es/);
-        assert.ok(Object.values(result.reflection.textures).length <= 16, entryPoint);
-        seen.add(entryPoint);
-      }
-    } finally {
-      info.free();
-      mod.free();
+  initSync({ module: readFileSync(new URL("../src/engine/pkg/mesin_bg.wasm", import.meta.url)) });
+  for (const hemat of [false, true]) {
+    const o = semuanya(hemat);
+    for (const [name, { code, textures }] of Object.entries(o)) {
+      assert.match(code, /^#version 300 es/, name);
+      assert.ok(textures.length <= 16, name);
+      // ANGLE turns this into an instruction Direct3D does not know in a vertex shader, and the context is lost
+      assert.doesNotMatch(code, /textureLod\(_group_2_binding_/, name);
     }
+    for (const name of ["world.fsRoad", "mobil.fsKaca", "people.vsOrang", "dust.vsP", "dust.fsP", "post.taa", "post.comp"]) assert.ok(name in o, name);
   }
-  for (const name of ["fsRoad", "fsKaca", "vsOrang", "fsP", "taa", "comp"]) assert.ok(seen.has(name), name);
 });
 
 test("the compiled engine falls back before claiming the canvas", async (t) => {
@@ -63,6 +48,12 @@ test("the compiled engine falls back before claiming the canvas", async (t) => {
   define("matchMedia", () => null);
   define("addEventListener", () => {});
   define("document", { getElementById: () => null });
+  // files, workers and drawn pictures are under way at the same time as the card. here they never arrive, so that only the card can end the start
+  const never = () => new Promise(() => {});
+  const context = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === "measureText" ? () => ({ width: 1 }) : () => {}) });
+  define("fetch", never);
+  define("Worker", class { postMessage() {} terminate() {} addEventListener() {} });
+  define("OffscreenCanvas", class { getContext() { return context; } });
   define("LOAD", undefined);
   define("GPUERR", undefined);
   t.mock.method(console, "error", () => {});
@@ -72,9 +63,9 @@ test("the compiled engine falls back before claiming the canvas", async (t) => {
     define("navigator", { gpu });
     define("location", { search, hash: "" });
     define("GPUERR", undefined);
-    const canvas = { getContext: t.mock.fn(() => null) };
+    const canvas = { getContext: t.mock.fn(() => null), addEventListener() {} };
     const fallback = t.mock.fn(async () => { throw new Error("stop before loading assets"); });
-    await engine.start(canvas, () => {}, fallback);
+    await engine.start(canvas, () => new Worker(), fallback, "");
     assert.equal(canvas.getContext.mock.callCount(), probes, name);
     if (probes) assert.equal(canvas.getContext.mock.calls[0].arguments[0], "webgpu");
     assert.equal(fallback.mock.callCount(), 1, name);

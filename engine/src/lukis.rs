@@ -184,7 +184,12 @@ pub fn lukis(make: &dyn Fn(u32) -> Result<OffscreenCanvas, JsValue>) -> Result<[
     let kain = [make(SIZE as u32)?, make(SIZE as u32)?];
     let mut sheet = vec![];
     for c in &kain {
-        let g = Kuas(c.get_context("2d")?.ok_or("no brush for the painted sheets")?.unchecked_into());
+        // painted by the processor: the graphics card is busy enough, and this would have to wait for it
+        let g = Kuas(
+            c.get_context_with_context_options("2d", &crate::js!(willReadFrequently: true))?
+                .ok_or("no brush for the painted sheets")?
+                .unchecked_into(),
+        );
         g.isi("#777");
         g.fill_rect(0.0, 0.0, SIZE, SIZE);
         sheet.push(g);

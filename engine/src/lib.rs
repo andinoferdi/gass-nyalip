@@ -15,6 +15,7 @@ mod gambar;
 mod game;
 mod gpu;
 mod ground;
+mod halang;
 mod jalan;
 mod jls_data;
 mod juru;
@@ -36,6 +37,7 @@ mod papan;
 #[cfg(target_arch = "wasm32")]
 mod pekerja;
 mod pengemudi;
+mod resolusi;
 mod rocks;
 mod run_coast;
 mod rusak;

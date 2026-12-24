@@ -936,11 +936,19 @@ fn cols(n: usize, r: f64) -> Vec<f64> {
         })
         .collect()
 }
+fn tata(path: &Rc<Path>, land: &Land) -> Denah {
+    layout(path, land, dice(915))
+}
+/// The rocks in the sea alone, as raise() sets them.
+pub fn karang() -> Vec<[f64; 4]> {
+    let path = Rc::new(Path::new());
+    tata(&path, &Land::new(path.clone())).stacks
+}
 pub fn raise(sky: &[u8], mut say: impl FnMut(&str)) -> Hasil {
     let path = Rc::new(Path::new());
     say("Shaping the land");
     let land = Rc::new(Land::new(path.clone()));
-    let denah = layout(&path, &land, dice(915));
+    let denah = tata(&path, &land);
     let mut G = Glow::new(land.clone(), sky);
     G.rasters();
     say("Following the light");

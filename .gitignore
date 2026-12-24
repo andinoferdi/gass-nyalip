@@ -42,3 +42,6 @@ next-env.d.ts
 
 # rust build output
 /engine/target/
+
+# shaders translated for WebGL (scripts/shader.mjs)
+/src/engine/webgl/glsl/

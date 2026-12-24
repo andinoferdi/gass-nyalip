@@ -77,6 +77,7 @@ struct Setelan {
     motes: bool,
     ao: bool,
     ns: bool,
+    halang: bool,
     cut: Option<[u32; 4]>,
 }
 /// How long the graphics card and the script took, and how much was drawn.
@@ -134,6 +135,8 @@ struct Pipa {
 /// Everything that depends on the picture size: drawn at rw x rh, shown at cw x ch.
 struct Ukuran {
     all: Vec<GpuTexture>,
+    /// The last two pictures, steadied.
+    his_t: [GpuTexture; 2],
     taa: [GpuBindGroup; 2],
     tile: GpuBindGroup,
     near: GpuBindGroup,
@@ -304,19 +307,208 @@ impl Isi {
     }
 }
 
+/// How everything is drawn: the layouts and the programs. All of it follows from the run and the card alone, so it is asked for as soon as there is a card, while the world is still being built.
+pub struct Cetakan {
+    o: Pesanan,
+    x: Pipa,
+    solid: Vec<((bool, &'static str), usize, Option<usize>)>,
+    /// Shade of what is there once and of copies, wide and fine, and that of leaves.
+    shadow: [[usize; 2]; 2],
+    leaf: [usize; 2],
+    vb: Object,
+    ib: [Object; 2],
+    world_m: GpuShaderModule,
+    l_b: GpuPipelineLayout,
+    bgl: GpuBindGroupLayout,
+    fgl: GpuBindGroupLayout,
+    sbgl: GpuBindGroupLayout,
+    lgl: GpuBindGroupLayout,
+    rbgl: GpuBindGroupLayout,
+    ogl: GpuBindGroupLayout,
+    dgl: GpuBindGroupLayout,
+    pbgl: GpuBindGroupLayout,
+    fmt: String,
+    glow: &'static str,
+}
+/// What the things that stand in the world are drawn with: whether there are copies, and the shader. One that is missing here is only asked for later.
+const PADAT: [(bool, &str); 10] = [
+    (false, "fsRoad"),
+    (false, "fsTerr"),
+    (false, "fsFar"),
+    (false, "fsMisc"),
+    (false, "fsSea"),
+    (true, "fsLeaf"),
+    (true, "fsTree"),
+    (true, "fsRock"),
+    (true, "fsMisc"),
+    (true, "fsFarT"),
+];
+impl Cetakan {
+    pub fn buat(k: &Kartu, tanya: &Tanya, r11: bool, mutu: Mutu) -> Hasil<Cetakan> {
+        let off = tanya.on("step") || tanya.on("off");
+        let glow = if r11 { "rg11b10ufloat" } else { HDR };
+        let fmt = if off || k.gl.is_some() {
+            "rgba8unorm".to_string()
+        } else {
+            JsValue::from(crate::web::window().navigator().gpu().get_preferred_canvas_format()).as_string().unwrap_or_default()
+        };
+        let front = || vec![b_buffer(0), b_sampler(1), b_sampler(2), b_compare(3), b_tex(4), b_array(5), b_depth(6), b_depth(7), b_depth(11)];
+        let bgl = k.denah(front().into_iter().chain([b_tex(10)]).chain([8, 9, 12, 13, 15, 16, 17, 18, 19].map(b_array)))?;
+        // the passes that only read depth and haze need less of it
+        let fgl = k.denah(front())?;
+        let sbgl = k.denah([b_buffer(0)])?;
+        let lgl = k.denah([b_buffer(0), b_sampler(2), b_array(18)])?;
+        let rbgl = k.denah([b_storage(0)])?;
+        let ogl = k.denah([b_storage(0), b_array(1)])?;
+        let dgl = k.denah([b_depth(0), b_tex(1), b_tex(2), b_tex(3)])?;
+        let pbgl = k.denah([b_buffer(0), b_sampler(1), b_tex(2), b_tex(3), b_tex(4), b_depth(5), b_tex(6)])?;
+        let [world_m, orang_m, mobil_m, post_m, fx_m_] = naskah(&crate::build::raise::karang(), mutu.hemat)?.map(|(l, c)| k.modul(&c, l));
+
+        let vb = lapis(48, false, &[BASE[0], BASE[1], BASE[2], (5, 40, "float16x4")]);
+        let ib0 = lapis(40, false, &BASE);
+        let ib1 = lapis(KELUAR * 4, true, &[(3, 0, "float32x4"), (4, 16, "unorm8x4"), (5, 20, "float16x4"), (6, 28, "float32")]);
+        let cb1 = lapis(KELUAR * 4, true, &[(3, 0, "float32x4"), (4, 16, "unorm8x4"), (6, 28, "float32")]);
+        let cb2 = lapis(8, false, &[(5, 0, "float16x4")]);
+        let ovb = lapis(
+            orang::SUDUT,
+            false,
+            &[(0, 0, "snorm16x4"), (1, 8, "snorm16x2"), (2, 12, "unorm16x2"), (3, 16, "uint8x4"), (4, 20, "unorm8x4"), (5, 24, "uint8x4")],
+        );
+        let mvb = lapis(mobil::SUDUT, false, &[(0, 0, "snorm16x4"), (1, 8, "snorm16x2"), (2, 12, "uint8x4")]);
+        let lvb1 = lapis(FLOATS * 4, true, &[0, 1, 2, 3, 4].map(|i| (3 + i, i * 16, "float32x4")));
+        let gvb = lapis(32, true, &[(3, 0, "float32x4"), (4, 16, "float32x4")]);
+        let ds = || Some(uji_dalam("greater", true));
+        let sh = || {
+            let o = uji_dalam("less", true);
+            set(&o, "depthBias", 1);
+            set(&o, "depthBiasSlopeScale", 1.5);
+            Some(o)
+        };
+        let warna = |f: &str| js!(format: f);
+        let campur = |f: &str, color: Object, alpha: Object| js!(format: f, blend: js!(color: color, alpha: alpha));
+        let tg = [warna(HDR), warna(HDR)];
+        let (l_b, l_br, l_bo, l_s, l_sr, l_so, l_l, l_f, l_p) = (
+            k.pl(&[&bgl]),
+            k.pl(&[&bgl, &rbgl]),
+            k.pl(&[&bgl, &ogl]),
+            k.pl(&[&sbgl]),
+            k.pl(&[&sbgl, &rbgl]),
+            k.pl(&[&sbgl, &ogl]),
+            k.pl(&[&lgl]),
+            k.pl(&[&fgl, &dgl]),
+            k.pl(&[&pbgl]),
+        );
+        let o = Pesanan::default();
+        let keep = || faktor("zero", "one");
+        let over = || faktor("one", "one-minus-src-alpha");
+        let times = || faktor("dst", "zero");
+
+        let shadow = [(&vb, "vsS", "vsN"), (&ib0, "vsIS", "vsIN")].map(|(v, s, n)| {
+            let l = if std::ptr::eq(v, &vb) { vec![&vb] } else { vec![&ib0, &ib1] };
+            [s, n].map(|vs| o.buat(k, &l_s, &world_m, vs, None, &l, sh(), &[]))
+        });
+        let leaf = ["vsLS", "vsLN"].map(|vs| o.buat(k, &l_l, &world_m, vs, Some("fsLS"), &[&ib0, &ib1], sh(), &[]));
+        let full = |fs: &str, f: &str, blend: Option<[Object; 2]>| {
+            let vs = if fs == "fsV" { "vsHaze" } else { "vsV" };
+            let d = blend.as_ref().map(|_| uji_dalam("always", false));
+            let t = blend.map_or_else(|| warna(f), |[c, a]| campur(f, c, a));
+            o.buat(k, &l_f, &fx_m_, vs, Some(fs), &[], d, &[t])
+        };
+        let haze = full("fsV", HDR, None);
+        let haze_up = full("fsU", HDR, Some([faktor("one", "one"), keep()]));
+        let ao = full("fsA", "rg16float", None);
+        let ao_up = full("fsB", HDR, Some([times(), keep()]));
+        let air = |vs: &str, fs: &str, v: &Object, d: &str, color: Object| {
+            o.buat(k, &l_f, &fx_m_, vs, Some(fs), &[v], Some(uji_dalam(d, false)), &[campur(HDR, color, keep())])
+        };
+        let f4 = |l: u32, o: u32| (l, o, "float32x4");
+        let dust = air("vsP", "fsP", &lapis(PS * 4, true, &[f4(0, 0), f4(1, 16), f4(2, 32)]), "greater", over());
+        let marks = air("vsM", "fsM", &lapis(MS * 4, true, &[f4(0, 0), f4(1, 16)]), "greater", times());
+        let wires = air("vsW", "fsW", &ib0, "always", times());
+        let pp = |fs: &str, f: &str, vs: &str, d: Option<Object>| o.buat(k, &l_p, &post_m, vs, Some(fs), &[], d, &[warna(f)]);
+        let bright = k.gl.is_none() && bright(off, tanya);
+        let post = ["taa", "tile", "near", "blur", "blur2", "low"].map(|fs| pp(fs, HDR, "vs", None));
+        let both = pp("both", HDR, "vs", Some(uji_dalam("always", true)));
+        let (down, up) = (pp("down", glow, "vs", None), pp("up", glow, "vs", None));
+        let comp = pp("comp", &fmt, "vsC", None);
+        let comp_h = bright.then(|| pp("comp", HDR, "vsC", None));
+        let adapt = pp("adapt", HDR, "vs", None);
+        let glass = [campur(HDR, over(), keep()), js!(format: HDR, writeMask: 0)];
+        let x = Pipa {
+            rider: o.buat(k, &l_bo, &orang_m, "vsOrang", Some("fsOrang"), &[&ovb], ds(), &tg),
+            rider_s: o.buat(k, &l_so, &orang_m, "vsOrangS", None, &[&ovb], sh(), &[]),
+            mobil: o.buat(k, &l_br, &mobil_m, "vsMobil", Some("fsMobil"), &[&mvb], ds(), &tg),
+            pudar: o.buat(k, &l_br, &mobil_m, "vsMobil", Some("fsPudar"), &[&mvb], ds(), &tg),
+            mobil_s: o.buat(k, &l_sr, &mobil_m, "vsMobilS", None, &[&mvb], sh(), &[]),
+            kaca: o.buat(k, &l_br, &mobil_m, "vsMobil", Some("fsKaca"), &[&mvb], Some(uji_dalam("greater", false)), &glass),
+            sky: o.buat(k, &l_b, &world_m, "vsSky", Some("fsSky"), &[], Some(uji_dalam("equal", false)), &tg),
+            dust,
+            wires,
+            marks,
+            haze,
+            haze_up,
+            ao,
+            ao_up,
+            cliff: o.buat(k, &l_b, &world_m, "vsI", Some("fsCliff"), &[&ib0, &cb1, &cb2], ds(), &tg),
+            cliff_s: o.buat(k, &l_s, &world_m, "vsIS", None, &[&ib0, &ib1], sh(), &[]),
+            car: o.buat(k, &l_b, &world_m, "vsCar", Some("fsCar"), &[&ib0], ds(), &tg),
+            rig: o.buat(k, &l_b, &world_m, "vsRig", Some("fsMisc"), &[&ib0], ds(), &tg),
+            loose: o.buat(k, &l_b, &world_m, "vsLoose", Some("fsRock"), &[&ib0, &lvb1], ds(), &tg),
+            cone: o.buat(k, &l_b, &world_m, "vsLoose", Some("fsCone"), &[&ib0, &lvb1], ds(), &tg),
+            gull: o.buat(k, &l_b, &world_m, "vsGull", Some("fsGull"), &[&gvb], ds(), &tg),
+            taa: post[0],
+            tile: post[1],
+            near: post[2],
+            blur: post[3],
+            blur2: post[4],
+            low: post[5],
+            both,
+            down,
+            up,
+            comp,
+            comp_h,
+            adapt,
+        };
+        let mut c =
+            Cetakan { o, x, solid: vec![], shadow, leaf, vb, ib: [ib0, ib1], world_m, l_b, bgl, fgl, sbgl, lgl, rbgl, ogl, dgl, pbgl, fmt, glow };
+        for (inst, fs) in PADAT {
+            c.padat(k, inst, fs);
+        }
+        c.o.jaga();
+        Ok(c)
+    }
+    /// The program for something solid, and the one that cuts its leaves out first.
+    fn padat(&mut self, k: &Kartu, inst: bool, fs: &'static str) -> (usize, Option<usize>) {
+        let key = (inst, fs);
+        if let Some(q) = self.solid.iter().find(|q| q.0 == key) {
+            return (q.1, q.2);
+        }
+        let ib = [&self.ib[0], &self.ib[1]];
+        let (vs, vbs) = if inst { ("vsI", &ib[..]) } else { ("vs", &[&self.vb][..]) };
+        let cut = fs == "fsTree";
+        let ds = uji_dalam(if cut { "equal" } else { "greater" }, !cut);
+        let a = self.o.buat(k, &self.l_b, &self.world_m, vs, Some(fs), vbs, Some(ds), &[js!(format: HDR), js!(format: HDR)]);
+        let none = [js!(format: HDR, writeMask: 0), js!(format: HDR, writeMask: 0)];
+        let z = cut.then(|| self.o.buat(k, &self.l_b, &self.world_m, "vsI", Some("fsTreeZ"), &ib, Some(uji_dalam("greater", true)), &none));
+        self.solid.push((key, a, z));
+        (a, z)
+    }
+}
+
 impl Perender {
     pub async fn new(
         kartu: Kartu,
         cv: HtmlCanvasElement,
         tanya: &Tanya,
+        mut c: Cetakan,
         isi: Isi,
         muat: &Muat,
         path: Rc<Path>,
         ts: bool,
-        r11: bool,
         mutu: Mutu,
     ) -> Hasil<Perender> {
         let k = &kartu;
+        let (fmt, glow) = (c.fmt.clone(), c.glow);
         let b = &isi.b;
         let w = &b.w;
         let step = tanya.on("step");
@@ -336,6 +528,7 @@ impl Perender {
             motes: !tanya.is("motes", "0"),
             ao: !tanya.is("ao", "0"),
             ns: !tanya.is("ns", "0"),
+            halang: !tanya.is("halang", "0"),
             cut: tanya
                 .get("cut")
                 .filter(|_| step)
@@ -348,23 +541,20 @@ impl Perender {
         let (layers, env) = (isi.env.0 * 6, &isi.env.1);
         let env_t = k.e9(&env.0, 64, 32 * 12, layers.div_ceil(12), "2d-array")?;
         // ---------- targets
-        let glow = if r11 { "rg11b10ufloat" } else { HDR };
         let t = |w: u32, h: u32, f: &str| k.tekstur(w, h, f, SASARAN);
         let sh_r = t(mutu.peta * 2, mutu.peta, DEPTH)?;
         let maps = |_| t(mutu.peta, mutu.peta, DEPTH);
         let (sh_w, sh_n) = (dua(maps)?, dua(maps)?);
-        let (ctx, fmt) = if q.off {
-            (None, "rgba8unorm".to_string())
+        let ctx = if q.off {
+            None
         } else if let Some(gl) = &k.gl {
-            (Some(gl.clone()), "rgba8unorm".to_string())
+            Some(gl.clone())
         } else {
-            let gpu = crate::web::window().navigator().gpu();
-            let fmt = JsValue::from(gpu.get_preferred_canvas_format()).as_string().unwrap_or_default();
             let c: GpuCanvasContext = cv.get_context("webgpu")?.ok_or_else(|| salah("no webgpu canvas"))?.unchecked_into();
             c.configure(&sebagai(js!(device: &k.d, format: &fmt)))?;
-            (Some(c), fmt)
+            Some(c)
         };
-        // ---------- pipelines
+        // ---------- numbers and groups
         let uni = || k.kosong(FN, BU::UNIFORM | BU::COPY_DST);
         // f_m, f_sm: the same numbers as f_b and f_s, but as the other rider needs them. the shadow passes have their own copy of the numbers: the map being drawn is not yet the one in use
         let (f_b, f_m, f_s, f_sm) = (uni()?, uni()?, uni()?, uni()?);
@@ -378,10 +568,6 @@ impl Perender {
         let s_c = k.sampler(js!(magFilter: "linear", minFilter: "linear", compare: "less-equal"));
         // for whole pictures, whose left edge has nothing to do with the right one
         let s_edge = k.sampler(js!(magFilter: "linear", minFilter: "linear"));
-        let front = || vec![b_buffer(0), b_sampler(1), b_sampler(2), b_compare(3), b_tex(4), b_array(5), b_depth(6), b_depth(7), b_depth(11)];
-        let bgl = k.denah(front().into_iter().chain([b_tex(10)]).chain([8, 9, 12, 13, 15, 16, 17, 18, 19].map(b_array)))?;
-        // the passes that only read depth and haze need less of it
-        let fgl = k.denah(front())?;
         let flat = |t: &GpuTexture| pandang(t, "2d");
         let arr = |t: &GpuTexture| pandang(t, "2d-array");
         let head = |f: &GpuBuffer, w: usize, n: usize| -> Hasil<Vec<(u32, JsValue)>> {
@@ -416,165 +602,29 @@ impl Perender {
                     for (i, t) in [8, 9, 12, 13, 15, 16, 17, 18, 19].into_iter().zip(t) {
                         l.push((i, arr(t)?.into()));
                     }
-                    Ok(k.ikat(&bgl, l))
+                    Ok(k.ikat(&c.bgl, l))
                 })
             })
         })?;
-        let fbg = dua(|w| dua(|n| Ok(k.ikat(&fgl, head(&f_b, w, n)?))))?;
-        let sbgl = k.denah([b_buffer(0)])?;
-        let sbg = [&f_s, &f_sm].map(|b| k.ikat(&sbgl, [(0, res(b))]));
-        let lgl = k.denah([b_buffer(0), b_sampler(2), b_array(18)])?;
-        let lbg = k.ikat(&lgl, [(0, res(&f_s)), (2, (&s_w).into()), (18, arr(&isi.tree[0])?.into())]);
-        let rbgl = k.denah([b_storage(0)])?;
+        let fbg = dua(|w| dua(|n| Ok(k.ikat(&c.fgl, head(&f_b, w, n)?))))?;
+        let sbg = [&f_s, &f_sm].map(|b| k.ikat(&c.sbgl, [(0, res(b))]));
+        let lbg = k.ikat(&c.lgl, [(0, res(&f_s)), (2, (&s_w).into()), (18, arr(&isi.tree[0])?.into())]);
         let h_b = dua(|_| k.kosong(FLOATS_H * 4, BU::STORAGE | BU::COPY_DST))?;
         let o_b = dua(|_| k.kosong(orang::FLOATS * 4, BU::STORAGE | BU::COPY_DST))?;
-        let rbg = [&h_b[0], &h_b[1]].map(|b| k.ikat(&rbgl, [(0, res(b))]));
-        let ogl = k.denah([b_storage(0), b_array(1)])?;
+        let rbg = [&h_b[0], &h_b[1]].map(|b| k.ikat(&c.rbgl, [(0, res(b))]));
         let kulit = arr(&isi.kulit)?;
-        let obg = [&o_b[0], &o_b[1]].map(|b| k.ikat(&ogl, [(0, res(b)), (1, (&kulit).into())]));
-        let dgl = k.denah([b_depth(0), b_tex(1), b_tex(2), b_tex(3)])?;
-        let pbgl = k.denah([b_buffer(0), b_sampler(1), b_tex(2), b_tex(3), b_tex(4), b_depth(5), b_tex(6)])?;
+        let obg = [&o_b[0], &o_b[1]].map(|b| k.ikat(&c.ogl, [(0, res(b)), (1, (&kulit).into())]));
 
-        let common = include_str!("shader/common.wgsl");
-        let sea = bersiap(w)?;
-        let gloom = format!("const GLOOM={};", tetap(nz(run().gloom, 0.084), 3));
-        let common = common.replace("const GLOOM=.084;", &gloom).replace("const HEMAT=false;", &format!("const HEMAT={};", mutu.hemat));
-        let m = |c: &str, l: &str| k.modul(c, l);
-        let world_m = m(&format!("{common}{sea}"), "world");
-        let orang_m = m(&format!("{common}{sea}{}", include_str!("shader/orang.wgsl")), "people");
-        let mobil_m = m(&format!("{common}{sea}{}", include_str!("shader/mobil.wgsl")), "mobil");
-        let cut = |a: &str| common.find(a).unwrap_or(0);
-        let ign = &common[cut("fn ign")..cut("fn noiseT")];
-        let post_m = m(&format!("{}{}{ign}", &common[..cut("@group(0)")], include_str!("shader/post.wgsl")), "post");
-        let fx_m_ = m(&format!("{common}{}", include_str!("shader/fx.wgsl")), "dust");
-
-        let vb = lapis(48, false, &[BASE[0], BASE[1], BASE[2], (5, 40, "float16x4")]);
-        let ib0 = lapis(40, false, &BASE);
-        let ib1 = lapis(KELUAR * 4, true, &[(3, 0, "float32x4"), (4, 16, "unorm8x4"), (5, 20, "float16x4"), (6, 28, "float32")]);
-        let cb1 = lapis(KELUAR * 4, true, &[(3, 0, "float32x4"), (4, 16, "unorm8x4"), (6, 28, "float32")]);
-        let cb2 = lapis(8, false, &[(5, 0, "float16x4")]);
-        let ovb = lapis(
-            orang::SUDUT,
-            false,
-            &[(0, 0, "snorm16x4"), (1, 8, "snorm16x2"), (2, 12, "unorm16x2"), (3, 16, "uint8x4"), (4, 20, "unorm8x4"), (5, 24, "uint8x4")],
-        );
-        let mvb = lapis(mobil::SUDUT, false, &[(0, 0, "snorm16x4"), (1, 8, "snorm16x2"), (2, 12, "uint8x4")]);
-        let lvb1 = lapis(FLOATS * 4, true, &[0, 1, 2, 3, 4].map(|i| (3 + i, i * 16, "float32x4")));
-        let gvb = lapis(32, true, &[(3, 0, "float32x4"), (4, 16, "float32x4")]);
-        let ib = [&ib0, &ib1];
-        let ds = || Some(uji_dalam("greater", true));
-        let sh = || {
-            let o = uji_dalam("less", true);
-            set(&o, "depthBias", 1);
-            set(&o, "depthBiasSlopeScale", 1.5);
-            Some(o)
-        };
-        let warna = |f: &str| js!(format: f);
-        let campur = |f: &str, color: Object, alpha: Object| js!(format: f, blend: js!(color: color, alpha: alpha));
-        let tg = [warna(HDR), warna(HDR)];
-        let (l_b, l_br, l_bo, l_s, l_sr, l_so, l_l, l_f, l_p) = (
-            k.pl(&[&bgl]),
-            k.pl(&[&bgl, &rbgl]),
-            k.pl(&[&bgl, &ogl]),
-            k.pl(&[&sbgl]),
-            k.pl(&[&sbgl, &rbgl]),
-            k.pl(&[&sbgl, &ogl]),
-            k.pl(&[&lgl]),
-            k.pl(&[&fgl, &dgl]),
-            k.pl(&[&pbgl]),
-        );
-        let o = Pesanan::default();
-        let keep = || faktor("zero", "one");
-        let over = || faktor("one", "one-minus-src-alpha");
-        let times = || faktor("dst", "zero");
-
-        let mut solid: Vec<((bool, &str), usize, Option<usize>)> = vec![];
         for w in &mut p.world {
-            let key = (w.inst.is_some(), w.fs);
-            if !solid.iter().any(|q| q.0 == key) {
-                let (vs, vbs) = if key.0 { ("vsI", &ib[..]) } else { ("vs", &[&vb][..]) };
-                let cut = w.fs == "fsTree";
-                let a = o.buat(k, &l_b, &world_m, vs, Some(w.fs), vbs, if cut { Some(uji_dalam("equal", false)) } else { ds() }, &tg);
-                let none = [js!(format: HDR, writeMask: 0), js!(format: HDR, writeMask: 0)];
-                let z = cut.then(|| o.buat(k, &l_b, &world_m, "vsI", Some("fsTreeZ"), &ib, ds(), &none));
-                solid.push((key, a, z));
-            }
-            let q = solid.iter().find(|q| q.0 == key);
-            (w.p, w.pz) = q.map_or((0, None), |q| (q.1, q.2));
+            (w.p, w.pz) = c.padat(k, w.inst.is_some(), w.fs);
             w.last = regex_jenis(w.fs);
+            [w.ps, w.pn] = if w.leaf { c.leaf } else { c.shadow[w.inst.is_some() as usize] };
         }
         // the order things are drawn in: leaves are cut out first (pz), then comes all that is solid, then the leaves are coloured in where they still are in front, and last what cuts itself out while it is coloured in.
         // that pays where crowns stand in front of much (Run::crowns). elsewhere most trees stand behind the slope and would be cut out for nothing, so there what is solid comes first
-        p.world.sort_by_key(|w| w.last);
-        let shadow = [(&vb, "vsS", "vsN"), (&ib0, "vsIS", "vsIN")].map(|(v, s, n)| {
-            let l = if std::ptr::eq(v, &vb) { vec![&vb] } else { ib.to_vec() };
-            [s, n].map(|vs| o.buat(k, &l_s, &world_m, vs, None, &l, sh(), &[]))
-        });
-        let leaf = ["vsLS", "vsLN"].map(|vs| o.buat(k, &l_l, &world_m, vs, Some("fsLS"), &ib, sh(), &[]));
-        for w in &mut p.world {
-            [w.ps, w.pn] = if w.leaf { leaf } else { shadow[w.inst.is_some() as usize] };
-        }
-        let full = |fs: &str, f: &str, blend: Option<[Object; 2]>| {
-            let vs = if fs == "fsV" { "vsHaze" } else { "vsV" };
-            let d = blend.as_ref().map(|_| uji_dalam("always", false));
-            let t = blend.map_or_else(|| warna(f), |[c, a]| campur(f, c, a));
-            o.buat(k, &l_f, &fx_m_, vs, Some(fs), &[], d, &[t])
-        };
-        let haze = full("fsV", HDR, None);
-        let haze_up = full("fsU", HDR, Some([faktor("one", "one"), keep()]));
-        let ao = full("fsA", "rg16float", None);
-        let ao_up = full("fsB", HDR, Some([times(), keep()]));
-        let air = |vs: &str, fs: &str, v: &Object, d: &str, color: Object| {
-            o.buat(k, &l_f, &fx_m_, vs, Some(fs), &[v], Some(uji_dalam(d, false)), &[campur(HDR, color, keep())])
-        };
-        let f4 = |l: u32, o: u32| (l, o, "float32x4");
-        let dust = air("vsP", "fsP", &lapis(PS * 4, true, &[f4(0, 0), f4(1, 16), f4(2, 32)]), "greater", over());
-        let marks = air("vsM", "fsM", &lapis(MS * 4, true, &[f4(0, 0), f4(1, 16)]), "greater", times());
-        let wires = air("vsW", "fsW", &ib0, "always", times());
-        let pp = |fs: &str, f: &str, vs: &str, d: Option<Object>| o.buat(k, &l_p, &post_m, vs, Some(fs), &[], d, &[warna(f)]);
-        let bright = k.gl.is_none() && bright(q.off, tanya);
-        let post = ["taa", "tile", "near", "blur", "blur2", "low"].map(|fs| pp(fs, HDR, "vs", None));
-        let both = pp("both", HDR, "vs", Some(uji_dalam("always", true)));
-        let (down, up) = (pp("down", glow, "vs", None), pp("up", glow, "vs", None));
-        let comp = pp("comp", &fmt, "vsC", None);
-        let comp_h = bright.then(|| pp("comp", HDR, "vsC", None));
-        let adapt = pp("adapt", HDR, "vs", None);
-        let glass = [campur(HDR, over(), keep()), js!(format: HDR, writeMask: 0)];
-        let x = Pipa {
-            rider: o.buat(k, &l_bo, &orang_m, "vsOrang", Some("fsOrang"), &[&ovb], ds(), &tg),
-            rider_s: o.buat(k, &l_so, &orang_m, "vsOrangS", None, &[&ovb], sh(), &[]),
-            mobil: o.buat(k, &l_br, &mobil_m, "vsMobil", Some("fsMobil"), &[&mvb], ds(), &tg),
-            pudar: o.buat(k, &l_br, &mobil_m, "vsMobil", Some("fsPudar"), &[&mvb], ds(), &tg),
-            mobil_s: o.buat(k, &l_sr, &mobil_m, "vsMobilS", None, &[&mvb], sh(), &[]),
-            kaca: o.buat(k, &l_br, &mobil_m, "vsMobil", Some("fsKaca"), &[&mvb], Some(uji_dalam("greater", false)), &glass),
-            sky: o.buat(k, &l_b, &world_m, "vsSky", Some("fsSky"), &[], Some(uji_dalam("equal", false)), &tg),
-            dust,
-            wires,
-            marks,
-            haze,
-            haze_up,
-            ao,
-            ao_up,
-            cliff: o.buat(k, &l_b, &world_m, "vsI", Some("fsCliff"), &[&ib0, &cb1, &cb2], ds(), &tg),
-            cliff_s: o.buat(k, &l_s, &world_m, "vsIS", None, &ib, sh(), &[]),
-            car: o.buat(k, &l_b, &world_m, "vsCar", Some("fsCar"), &[&ib0], ds(), &tg),
-            rig: o.buat(k, &l_b, &world_m, "vsRig", Some("fsMisc"), &[&ib0], ds(), &tg),
-            loose: o.buat(k, &l_b, &world_m, "vsLoose", Some("fsRock"), &[&ib0, &lvb1], ds(), &tg),
-            cone: o.buat(k, &l_b, &world_m, "vsLoose", Some("fsCone"), &[&ib0, &lvb1], ds(), &tg),
-            gull: o.buat(k, &l_b, &world_m, "vsGull", Some("fsGull"), &[&gvb], ds(), &tg),
-            taa: post[0],
-            tile: post[1],
-            near: post[2],
-            blur: post[3],
-            blur2: post[4],
-            low: post[5],
-            both,
-            down,
-            up,
-            comp,
-            comp_h,
-            adapt,
-        };
+        // what covers much and lies near goes first, so that the dots behind it are never painted
+        const URUT: [&str; 6] = ["fsRock", "fsRoad", "fsTerr", "fsLeaf", "fsSea", "fsFar"];
+        p.world.sort_by_key(|w| (w.last, URUT.iter().position(|u| *u == w.fs).unwrap_or(URUT.len())));
         // ---------- what moves: the cars with whoever sits in them, the others on the road, stones and cones, gulls
         let orang = dua(|i| dua(|l| k.geo_potong(&isi.ob, &isi.orang.bentuk[i][l], orang::SUDUT)))?;
         let mata = isi.orang.titik.map(|t| mul(add(t[TITIK], t[TITIK + 1]), 0.5));
@@ -591,11 +641,11 @@ impl Perender {
             .collect::<Hasil<Vec<_>>>()?;
         let mut geo = KINDS.iter().map(|n| b.geo_batu(k, n)).collect::<Hasil<Vec<_>>>()?;
         let mut kinds: Vec<Rupa> = KINDS.iter().map(|n| Rupa { s: shape(&b.pts_batu(n).unwrap_or_default()), sit: true, n: 0, at: 0 }).collect();
-        let c = cone();
-        let mut s = shape(&c.0);
+        let kerucut = cone();
+        let mut s = shape(&kerucut.0);
         s.c = [0.0, 0.0, 0.36];
         kinds.push(Rupa { s, sit: false, n: 0, at: 0 });
-        geo.push(made(c)?);
+        geo.push(made(kerucut)?);
         let loose = Lepasan { l: Loose::new(kinds), buf: k.kosong(FLOATS * MOST * 4, BU::VERTEX | BU::COPY_DST)?, geo };
         let probes = &w.probes;
         let soft = Soft::new(
@@ -617,7 +667,7 @@ impl Perender {
         // all of it lies on the card now
         let (sun, sun_e, ns) = (w.sun, w.sunE, w.ns as f64);
         isi.buang();
-        let pipa = o.jadi(|k| muat.sampai(mix(DITATA, DISIAPKAN, k))).await?;
+        let pipa = c.o.jadi(|k| muat.sampai(mix(DITATA, DISIAPKAN, k))).await?;
         Ok(Perender {
             q,
             stats: Rc::default(),
@@ -658,13 +708,13 @@ impl Perender {
             lbg,
             rbg,
             obg,
-            dgl,
-            pbgl,
+            dgl: c.dgl,
+            pbgl: c.pbgl,
             s_edge,
             eyes: dua(|_| t(1, 1, HDR))?,
             t0: t(1, 1, HDR)?,
             pipa,
-            x,
+            x: c.x,
             timer,
             ctx,
             out: None,
@@ -712,12 +762,19 @@ impl Perender {
         self.hdr
     }
     pub fn set_size(&mut self, cw: u32, ch: u32, sc: f64) -> Hasil<()> {
-        self.cv.set_width(cw);
-        self.cv.set_height(ch);
+        let same = self.s.is_some() && self.size[2..] == [cw, ch];
+        if !same {
+            self.cv.set_width(cw);
+            self.cv.set_height(ch);
+        }
         let dim = |x: u32| max(64.0, round(x as f64 * sc)) as u32;
         let (rw, rh) = (dim(cw), dim(ch));
         self.size = [rw, rh, cw, ch];
-        for t in self.s.iter().flat_map(|s| &s.all) {
+        let bigger = cw as f64 > rw as f64 * 1.02;
+        let (hw, hh) = if bigger { (cw, ch) } else { (rw, rh) };
+        // what the last pictures left behind is as large as the screen, however large they were drawn. where that stays as it is, so does the picture: the size can change in the middle of a ride
+        let kept = self.s.as_ref().map(|s| s.his_t.clone()).filter(|t| same && t[0].width() == hw && t[0].height() == hh);
+        for t in self.s.iter().flat_map(|s| s.all.iter().chain(if kept.is_some() { &[][..] } else { &s.his_t[..] })) {
             t.destroy();
         }
         let all = RefCell::new(vec![]);
@@ -727,9 +784,12 @@ impl Perender {
             all.borrow_mut().push(t.clone());
             Ok(t)
         };
-        let bigger = cw as f64 > rw as f64 * 1.02;
         let (col, vl, dep) = (n(rw, rh, HDR)?, n(rw, rh, HDR)?, n(rw, rh, DEPTH)?);
-        let his = dua(|_| if bigger { n(cw, ch, HDR) } else { n(rw, rh, HDR) })?;
+        let stays = kept.is_some();
+        let his = match kept {
+            Some(t) => t,
+            None => dua(|_| k.tekstur(hw, hh, HDR, SASARAN))?,
+        };
         let (mb, mb1) = (n(rw, rh, HDR)?, n(rw, rh, HDR)?);
         let up = if bigger { Some((n(rw, rh, HDR)?, n(cw, ch, HDR)?, n(cw, ch, DEPTH)?)) } else { None };
         let vol = n(rw.div_ceil(3), rh.div_ceil(3), HDR)?;
@@ -803,9 +863,12 @@ impl Perender {
             bd: views(&bd)?,
             bu: views(&bu)?,
             all: all.take(),
+            his_t: his,
         };
         self.s = Some(s);
-        self.prev = None;
+        if !stays {
+            self.prev = None;
+        }
         Ok(())
     }
     /// The next picture has nothing to do with the last one.
@@ -1091,7 +1154,7 @@ impl Perender {
                 let load = if clear { "clear" } else { "load" };
                 let k =
                     e.begin_render_pass(&sebagai(js!(colorAttachments: js_sys::Array::new(), depthStencilAttachment: dalam(v, 1.0, load, "store"))))?;
-                let mut j = Juru { k: &k, see: &mut self.see, vb: &self.see_vb, tris: 0.0, mata: None, lee, kept: None };
+                let mut j = Juru { k: &k, see: &mut self.see, vb: &self.see_vb, tris: 0.0, mata: None, halang: None, lee, kept: None };
                 m.shade(&mut j, &self.p, &alat);
                 k.end();
             }
@@ -1124,6 +1187,11 @@ impl Perender {
         }
         let t2 = kini();
         self.see.camera(c.c, c.r, c.u, c.f, fx, fy, rh);
+        // the picture is a little wider at the corners, looking down or up
+        let half = (hypot(&[1.0 / fx, 1.0 / fy]) * 1.06).atan() / max(0.2, hypot(&[c.f[0], c.f[1]]));
+        if self.q.halang {
+            self.p.halang.lihat(c.c, c.f, half);
+        }
         let mata = Mata { c: c.c, lens: fx / LENSA, px: fx * rw / 2.0, mutu: self.mutu };
         let sz = self.s.as_ref().unwrap_throw();
         let on = |n: &str| !self.no.as_ref().is_some_and(|r| r.test(n));
@@ -1135,7 +1203,8 @@ impl Perender {
                 k.set_scissor_rect(x, y, w, h);
             }
             k.set_bind_group(0, Some(bg));
-            let mut j = Juru { k: &k, see: &mut self.see, vb: &self.see_vb, tris: 0.0, mata: Some(mata), lee, kept: None };
+            let mut j =
+                Juru { k: &k, see: &mut self.see, vb: &self.see_vb, tris: 0.0, mata: Some(mata), halang: Some(&self.p.halang), lee, kept: None };
             // part: 0 the body with whoever sits in it, 1 the windows
             let mobil = |j: &mut Juru, i: usize, part: usize| {
                 k.set_bind_group(0, Some([bg, bg_m][i]));
@@ -1460,17 +1529,33 @@ impl<'a> Tajuk<'a, '_> {
 fn bright(off: bool, tanya: &Tanya) -> bool {
     if off { tanya.is("hdr", "2") } else { crate::web::window().match_media("(dynamic-range: high)").ok().flatten().is_some_and(|m| m.matches()) }
 }
+/// All shaders by name, each as one text. WebGL gets them translated beforehand (scripts/shader.mjs), so what they say may depend on nothing but the run and on hemat.
+pub fn naskah(stacks: &[[f64; 4]], hemat: bool) -> Hasil<[(&'static str, String); 5]> {
+    let gloom = format!("const GLOOM={};", tetap(nz(run().gloom, 0.084), 3));
+    let common =
+        include_str!("shader/common.wgsl").replace("const GLOOM=.084;", &gloom).replace("const HEMAT=false;", &format!("const HEMAT={hemat};"));
+    let world = common.clone() + &bersiap(stacks)?;
+    let cut = |a: &str| common.find(a).unwrap_or(0);
+    let ign = &common[cut("fn ign")..cut("fn noiseT")];
+    Ok([
+        ("world", world.clone()),
+        ("people", world.clone() + include_str!("shader/orang.wgsl")),
+        ("mobil", world + include_str!("shader/mobil.wgsl")),
+        ("post", format!("{}{}{ign}", &common[..cut("@group(0)")], include_str!("shader/post.wgsl"))),
+        ("dust", common.clone() + include_str!("shader/fx.wgsl")),
+    ])
+}
 /// The world's shader with what this run says: where the finish is, how deep the shade goes, and which rocks stand in the sea.
-fn bersiap(w: &crate::build::raise::Dunia) -> Hasil<String> {
+fn bersiap(stacks: &[[f64; 4]]) -> Hasil<String> {
     let mut sea = include_str!("shader/world.wgsl").to_string();
-    if !w.stacks.is_empty() {
-        let l = w.stacks.iter().map(|k| format!("vec4f({})", k.map(|x| tetap(x, 1)).join(","))).collect::<Vec<_>>().join(",");
+    if !stacks.is_empty() {
+        let l = stacks.iter().map(|k| format!("vec4f({})", k.map(|x| tetap(x, 1)).join(","))).collect::<Vec<_>>().join(",");
         let side = |i: usize, s: f64| {
-            let v: Vec<f64> = w.stacks.iter().map(|k| k[i]).collect();
+            let v: Vec<f64> = stacks.iter().map(|k| k[i]).collect();
             if s < 0.0 { min_of(&v) - 360.0 } else { max_of(&v) + 120.0 }
         };
         let b = [side(0, -1.0), side(1, -1.0), side(0, 1.0), side(1, 1.0)].map(|x| tetap(x, 1)).join(",");
-        let n = w.stacks.len();
+        let n = stacks.len();
         let a = sea.find("const NSTK=0;");
         let z = a.and_then(|a| sea[a..].find("//STACKS").map(|z| a + z + "//STACKS".len()));
         if let (Some(a), Some(z)) = (a, z) {

@@ -28,7 +28,7 @@ const KULIT=0u;const BAJU=1u;const CELANA=2u;const RAMBUT=3u;const MATA=4u;const
  // earth a crash threw on him
  if(O.go.y>0.){alb=mix(alb,vec3f(.27,.215,.15),smoothstep(.50,.80,fb2(r.xy*7.+r.z*9.))*.30*select(1.,.5,kd==MATA));}
  let nx=dpdx(o.n);let ny=dpdy(o.n);let tajam=min(.5*(dot(nx,nx)+dot(ny,ny)),.18);rg=sqrt(sqrt(sq(rg*rg)+tajam));
- let nl=dot(N,L);let nv=max(dot(N,V),.02);let wn=shadowW(o.w,gn,noiseT(o.p.xy),8,1.)*carS(o.w);soft_=select(.0018,.0060,kain);let sr=shadowR(o.w,gn,o.p.xy);let vis=wn*sr.x;
+ let nl=dot(N,L);let nv=clamp(dot(N,V),.02,1.);let wn=shadowW(o.w,gn,noiseT(o.p.xy),8,1.)*carS(o.w);soft_=select(.0018,.0060,kain);let sr=shadowR(o.w,gn,o.p.xy);let vis=wn*sr.x;
  var dif=vec3f(sat(nl)*vis);
  // light goes a little way round flesh, red farthest, and round the nap of cloth
  if(kulit){let w=vec3f(.090,.036,.020);let x=clamp((vec3f(nl)+w)/(1.+w),vec3f(0.),vec3f(1.));let own=1.-smoothstep(.008,.035,sr.y);let vk=wn*max(sr.x,own*(1.-smoothstep(.05,.36,nl))*.9);dif=x*x*(1.+w)*vec3f(pow(vk,.85),pow(vk,.96),vk);dif*=vec3f(1.)-.34*sat(dif.g);}
