@@ -3,7 +3,7 @@ name = "gass-nyalip-engine"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Engine of Gass Nyalip: road, ride, traffic, rival, world building, sound and WebGPU renderer."
+description = "Engine of Gass Nyalip: road, ride, traffic, rival, world building, sound and a WebGPU/WebGL 2 renderer."
 
 [lib]
 crate-type = ["cdylib", "rlib"]

@@ -68,8 +68,7 @@ export default function Tentang() {
         </dl>
         <p>
           Di HP, jempol kiri untuk belok dan jempol kanan untuk rem. Gasnya jalan
-          sendiri. Game ini butuh browser dengan WebGPU, misalnya Chrome atau Edge
-          versi terbaru.
+          sendiri. Game ini butuh browser yang mendukung WebGPU atau WebGL 2.
         </p>
 
         <h2>Nyalipnya di sini saja</h2>

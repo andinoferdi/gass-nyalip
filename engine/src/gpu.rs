@@ -63,10 +63,12 @@ pub struct Geo {
 pub struct Kartu {
     pub d: GpuDevice,
     pub q: GpuQueue,
+    /// The WebGL adapter in src/engine/webgl implements the commands used here.
+    pub gl: Option<GpuCanvasContext>,
 }
 impl Kartu {
-    pub fn new(d: GpuDevice) -> Kartu {
-        Kartu { q: d.queue(), d }
+    pub fn new(d: GpuDevice, gl: Option<GpuCanvasContext>) -> Kartu {
+        Kartu { q: d.queue(), d, gl }
     }
     // ---------- buffers
     pub fn kosong(&self, size: usize, usage: u32) -> Hasil<GpuBuffer> {
@@ -136,6 +138,19 @@ impl Kartu {
             b.destroy();
         }
         Ok(o.jadi)
+    }
+    /// WebGL can generate the whole mip chain directly, including sRGB layers.
+    pub async fn tex_gl(&self, l: Vec<Kerja<Hasil<JsValue>>>, srgb: bool, size: u32, paruh: u32) -> Hasil<GpuTexture> {
+        let layers = l.len() as u32;
+        let mut texture = JsValue::UNDEFINED;
+        for (i, q) in l.into_iter().enumerate() {
+            let b = img(&q.await?, size).await?;
+            let upload = call(&self.d, "uploadLayer", &[texture, (&b).into(), (i as u32).into(), layers.into(), srgb.into(), paruh.into()]);
+            let result = tunggu(upload?).await;
+            b.close();
+            texture = result?;
+        }
+        Ok(texture.unchecked_into())
     }
     // ---------- layouts and groups
     pub fn sampler(&self, o: Object) -> GpuSampler {

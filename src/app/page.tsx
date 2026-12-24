@@ -23,7 +23,7 @@ const DATA = {
       playMode: "SinglePlayer",
       gamePlatform: "Web browser",
       applicationCategory: "GameApplication",
-      browserRequirements: "WebGPU",
+      browserRequirements: "WebGPU or WebGL 2",
       inLanguage: "id",
       offers: { "@type": "Offer", price: 0, priceCurrency: "IDR" },
     },

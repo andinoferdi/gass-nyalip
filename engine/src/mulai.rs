@@ -50,43 +50,27 @@ fn tambah_salah(t: &str) -> String {
     all
 }
 
-async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
+async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<()> {
     let tanya = Rc::new(Tanya::baca());
     let muat = Rc::new(Muat::default());
     set(&js_sys::global(), "LOAD", Array::new());
     settings(&tanya);
-    let nav = window().navigator();
-    let gpu = get(&nav, "gpu");
-    if !gpu.is_truthy() {
-        return Err(salah("Gass Nyalip memerlukan peramban dengan WebGPU, seperti Chrome atau Edge versi terbaru."));
-    }
-    let ad = tunggu(call(&gpu, "requestAdapter", &[js!(powerPreference: "high-performance").into()])?).await?;
-    if !ad.is_truthy() {
-        return Err(salah("Perangkat grafis untuk WebGPU tidak ditemukan."));
-    }
-    let has = |k: &str| call(&get(&ad, "features"), "has", &[k.into()]).is_ok_and(|v| v.is_truthy());
-    let (ts, r11) = (has("timestamp-query"), has("rg11b10ufloat-renderable"));
-    // pictures packed the way desktop cards read them. phones have another way and get smaller pictures instead
-    let bc = has("texture-compression-bc") && !tanya.is("bc", "0");
     let touch = window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|q| q.matches());
-    let info = |k: &str| get(&get(&ad, "info"), k).as_string().unwrap_or_default();
-    let mutu = Mutu::pilih(tanya.get("mutu").as_deref(), touch, &info("vendor"), &info("architecture"));
-    let limit = |k: &str, most: f64| min(most, get(&get(&ad, "limits"), k).as_f64().unwrap_or(most));
-    let want = js!(
-        requiredFeatures: larik([(ts, "timestamp-query"), (r11, "rg11b10ufloat-renderable"), (bc, "texture-compression-bc")].into_iter().filter(|q| q.0).map(|q| q.1)),
-        requiredLimits: js!(
-            maxStorageBuffersPerShaderStage: limit("maxStorageBuffersPerShaderStage", 10.0),
-            maxTextureArrayLayers: limit("maxTextureArrayLayers", 1024.0),
-        ),
-    );
-    let d: GpuDevice = tunggu(call(&ad, "requestDevice", &[want.into()])?).await?.unchecked_into();
-    watch(&d, &who(&ad, &nav.user_agent().unwrap_or_default()));
-    let k = Kartu::new(d);
+    let native = if tanya.is("renderer", "webgl") { None } else { webgpu(&cv, &tanya, touch).await.ok() };
+    let Graphics { k, ts, r11, bc, mutu } = if let Some(g) = native {
+        g
+    } else {
+        let gl = tunggu(webgl.call1(&JsValue::NULL, &cv)?).await?;
+        let k = Kartu::new(get(&gl, "device").unchecked_into(), Some(gl.unchecked_into()));
+        let mutu = Mutu::pilih(tanya.get("mutu").as_deref(), touch, "", "");
+        dengar(&cv, "webglcontextlost", |_: JsValue| say("Koneksi ke kartu grafis terputus. Muat ulang halaman untuk bermain lagi.", true));
+        Graphics { k, ts: false, r11: false, bc: false, mutu }
+    };
 
     // ---------- everything on disk, and everything that is built
     muat.phase("Membangun jalan", 0.0);
     let s_l = k.sampler(js!(magFilter: "linear", minFilter: "linear", mipmapFilter: "linear"));
-    let pabrik = Rc::new(Pabrik::new(&k, &s_l, bc, mutu.paruh)?);
+    let pabrik = if k.gl.is_some() { None } else { Some(Rc::new(Pabrik::new(&k, &s_l, bc, mutu.paruh)?)) };
     // the world takes longest, so it starts at once. the others share what is left
     let tukang = Giliran::new(mutu.tukang);
     let sky = [Titipan::<Uint8Array>::default(), Titipan::default()];
@@ -97,7 +81,13 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
     };
     let tex = |l: Vec<Kerja<Hasil<JsValue>>>, srgb: bool, size: u32| -> Kerja<Hasil<Datang>> {
         let (k, pabrik) = (k.clone(), pabrik.clone());
-        Box::pin(async move { Ok(Datang::Gambar(k.tex(l, srgb, size, &pabrik).await?)) })
+        Box::pin(async move {
+            let texture = match pabrik {
+                Some(p) => k.tex(l, srgb, size, &p).await?,
+                None => k.tex_gl(l, srgb, size, mutu.paruh).await?,
+            };
+            Ok(Datang::Gambar(texture))
+        })
     };
     let files = |l: Vec<String>, srgb: bool, size: u32| tex(l.into_iter().map(file).collect(), srgb, size);
     let make = |i: usize, job: &'static str, steps: f64, part: usize| -> Kerja<Hasil<Datang>> {
@@ -209,6 +199,47 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
     g.pasang(l.tepi.clone());
     play(tanya, muat, l, g, ts).await
 }
+struct Graphics {
+    k: Kartu,
+    ts: bool,
+    r11: bool,
+    bc: bool,
+    mutu: Mutu,
+}
+async fn webgpu(cv: &HtmlCanvasElement, tanya: &Tanya, touch: bool) -> Hasil<Graphics> {
+    let nav = window().navigator();
+    let gpu = get(&nav, "gpu");
+    if !gpu.is_truthy() {
+        return Err(salah("WebGPU tidak tersedia."));
+    }
+    let ad = tunggu(call(&gpu, "requestAdapter", &[js!(powerPreference: "high-performance").into()])?).await?;
+    if !ad.is_truthy() {
+        return Err(salah("Perangkat grafis untuk WebGPU tidak ditemukan."));
+    }
+    let has = |k: &str| call(&get(&ad, "features"), "has", &[k.into()]).is_ok_and(|v| v.is_truthy());
+    let (ts, r11) = (has("timestamp-query"), has("rg11b10ufloat-renderable"));
+    // pictures packed the way desktop cards read them. phones have another way and get smaller pictures instead
+    let bc = has("texture-compression-bc") && !tanya.is("bc", "0");
+    let info = |k: &str| get(&get(&ad, "info"), k).as_string().unwrap_or_default();
+    let mutu = Mutu::pilih(tanya.get("mutu").as_deref(), touch, &info("vendor"), &info("architecture"));
+    let limit = |k: &str, most: f64| min(most, get(&get(&ad, "limits"), k).as_f64().unwrap_or(most));
+    let want = js!(
+        requiredFeatures: larik([(ts, "timestamp-query"), (r11, "rg11b10ufloat-renderable"), (bc, "texture-compression-bc")].into_iter().filter(|q| q.0).map(|q| q.1)),
+        requiredLimits: js!(
+            maxStorageBuffersPerShaderStage: limit("maxStorageBuffersPerShaderStage", 10.0),
+            maxTextureArrayLayers: limit("maxTextureArrayLayers", 1024.0),
+        ),
+    );
+    let d: GpuDevice = tunggu(call(&ad, "requestDevice", &[want.into()])?).await?.unchecked_into();
+    // Claim the canvas only after the device is ready. A browser cannot
+    // switch an existing WebGPU canvas to a WebGL context.
+    if !d.is_truthy() || (!tanya.on("step") && !tanya.on("off") && cv.get_context("webgpu")?.is_none()) {
+        return Err(salah("Kanvas WebGPU tidak tersedia."));
+    }
+    watch(&d, &who(&ad, &nav.user_agent().unwrap_or_default()));
+    Ok(Graphics { k: Kartu::new(d, None), ts, r11, bc, mutu })
+}
+
 /// What the address says about the camera.
 fn settings(tanya: &Tanya) {
     let mut o = run().opening;
@@ -403,7 +434,8 @@ pub fn game(p: Pinjam, ts: bool) {
             .into_js_value(),
     );
     set(&o, "D", pakai(&p, |l| l.kartu.d.clone()));
-    set(&o, "info", js!(ts: ts));
+    let renderer = pakai(&p, |l| if l.kartu.gl.is_some() { "webgl2" } else { "webgpu" });
+    set(&o, "info", js!(ts: ts, renderer:renderer));
     let st = Object::new();
     let see = |k: &str, f: fn(&crate::layar::Catatan) -> JsValue| {
         let s = pakai(&p, |l| l.stats.clone());
@@ -450,14 +482,14 @@ pub fn lapor() {
 }
 /// Called by the page once its canvas is there. It starts once, however often the page asks. spawn: gives a new worker.
 #[wasm_bindgen]
-pub fn start(canvas: HtmlCanvasElement, spawn: Function) -> Promise {
+pub fn start(canvas: HtmlCanvasElement, spawn: Function, webgl: Function) -> Promise {
     if let Some(p) = RUNNING.with_borrow(Clone::clone) {
         return p;
     }
     lapor();
     dengar(&window(), "unhandledrejection", |e: JsValue| say(&pesan(&get(&e, "reason")), true));
     let p = future_to_promise(async move {
-        if let Err(e) = boot(canvas, spawn).await {
+        if let Err(e) = boot(canvas, spawn, webgl).await {
             web_sys::console::error_1(&e);
             let t = pesan(&e);
             tambah_salah(&t);

@@ -9,29 +9,29 @@ export function kerja(job: string, sky: Uint8Array | null | undefined, part: num
 /**
  * Called by the page once its canvas is there. It starts once, however often the page asks. spawn: gives a new worker.
  */
-export function start(canvas: HTMLCanvasElement, spawn: Function): Promise<any>;
+export function start(canvas: HTMLCanvasElement, spawn: Function, webgl: Function): Promise<any>;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly kerja: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-    readonly start: (a: any, b: any) => any;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64__core_d941ad8722425d2e___option__Option_f64___js_sys_50a9a041a0d6fa16___Promise__true_: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64__i32__js_sys_50a9a041a0d6fa16___Function__js_sys_50a9a041a0d6fa16___Promise__true_: (a: number, b: number, c: number, d: number, e: any) => any;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64______true_: (a: number, b: number, c: number) => void;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64______true__1_: (a: number, b: number, c: number) => void;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___f64__f64__f64__core_d941ad8722425d2e___result__Result_____wasm_bindgen_7dec97d4818b4b12___JsValue___true_: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___core_d941ad8722425d2e___option__Option_f64___js_sys_50a9a041a0d6fa16___Promise__true_: (a: number, b: number, c: number, d: number) => any;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___core_d941ad8722425d2e___option__Option_u32___alloc_98d089680bbbc9df___string__String__true_: (a: number, b: number, c: number) => [number, number];
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue__wasm_bindgen_7dec97d4818b4b12___JsValue______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_7dec97d4818b4b12___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___js_sys_50a9a041a0d6fa16___Function_fn_wasm_bindgen_7dec97d4818b4b12___JsValue_____wasm_bindgen_7dec97d4818b4b12___sys__Undefined___js_sys_50a9a041a0d6fa16___Function_fn_wasm_bindgen_7dec97d4818b4b12___JsValue_____wasm_bindgen_7dec97d4818b4b12___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true__1_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue______true__1__9: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke___wasm_bindgen_7dec97d4818b4b12___JsValue__true_: (a: number, b: number) => any;
-    readonly wasm_bindgen_7dec97d4818b4b12___convert__closures_____invoke_______true_: (a: number, b: number) => void;
+    readonly start: (a: any, b: any, c: any) => any;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___f64__core_6a51abefd5362b2___option__Option_f64___js_sys_9c06943044096f43___Promise__true_: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___f64__i32__js_sys_9c06943044096f43___Function__js_sys_9c06943044096f43___Promise__true_: (a: number, b: number, c: number, d: number, e: any) => any;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___f64______true_: (a: number, b: number, c: number) => void;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___f64______true__1_: (a: number, b: number, c: number) => void;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___f64__f64__f64__core_6a51abefd5362b2___result__Result_____wasm_bindgen_557eb9afb1136bb0___JsValue___true_: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_f64___js_sys_9c06943044096f43___Promise__true_: (a: number, b: number, c: number, d: number) => any;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_u32___alloc_e55a19737d9c830c___string__String__true_: (a: number, b: number, c: number) => [number, number];
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___wasm_bindgen_557eb9afb1136bb0___JsValue__wasm_bindgen_557eb9afb1136bb0___JsValue______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___wasm_bindgen_557eb9afb1136bb0___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_557eb9afb1136bb0___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___js_sys_9c06943044096f43___Function_fn_wasm_bindgen_557eb9afb1136bb0___JsValue_____wasm_bindgen_557eb9afb1136bb0___sys__Undefined___js_sys_9c06943044096f43___Function_fn_wasm_bindgen_557eb9afb1136bb0___JsValue_____wasm_bindgen_557eb9afb1136bb0___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___wasm_bindgen_557eb9afb1136bb0___JsValue______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___wasm_bindgen_557eb9afb1136bb0___JsValue______true__1_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___wasm_bindgen_557eb9afb1136bb0___JsValue______true__1__9: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke___wasm_bindgen_557eb9afb1136bb0___JsValue__true_: (a: number, b: number) => any;
+    readonly wasm_bindgen_557eb9afb1136bb0___convert__closures_____invoke_______true_: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __externref_table_alloc: () => number;

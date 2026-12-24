@@ -11,12 +11,11 @@ right-hand drive and wet reflections leave tyre grip unchanged.
 The [road data](engine/src/jls_data.rs) lists the map and elevation sources.
 
 The game engine is written in Rust, compiled to WebAssembly and draws with
-WebGPU. The page around it is a Next.js app. The in-game text is in Indonesian.
+WebGPU or WebGL 2. The page around it is a Next.js app. The in-game text is in Indonesian.
 
 ## Run it
 
-You need Node.js 20.9 or later and a browser with WebGPU, such as a current
-Chrome or Edge.
+You need Node.js 20.9 or later and a browser with WebGPU or WebGL 2.
 
 ```bash
 npm install
@@ -25,6 +24,22 @@ npm start
 ```
 
 Open http://localhost:3000. For development, use `npm run dev`.
+
+The game tries WebGPU first. If the browser cannot provide an adapter, device
+or canvas context, it loads WebGL 2 automatically. Open
+http://localhost:3000/?renderer=webgl to test WebGL 2 on a WebGPU device.
+In the browser console, `GAME.info.renderer` reports `webgpu` or `webgl2`.
+
+Both paths use the same Rust engine, assets, render passes and quality settings.
+The WebGL 2 adapter in `src/engine/webgl` translates the assembled WGSL shaders
+to GLSL ES with Naga at startup. It uses uncompressed textures and can need
+more memory than WebGPU with BC7 compression. On devices without floating-point
+render targets, WebGL uses 8-bit targets with less precision. HDR display
+output requires WebGPU.
+
+To compare frame rates, run the in-game speed test with **T** on the same
+device at the same window size. Use `?mutu=penuh` and
+`?mutu=penuh&renderer=webgl` to select the full preset for both runs.
 
 You don't need Rust for this: the compiled engine is in the repository under
 `src/engine/pkg`. That is also why Vercel can build the project as it is, with
@@ -47,7 +62,7 @@ button, Enter or any driving key.
 | P or Esc              | pause                                             |
 | C                     | film a clip                                       |
 | Q                     | switch between sharper graphics and smoother play |
-| X                     | HDR on or off, on a screen that has it            |
+| X                     | HDR on or off with WebGPU and an HDR screen       |
 | H                     | hide the texts                                    |
 | T                     | speed test                                        |
 
