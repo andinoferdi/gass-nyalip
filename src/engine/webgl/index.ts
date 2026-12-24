@@ -22,7 +22,8 @@ export async function createContext(canvas: HTMLCanvasElement, hemat: boolean) {
     rgb9e5ufloat: gl.RGB9_E5,
   };
   const nama = gl.getExtension("WEBGL_debug_renderer_info");
-  const direct3d = /direct3d|d3d1/i.test(gl.getParameter(nama ? nama.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  const kartu: string = gl.getParameter(nama ? nama.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "";
+  const direct3d = /direct3d|d3d1/i.test(kartu);
   const jawab = await naskah;
   if (!jawab.ok) throw new Error("Shader WebGL gagal dimuat. Periksa koneksi lalu muat ulang halaman.");
   const kumpulan = (await jawab.json()) as Kumpulan;
@@ -35,6 +36,7 @@ export async function createContext(canvas: HTMLCanvasElement, hemat: boolean) {
   let siap = false;
   let screen: Texture | undefined;
   let present = false;
+  const done = penunggu(gl);
   const queue = {
     writeBuffer(buffer: Buffer, offset: number, data: Uint8Array) {
       buffer.write(offset, data);
@@ -56,7 +58,7 @@ export async function createContext(canvas: HTMLCanvasElement, hemat: boolean) {
         present = false;
       }
     },
-    onSubmittedWorkDone() { return done(gl); },
+    onSubmittedWorkDone: done,
   };
   const device = {
     queue,
@@ -93,6 +95,7 @@ export async function createContext(canvas: HTMLCanvasElement, hemat: boolean) {
   };
   return {
     device,
+    nama: `WebGL 2, ${kartu}`,
     getCurrentTexture() {
       if (screen?.width !== canvas.width || screen.height !== canvas.height) {
         screen?.destroy();
@@ -105,12 +108,29 @@ export async function createContext(canvas: HTMLCanvasElement, hemat: boolean) {
 }
 
 // Keep the same in-flight frame limit and timing contract as the native queue.
-async function done(gl: GL) {
-  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  if (!sync) return;
-  gl.flush();
-  while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) {
-    await new Promise(resolve => setTimeout(resolve, 1));
-  }
-  gl.deleteSync(sync);
+// Fences signal in the order they were made, so only the oldest is polled. One
+// that never signals is given up in the end: the engine has stopped waiting for
+// it long before (engine/src/jaga.rs).
+function penunggu(gl: GL) {
+  let dulu: Promise<void> = Promise.resolve();
+  let bisu = false;
+  const tunggu = async (sync: WebGLSync, sebelum: Promise<void>) => {
+    await sebelum;
+    const mulai = performance.now();
+    while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) {
+      const lama = performance.now() - mulai;
+      if (lama > 30_000) {
+        bisu = true;
+        return new Promise<void>(() => {});
+      }
+      await new Promise(resolve => setTimeout(resolve, lama > 1000 ? 50 : 1));
+    }
+    gl.deleteSync(sync);
+  };
+  return () => {
+    const sync = bisu ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    if (sync) dulu = tunggu(sync, dulu);
+    return dulu;
+  };
 }

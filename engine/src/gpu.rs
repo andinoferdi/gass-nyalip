@@ -1,4 +1,5 @@
 //! The graphics card: buffers, textures, layouts and pipelines, with as few words as the picture needs.
+use crate::jaga;
 use crate::js;
 use crate::web::*;
 use js_sys::{Array, Object, Promise, Uint8Array};
@@ -129,7 +130,14 @@ impl Kartu {
             }
             b.close();
             // the picture is only gone from here once the card has it
-            tunggu(self.q.on_submitted_work_done()).await?;
+            let mut done = Box::pin(tunggu(self.q.on_submitted_work_done()));
+            if !jaga::bisu() {
+                match jaga::dalam(&mut done, jaga::SABAR).await {
+                    Some(r) => _ = r?,
+                    // it only saves memory, and a card that is gone shows soon enough
+                    None => jaga::anggap_bisu(true),
+                }
+            }
         }
         let o = o.ok_or_else(|| salah("no pictures"))?;
         o.meja.destroy();

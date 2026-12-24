@@ -245,6 +245,8 @@ pub struct Perender {
     // the picture
     ctx: Option<GpuCanvasContext>,
     out: Option<GpuTexture>,
+    /// Where the pictures of the warm-up go. Safari stops asking for pictures when the page shows some while the card still works on its programs, so nothing is shown before they are done.
+    belakang: Option<GpuTexture>,
     fmt: String,
     glow: &'static str,
     pub hdr: bool,
@@ -718,6 +720,7 @@ impl Perender {
             timer,
             ctx,
             out: None,
+            belakang: None,
             fmt,
             glow,
             hdr: false,
@@ -751,6 +754,9 @@ impl Perender {
             if self.out.is_some() {
                 self.out = self.target_out(on).ok();
             }
+            if self.belakang.is_some() {
+                self.sembunyi(true);
+            }
             if let Some(c) = &self.ctx {
                 let o = js!(device: &self.kartu.d, format: if on { HDR } else { &self.fmt });
                 if on {
@@ -760,6 +766,15 @@ impl Perender {
             }
         }
         self.hdr
+    }
+    /// Draws behind the page instead of on it, or on it again. WebGL draws into a picture of its own either way.
+    pub fn sembunyi(&mut self, ya: bool) {
+        if let Some(t) = self.belakang.take() {
+            t.destroy();
+        }
+        if ya && self.ctx.is_some() && self.kartu.gl.is_none() {
+            self.belakang = self.target_out(self.hdr).ok();
+        }
     }
     pub fn set_size(&mut self, cw: u32, ch: u32, sc: f64) -> Hasil<()> {
         let same = self.s.is_some() && self.size[2..] == [cw, ch];
@@ -804,6 +819,10 @@ impl Perender {
         }
         if self.q.off {
             self.out = Some(self.target_out(self.hdr)?);
+        }
+        if let Some(t) = self.belakang.take() {
+            t.destroy();
+            self.belakang = Some(self.target_out(self.hdr)?);
         }
         let flat = |t: &GpuTexture| pandang(t, "2d").map(JsValue::from);
         let t0 = &self.t0;
@@ -1409,7 +1428,8 @@ impl Perender {
             }
         }
         ps(&sz.eye[flip], x.adapt, &sz.adapt[flip], None)?;
-        let to = match (&self.ctx, &self.out) {
+        let to = match (&self.ctx, self.belakang.as_ref().or(self.out.as_ref())) {
+            (_, Some(t)) if self.belakang.is_some() => t.clone(),
             (Some(c), _) => c.get_current_texture()?,
             (None, Some(t)) => t.clone(),
             _ => return Ok(()),

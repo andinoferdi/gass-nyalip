@@ -1,5 +1,6 @@
 //! Plays the ride on screen: keys, even frame pacing, the words that come and go, starting over.
 use crate::game::{Kejadian, Masukan, Ride, goal_for, goal_of, time_worth};
+use crate::jaga;
 use crate::js;
 use crate::klip::{Klip, clip};
 use crate::layar::Perender;
@@ -25,6 +26,10 @@ use web_sys::{Blob, EventTarget, HtmlAnchorElement, HtmlButtonElement, HtmlEleme
 /// A trace of the words at the top is there all the time.
 const TRACE: f64 = 0.006;
 const HDR_KEY: &str = "gass-nyalip-hdr";
+/// Milliseconds without a word from the card until pictures are drawn without waiting for one.
+const BISU: f64 = 2000.0;
+/// What a picture is taken to cost where the card could not be timed.
+const AMAN: f64 = 30.0;
 const BERAT_KEY: &str = "gass-nyalip-berat";
 
 fn num(x: f64) -> String {
@@ -285,6 +290,10 @@ pub struct Main {
     demos: usize,
     /// How many pictures are under way, and how many may be at once.
     line: Rc<Cell<i32>>,
+    /// Since when nothing has come back from the card although the line is full. Nought: it does come back.
+    penuh: Rc<Cell<f64>>,
+    /// The card took too long over the warm-up.
+    macet: bool,
     line_max: i32,
     done: Closure<dyn FnMut(JsValue)>,
 }
@@ -983,8 +992,15 @@ impl Main {
             return;
         }
         m.pace(now);
-        if now - m.last_draw < (1.0 / m.rate - m.period * 0.5) * 1000.0 || m.line.get() >= m.line_max {
+        if now - m.last_draw < (1.0 / m.rate - m.period * 0.5) * 1000.0 {
             return; // by the clock, not by counting refreshes: the browser leaves some out while the graphics card is busy
+        }
+        if m.line.get() >= m.line_max {
+            m.penuh.set(nz(m.penuh.get(), now));
+            // where the word that they are done never comes, the browser alone sets the pace, until one does come
+            if now - m.penuh.get() < BISU {
+                return;
+            }
         }
         let real = (now - m.last_draw) / 1000.0;
         m.last_draw = now;
@@ -1117,7 +1133,7 @@ impl Main {
         let t = m.g.time;
         let mata = [v.c.c, v.c.f];
         m.frame(v, dt, t, calm);
-        m.line.set(m.line.get() + 1);
+        m.line.set((m.line.get() + 1).min(m.line_max));
         let _ = web::call(&m.l.done(), "then", &[m.done.as_ref().clone(), m.done.as_ref().clone()]);
         if let Some(Rekam::Klip(k)) = &m.filming
             && let Err(e) = k.grab(dt)
@@ -1346,8 +1362,9 @@ async fn pulihkan(me: M) {
         (m.l, m.ts) = (l, ts);
         // pictures that were under way may be told to be done much later, or never
         m.line = Rc::new(Cell::new(0));
-        let line = m.line.clone();
-        std::mem::replace(&mut m.done, Closure::new(move |_| line.set(line.get() - 1))).forget();
+        m.penuh = Rc::default();
+        let baru = selesai(m.line.clone(), m.penuh.clone());
+        std::mem::replace(&mut m.done, baru).forget();
         m.lit();
         m.fit();
         m.l.cut();
@@ -1374,12 +1391,44 @@ fn pinjamkan(me: &M, ts: bool) {
     let me = me.clone();
     crate::mulai::game(Rc::new(move |f| f(&mut me.borrow_mut().l)), ts);
 }
+/// One picture less under way.
+fn selesai(line: Rc<Cell<i32>>, penuh: Rc<Cell<f64>>) -> Closure<dyn FnMut(JsValue)> {
+    Closure::new(move |_| {
+        line.set((line.get() - 1).max(0));
+        penuh.set(0.0);
+    })
+}
+/// Waits for the card, but not for ever.
 async fn card_done(me: &M) {
-    let p = me.borrow().l.done();
-    let _ = tunggu(p).await;
+    if jaga::bisu() || me.borrow().macet {
+        return;
+    }
+    let mut p = Box::pin(tunggu(me.borrow().l.done()));
+    if jaga::dalam(&mut p, jaga::SABAR).await.is_none() {
+        me.borrow_mut().macet = true;
+        // a slow card answers yet, one that hangs or a word that got lost does not
+        if jaga::dalam(&mut p, jaga::LAGI).await.is_none() {
+            jaga::anggap_bisu(true);
+        }
+    }
+}
+/// The card does not keep up, or does not say so: the lightest way that still looks right, without any further timing.
+fn aman(m: &mut Main, muat: &Muat) {
+    muat.mark("aman");
+    if !m.tanya.on("mutu") {
+        m.l.mutu = m.l.mutu.turun();
+    }
+    let out = min(m.out, keluar(&m.l.mutu) * 1e6);
+    let way = Cara { scale: if m.tanya.on("scale") { m.scale } else { 0.75 }, cost: AMAN, out };
+    m.ways = [way; 2];
+    (m.scale, m.cost, m.out) = (way.scale, way.cost, way.out);
+    m.fit();
 }
 /// kasar: only roughly, to find the place that is worth timing well.
 async fn time(me: &M, s0: f64, kasar: bool) -> f64 {
+    if me.borrow().macet || jaga::bisu() {
+        return AMAN;
+    }
     let warm = {
         let m = &mut *me.borrow_mut();
         if s0 != 0.0 {
@@ -1677,10 +1726,8 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
     let hdr = !tanya.is("hdr", "0") && store().and_then(|s| s.get_item(HDR_KEY).ok()?).as_deref() != Some("0");
     let (scale, out) = (tanya.num("scale", 1.0), tanya.num("out", keluar(&l.mutu)) * 1e6);
     let line = Rc::new(Cell::new(0));
-    let done = {
-        let line = line.clone();
-        Closure::new(move |_| line.set(line.get() - 1))
-    };
+    let penuh = Rc::new(Cell::new(0.0));
+    let done = selesai(line.clone(), penuh.clone());
     let way = Cara { scale, cost: 0.0, out };
     let force = tanya.num("fps", 0.0);
     let me: M = Rc::new(RefCell::new(Main {
@@ -1759,6 +1806,8 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         born: 0.0,
         demos: 1,
         line,
+        penuh,
+        macet: false,
         line_max: nz(tanya.num0("line", 3.0), 99.0) as i32,
         done,
         l,
@@ -1818,6 +1867,7 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         me.borrow_mut().period = p;
     }
     muat.phase("Memanaskan mesin", DISIAPKAN);
+    me.borrow_mut().l.sembunyi(true);
     muat.tiap.set((0.97 - DISIAPKAN) / (run().places.len() + run().survey.len() + 5) as f64);
     let warm = me.borrow().warm;
     // which place is the slowest does not change from one visit to the next. how slow it is is timed each time
@@ -1838,6 +1888,9 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         }
         card_done(&me).await;
         muat.langkah();
+        if me.borrow().macet || jaga::bisu() {
+            break;
+        }
     }
     me.borrow_mut().fit();
     // one place first: a card that needs that long for it gets less to draw, before all the others are timed
@@ -1857,14 +1910,25 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
     // then time each place with nothing in the way: the slowest one decides how many pictures a second to promise
     let mut cost = survey(&me).await;
     me.borrow_mut().cost = cost;
+    let macet = me.borrow().macet || jaga::bisu();
+    if macet {
+        // WebGPU that never says it is done has nothing more to show. WebGL goes on, the browser sets its pace
+        if jaga::bisu() && me.borrow().l.kartu.gl.is_none() && jaga::pindah(&tanya) {
+            return Ok(());
+        }
+        aman(&mut me.borrow_mut(), &muat);
+    }
     if warm != 0
+        && !macet
         && let (Some(s), Some(h)) = (store(), me.borrow().hard)
     {
         let _ = s.set_item(BERAT_KEY, &format!("{kunci} {h}"));
     }
     // two ways to spend the graphics card, Q changes between them. smooth: drawn smaller where that is what 60 a second takes, the steadying pass fills in the rest. sharp, how the page starts: full size at an even 30, and at 40 on a 120 Hz screen once a whole ride has shown that there is room
-    me.borrow_mut().ways = [Cara { scale, cost, out }; 2];
-    if warm != 0 && !tanya.on("scale") {
+    if !macet {
+        me.borrow_mut().ways = [Cara { scale, cost, out }; 2];
+    }
+    if warm != 0 && !macet && !tanya.on("scale") {
         let full = cost;
         // the smooth one is only worked out, not timed: timing it as well made up half of the loading time
         let guess = |ms: f64| {
@@ -1950,9 +2014,12 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         }
     }
     hook(&me);
-    let first = gambar_berikut().await;
+    muat.sabar.set(jaga::PERTAMA);
+    let first = jaga::dalam(&mut Box::pin(gambar_berikut()), 1000.0).await.unwrap_or_else(kini);
     {
         let mut m = me.borrow_mut();
+        m.l.sembunyi(false);
+        m.macet = false;
         m.last = first;
         m.last_draw = first;
     }

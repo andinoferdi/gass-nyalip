@@ -234,9 +234,24 @@ export function Game() {
             </button>
             <div className="gagal">
               <pre id="galat" role="alert" />
-              <button className="tombol" onClick={() => location.reload()}>
-                Muat ulang
-              </button>
+              <div className="pilihan">
+                <button
+                  className="tombol garis"
+                  onClick={(e) => {
+                    const b = e.currentTarget;
+                    const t = document.getElementById("galat")?.textContent ?? "";
+                    navigator.clipboard?.writeText(t).then(
+                      () => (b.textContent = "Tersalin"),
+                      () => getSelection()?.selectAllChildren(document.getElementById("galat")!),
+                    );
+                  }}
+                >
+                  Salin info
+                </button>
+                <button className="tombol" onClick={() => location.reload()}>
+                  Muat ulang
+                </button>
+              </div>
             </div>
           </div>
         </div>

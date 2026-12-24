@@ -4,6 +4,7 @@
 //   sama  the WebGL picture next to the WebGPU one
 //   kemas the packed pictures of phones, unpacked again, are the pictures they were made from (on Chrome's own software card, as few in computers read them)
 //   bukit nothing that shows is left out as hidden behind a hill, all along the road
+//   macet the page gets past the loading sheet when the browser never says that the card is done, or stops asking for pictures (seen on Macs)
 //   pulih the ride goes on where it was after the graphics card has gone, in both ways of drawing
 // Arguments: which checks, all of them without. ALAMAT: where the game is served. CHROME: the browser. BENDERA: more flags for it, such as --use-angle=vulkan. MUTU: the preset. SIMPAN: a folder to keep the pictures in
 import { spawn } from "node:child_process";
@@ -74,9 +75,10 @@ async function halaman(init = "", bendera = process.env.BENDERA?.split(" ") ?? [
       await kirim("Browser.crashGpuProcess");
     },
     /** Opens the game under test and waits until it can be asked for pictures. */
-    async buka(cari, tahap = "step=1") {
+    async buka(cari, tahap = "step=1", tungguSiap = true) {
       const t = Date.now();
       await ke("Page.navigate", { url: `${ALAMAT}/?${tahap}&${cari}` });
+      if (!tungguSiap) return 0;
       for (;;) {
         if (await nilai("!!window.GAME").catch(() => false)) return Date.now() - t;
         const e = await nilai("window.GPUERR ?? ''").catch(() => "");
@@ -385,6 +387,46 @@ const uji = {
       await a.tutup();
       await b.tutup();
     }
+  },
+  async macet() {
+    // each of them starts behaving badly in the middle of the warm-up; people were left waiting at 93%, its last step
+    const persen = "(parseInt(document.getElementById('persen')?.textContent) || 0)";
+    const janji = `{ const asli = GPUQueue.prototype.onSubmittedWorkDone; GPUQueue.prototype.onSubmittedWorkDone = function () { return ${persen} > 70 ? new Promise(() => {}) : asli.call(this); }; }`;
+    const pagar = `{ const P = WebGL2RenderingContext.prototype, asli = P.clientWaitSync; P.clientWaitSync = function (...a) { return ${persen} > 70 ? this.TIMEOUT_EXPIRED : asli.apply(this, a); }; }`;
+    // only as long as WebGPU draws
+    const diam = `{ const asli = window.requestAnimationFrame; window.requestAnimationFrame = (f) => (${persen} > 70 && !localStorage.getItem("gass-nyalip-webgl") ? 0 : asli.call(window, f)); }`;
+    const beku = `{ const asli = window.requestAnimationFrame; window.requestAnimationFrame = (f) => (${persen} > 70 ? 0 : asli.call(window, f)); }`;
+    const kartu = "navigator.gpu && (GPU.prototype.requestAdapter = () => new Promise(() => {}));";
+    // what happens, the address, what the page has to come to
+    const kasus = [
+      ["WebGPU tidak pernah selesai", janji, "", "webgl2"],
+      ["WebGL tidak pernah selesai", pagar, "renderer=webgl", "webgl2"],
+      ["gambar berhenti diminta di WebGPU", diam, "", "webgl2"],
+      ["kartu WebGPU tidak menjawab", kartu, "", "webgl2"],
+      ["gambar berhenti diminta di mana pun", beku, "", "galat"],
+    ];
+    const hasil = await Promise.all(kasus.map(async ([nama, init, cari, harus]) => {
+      const p = await halaman(init);
+      try {
+        await p.buka(cari, "main=1", false);
+        for (const t = Date.now(); Date.now() - t < 240e3; await new Promise((r) => setTimeout(r, 250))) {
+          const [n, gas, galat, jenis] = await p.nilai(`[${persen}, !document.getElementById("gas")?.disabled, document.getElementById("muat")?.classList.contains("rusak") ? document.getElementById("galat").textContent : "", window.GAME?.info.renderer]`).catch(() => []);
+          if (!galat && !(n === 100 && gas)) continue;
+          console.log(`  ${nama}: ${galat ? "pesan" : jenis} setelah ${((Date.now() - t) / 1000).toFixed(0)} detik`);
+          if (harus === "galat") return /menjawab[^]*Chrome/.test(galat) ? "" : `${nama}: pesan tanpa info perangkat: ${galat}`;
+          if (galat || jenis !== harus) return `${nama}: ${galat || jenis}`;
+          // and it really drives
+          await p.nilai("document.getElementById('gas').click()");
+          await new Promise((r) => setTimeout(r, 12e3));
+          const jalan = await p.nilai("RIDE.g.time");
+          return jalan > 2 ? "" : `${nama}: setelah Gas baru ${jalan} detik berjalan`;
+        }
+        return `${nama}: berhenti di ${await p.nilai(persen)}%`;
+      } finally {
+        await p.tutup();
+      }
+    }));
+    return hasil.filter(Boolean).join("; ");
   },
   async pulih() {
     for (const [nama, cari] of [["WebGPU", ""], ["WebGL", "renderer=webgl&"]]) {

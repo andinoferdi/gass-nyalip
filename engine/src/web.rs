@@ -73,8 +73,10 @@ pub fn say(t: &str, bad: bool) {
     let d = document();
     let Some(e) = d.get_element_by_id(if bad { "galat" } else { "tahap" }) else { return };
     e.set_text_content(Some(t));
-    if bad && let Some(e) = d.get_element_by_id("muat") {
-        let _ = e.class_list().add_1("rusak");
+    if bad && let Some(q) = d.get_element_by_id("muat") {
+        // whoever is told about it needs to know what it ran on
+        e.set_text_content(Some(&format!("{t}\n\n{}", crate::jaga::info())));
+        let _ = q.class_list().add_1("rusak");
     }
 }
 struct Pekerja(web_sys::Worker);
@@ -315,7 +317,6 @@ pub fn edisi(v: &str) {
 pub fn alamat(n: &str) -> String {
     VERSI.with(|q| format!("/drive/{n}{}", q.borrow()))
 }
-#[derive(Default)]
 pub struct Muat {
     antre: Giliran,
     come: Cell<f64>,
@@ -323,8 +324,24 @@ pub struct Muat {
     /// How much of all of it is done, 0 to 1, and how much one step of the warm-up adds.
     bagian: Cell<f64>,
     pub tiap: Cell<f64>,
+    /// So many seconds the bar may stand still before that counts as stuck (jaga.rs).
+    pub sabar: Cell<f64>,
     /// What was begun when, in seconds.
     pub log: RefCell<Vec<(String, f64)>>,
+}
+impl Default for Muat {
+    fn default() -> Muat {
+        // while the files come and the world is built, downloads and workers have limits of their own
+        Muat {
+            antre: Giliran::default(),
+            come: Cell::default(),
+            made: Default::default(),
+            bagian: Cell::default(),
+            tiap: Cell::default(),
+            sabar: Cell::new(f64::INFINITY),
+            log: RefCell::default(),
+        }
+    }
 }
 /// Gives up a download when nothing has come for twenty seconds, and at once when nobody waits for it any more.
 struct Batas {
@@ -358,6 +375,10 @@ impl Muat {
         let m = |i: usize| self.made[i].get();
         let all = 0.45 * f64::min(1.0, self.come.get() / FILES) + 0.27 * m(0) + 0.12 * m(1) + 0.16 * ((m(2) + m(3) + m(4) + m(5) + m(6)) / 5.0);
         self.sampai(DIBANGUN * all);
+    }
+    /// How far the bar has come, 0 to 1.
+    pub fn sejauh(&self) -> f64 {
+        self.bagian.get()
     }
     /// Moves the bar on the sheet. It never goes back.
     pub fn sampai(&self, x: f64) {

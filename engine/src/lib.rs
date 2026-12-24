@@ -16,6 +16,7 @@ mod game;
 mod gpu;
 mod ground;
 mod halang;
+mod jaga;
 mod jalan;
 mod jls_data;
 mod juru;

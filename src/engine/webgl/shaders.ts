@@ -95,7 +95,9 @@ export class Programs {
     if (!this.programs.has(`${v}|${f}|${padat}`)) console.warn("WebGL: pasangan shader belum didahulukan:", v, f);
     const p = this.link(v, f, padat);
     this.sisa.delete(`${v}|${f}|${padat}`);
-    while (parallel && !gl.isContextLost() && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 8));
+    // after a minute the status is simply asked for, which waits for the compiler itself
+    const batas = performance.now() + 60_000;
+    while (parallel && !gl.isContextLost() && performance.now() < batas && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 8));
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       const logs = gl.isContextLost() ? ["konteks hilang"] : (gl.getAttachedShaders(p) ?? []).map((s) => gl.getShaderInfoLog(s));
       throw new Error(["WebGL:", v, f, ...logs, gl.getProgramInfoLog(p)].join("\n"));

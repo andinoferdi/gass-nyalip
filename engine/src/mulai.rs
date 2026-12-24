@@ -4,6 +4,7 @@ use crate::build::raise::Dunia;
 use crate::bungkus::buka;
 use crate::game::{Ride, set_hand};
 use crate::gpu::{Gudang, Kartu, Kemasan, Pabrik};
+use crate::jaga;
 use crate::jalan::{Detak, jendela, kemudi, play};
 use crate::js;
 use crate::layar::{Cetakan, Isi, Perender};
@@ -71,10 +72,13 @@ pub struct Bengkel {
 impl Bengkel {
     /// WebGPU where there is a card for it, WebGL everywhere else.
     async fn kartu(self) -> Hasil<Graphics> {
-        if !self.tanya.is("renderer", "webgl")
-            && let Ok(g) = webgpu(&self.cv, &self.tanya, self.touch).await
-        {
-            return Ok(g);
+        let macet = jaga::pernah_macet() && !self.tanya.has("renderer");
+        if !macet && !self.tanya.is("renderer", "webgl") {
+            // the canvas is only taken once everything else is there, so WebGL can still have it when no answer comes
+            let mut g = Box::pin(webgpu(&self.cv, &self.tanya, self.touch));
+            if let Some(Ok(g)) = jaga::dalam(&mut g, jaga::SABAR).await {
+                return Ok(g);
+            }
         }
         dengar(&self.cv, "webglcontextlost", |e: web_sys::Event| {
             // without this the browser never gives the context back
@@ -86,13 +90,19 @@ impl Bengkel {
             Ok(g) => Ok(g),
             Err(e) => {
                 jeda(100).await;
-                if putus() { self.lagi(true, mutu).await } else { Err(e) }
+                if putus() {
+                    return self.lagi(true, mutu).await;
+                }
+                // no WebGL here either: the next visit starts with WebGPU again
+                jaga::lupakan();
+                Err(e)
             }
         }
     }
     async fn webgl(&self, mutu: Mutu) -> Hasil<Graphics> {
         // it starts on its shaders at once, long before they are asked for
         let gl = tunggu(self.webgl.call2(&JsValue::NULL, &self.cv, &mutu.hemat.into())?).await?;
+        jaga::kenalkan(&get(&gl, "nama").as_string().unwrap_or_default());
         let k = Kartu::new(get(&gl, "device").unchecked_into(), Some(gl.unchecked_into()));
         Ok(Graphics { k, ts: false, r11: false, kemasan: None, mutu })
     }
@@ -146,6 +156,10 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<
     detak.dengar();
     let touch = window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|q| q.matches());
     let b = Bengkel { cv, spawn, webgl, tanya: tanya.clone(), touch, kenal: Rc::default() };
+    {
+        let kenal = b.kenal.clone();
+        jaga::awasi(muat.clone(), tanya.clone(), move || kenal.get().map(|q| q.0));
+    }
     let (mut l, ts) = b.sampai_jadi(Box::pin(b.clone().kartu()), &muat).await?;
     if tanya.on("step") {
         l.set_size(tanya.num("w", 1920.0) as u32, tanya.num("h", 1080.0) as u32, tanya.num("scale", 1.0))?;
@@ -162,6 +176,7 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<
 /// Nothing waits for the card that can do without it: files, workers and the card itself come at the same time.
 async fn bangun(b: &Bengkel, kartu: Kerja<Hasil<Graphics>>, muat: &Rc<Muat>) -> Hasil<(Perender, bool)> {
     let (tanya, spawn) = (&b.tanya, &b.spawn);
+    jaga::anggap_bisu(false);
     muat.phase("Membangun jalan", 0.0);
     // the world takes longest, so it starts at once. the others share what is left
     let tukang = Giliran::new(if b.touch { PONSEL } else { PENUH }.tukang);
@@ -274,6 +289,7 @@ async fn bangun(b: &Bengkel, kartu: Kerja<Hasil<Graphics>>, muat: &Rc<Muat>) -> 
         return Err(salah("the pictures are not there"));
     };
     muat.phase("Menata lintasan", DIBANGUN);
+    muat.sabar.set(jaga::MENATA);
     let m = meja.await;
     let cetak = m.cetak.take().ok_or_else(|| salah("no programs"))?;
     let (w, p) = buka::<(Dunia, Vec<(String, Letak)>)>(&world[0].to_vec());
@@ -347,7 +363,9 @@ async fn webgpu(cv: &HtmlCanvasElement, tanya: &Tanya, touch: bool) -> Hasil<Gra
     if !d.is_truthy() || (!tanya.on("step") && !tanya.on("off") && cv.get_context("webgpu")?.is_none()) {
         return Err(salah("Kanvas WebGPU tidak tersedia."));
     }
-    watch(&d, &who(&ad, &nav.user_agent().unwrap_or_default()));
+    let nama = who(&ad, &nav.user_agent().unwrap_or_default());
+    jaga::kenalkan(&nama);
+    watch(&d, &nama);
     Ok(Graphics { k: Kartu::new(d, None), ts, r11, kemasan: kemasan.map(|q| q.2), mutu })
 }
 
@@ -603,6 +621,7 @@ pub fn start(canvas: HtmlCanvasElement, spawn: Function, webgl: Function, versi:
     dengar(&window(), "unhandledrejection", |e: JsValue| say(&pesan(&get(&e, "reason")), true));
     let p = future_to_promise(async move {
         if let Err(e) = boot(canvas, spawn, webgl).await {
+            jaga::gagal();
             web_sys::console::error_1(&e);
             let t = pesan(&e);
             tambah_salah(&t);
