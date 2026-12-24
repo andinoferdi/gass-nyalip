@@ -260,7 +260,7 @@ pub fn coast() -> Run {
     let top = START[2] + WATER;
     Run {
         name: "jls-tulungagung",
-        par: 260.0,
+        par: 285.0,
         stops: &[("Dlodo", 432.0), ("Tebing Sine", 2420.0), ("Kalibatur", 4040.0), ("Sine", 4690.0)],
         bends: &[[2530.0, 2700.0, 27.0], [5050.0, 5180.0, 28.0]],
         tips: [115.0, 330.0],
@@ -288,13 +288,13 @@ pub fn coast() -> Run {
         test: &[70.0, 560.0, 1280.0, 2000.0, 2460.0, 3240.0, 3660.0, 4400.0, 4700.0, 4980.0],
         stop: 5355.0,
         supri: Supri {
-            first: 169.0,
-            fastest: 154.0,
-            slowest: 176.0,
+            first: 190.0,
+            fastest: 173.0,
+            slowest: 199.0,
             most: 400.0,
-            near: [155.0, 174.0],
-            tight: [155.0, 171.0],
-            demo: 170.0,
+            near: [174.0, 197.0],
+            tight: [174.0, 192.0],
+            demo: 190.0,
             own: [2400.0, 3400.0],
             rise: [60.0, 760.0],
             tire: [3400.0, 5000.0],

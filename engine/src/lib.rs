@@ -5,6 +5,7 @@
 #![allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop, clippy::excessive_precision)]
 
 mod armada;
+mod arus;
 mod build;
 mod bungkus;
 mod car;

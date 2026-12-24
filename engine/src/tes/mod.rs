@@ -1,4 +1,5 @@
 //! What must stay true of the engine. Run with `npm test`.
+mod arus;
 mod balapan;
 mod benda;
 mod celaka;

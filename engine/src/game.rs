@@ -1,9 +1,11 @@
 //! The ride: how the car gets along the road, what else is on it, what it runs into, and where the camera flies. Knows nothing about the graphics card.
 //! How the car itself drives is in kendali.rs, who drives without hands in pengemudi.rs, the rival in saingan.rs.
 use crate::armada::{ARMADA, siapa};
+use crate::arus::{Arus, Garis, Lain, Posisi, RAMAI, Sopir, geser, setir};
 use crate::chassis::{Feel, Life, RIDER, SUPRI};
 pub use crate::kendali::Pedal as Masukan;
 use crate::kendali::{Alas, Badan, KELUARGA, Lembar};
+use crate::light::CARS;
 use crate::loose::Lepas;
 use crate::math::*;
 use crate::mobil::{MPV, Ukuran};
@@ -137,11 +139,19 @@ pub struct Mobil {
     vu: f64,
     r: f64,
     roboh: f64,
+    /// Seconds it has stood there since it was struck.
+    diam: f64,
+    /// Who drives it, if it belongs to the stream (arus.rs).
+    pub sopir: Option<Sopir>,
 }
 impl Mobil {
     /// How fast it comes along the road.
     pub fn laju_jalan(&self) -> f64 {
         if self.lepas { self.vs } else { self.v * self.dir }
+    }
+    /// Where across the road it is going to be.
+    pub fn menuju(&self) -> f64 {
+        if self.lepas { self.u } else { self.sopir.map_or(self.u, |s| s.tuju) }
     }
     /// As a box, measured from metre s0 of the road.
     fn kotak(&self, s0: f64) -> Kotak {
@@ -149,9 +159,15 @@ impl Mobil {
         let h = self.psi + if self.dir < 0.0 { PI } else { 0.0 };
         Kotak::baru([self.u, self.s - s0], h, [self.vu, self.laju_jalan()], self.r, a.half, a.berat * KELUARGA.massa)
     }
-    fn ambil(&mut self, a: &Kotak, s0: f64) {
+    /// dv: how much the blow changed its speed. Leaning against one that stands does not count as another blow.
+    fn ambil(&mut self, a: &Kotak, s0: f64, dv: f64) {
+        if dv < 0.5 && (self.sopir.is_some() || self.lepas) {
+            (self.u, self.s) = (a.p[0], s0 + a.p[1]);
+            return;
+        }
         self.lepas = true;
         self.stop = true;
+        self.diam = 0.0;
         (self.u, self.s) = (a.p[0], s0 + a.p[1]);
         (self.vu, self.vs, self.r) = (a.v[0], a.v[1], a.r);
     }
@@ -175,6 +191,21 @@ impl Mobil {
         if two {
             self.roboh = min(1.0, self.roboh + dt * 2.4);
         }
+        self.diam = if v < 0.1 { self.diam + dt } else { 0.0 };
+    }
+    /// Whoever sits in it has got over the fright, a rider has picked his motorbike up: he drives on.
+    fn lanjut(&mut self) {
+        let lama = if self.roboh > 0.0 || self.psi.abs() > 0.5 { 4.5 } else { 2.5 };
+        if self.lepas && self.diam > lama {
+            (self.lepas, self.stop) = (false, false);
+            (self.v, self.vs, self.vu, self.r) = (0.0, 0.0, 0.0, 0.0);
+        }
+    }
+    /// And straightens out as he goes.
+    fn lurus(&mut self, dt: f64) {
+        let most = (0.12 + 0.22 * self.v) * dt;
+        self.psi -= clamp(self.psi, -most, most);
+        self.roboh = max(0.0, self.roboh - 1.2 * dt);
     }
 }
 /// Where one of them stands in the world.
@@ -200,30 +231,33 @@ pub struct Traffic {
     pub cars: Vec<Janji>,
     /// Which ride this is: a car is told from all others by this and its number.
     pub turn: u32,
+    /// Everybody else on the road. None: only those who are due somewhere.
+    pub arus: Option<Arus>,
 }
 impl Traffic {
-    /// Six at a time, as many as light.rs and the shaders carry. One that has gone by makes way as soon as the next is due.
+    /// As many at a time as light.rs and the shaders carry, six of them due somewhere. One that has gone by makes way as soon as the next is due.
     fn room(&mut self, g: &Ride) -> bool {
-        if self.list.len() < 6 {
+        if self.list.len() < CARS && self.list.iter().filter(|q| q.sopir.is_none()).count() < CARS - RAMAI {
             return true;
         }
         if g.crash != 0.0 {
             return false;
         }
-        let Some(i) = self.list.iter().position(|q| !q.parked && q.s < g.s - 14.0) else { return false };
+        let Some(i) = self.list.iter().position(|q| !q.parked && q.sopir.is_none() && q.s < g.s - 14.0) else { return false };
         self.list.remove(i);
         true
     }
     /// What a vehicle is: its kind, how close it may come, and where in its lane it keeps.
     fn join(&mut self, mut q: Mobil, c: &Janji) {
-        q.jenis = siapa(c.kind, c.at, c.dir, c.slow);
-        let a = &ARMADA[q.jenis];
-        q.w = MPV.setengah[0] + a.half[0];
-        q.l = MPV.setengah[1] + a.half[1];
+        let jenis = siapa(c.kind, c.at, c.dir, c.slow);
         if !q.parked && !c.stand {
-            q.u -= a.lane * q.dir;
+            q.u -= ARMADA[jenis].lane * q.dir;
         }
-        self.list.push(q);
+        self.masuk(q, jenis);
+    }
+    fn masuk(&mut self, q: Mobil, jenis: usize) {
+        let [w, l] = ARMADA[jenis].half;
+        self.list.push(Mobil { jenis, w: MPV.setengah[0] + w, l: MPV.setengah[1] + l, ..q });
     }
     pub fn step(&mut self, dt: f64, g: &mut Ride) {
         let gap = g.mate.as_ref().map_or(0.0, |m| nz(m.r.s - g.s, 0.0));
@@ -260,11 +294,25 @@ impl Traffic {
                     } else if s > g.path.len - 6.0 {
                         continue;
                     }
+                    // nor in front of the other one, who may be far from the camera
+                    if self.arus.is_some() && g.time > 0.1 && g.mate.is_some() && s > n - 30.0 && s < n + if c.dir > 0.0 { 40.0 } else { 260.0 } {
+                        continue;
+                    }
+                    // whoever of the stream is just there goes, if nobody can see it, or this one waits a moment
+                    let di_sana = |q: &Mobil| q.sopir.is_some() && q.dir == c.dir && (q.s - s).abs() < 14.0;
+                    if self.list.iter().any(|q| di_sana(q) && q.s - g.s < 300.0) {
+                        continue;
+                    }
+                    self.list.retain(|q| !di_sana(q));
                     self.join(Mobil { s, v: c.v, u: LANE * c.dir, ..new }, &c);
                 }
                 continue;
             };
             let q = &mut self.list[i];
+            // struck once, it goes on with the stream
+            if q.sopir.is_some() {
+                continue;
+            }
             q.umur += dt;
             // speed that brings both to the meeting place together, within what a car would do
             if c.lock.or(c.keep).is_some_and(|k| ahead < k) {
@@ -297,47 +345,119 @@ impl Traffic {
                 }
                 q.s += q.v * q.dir * dt;
             }
-            let d0 = b - g.ps;
-            let d1 = q.s - g.s;
-            let du = (q.u - g.u).abs();
-            g.kena(q);
-            if let Some(m) = &mut g.mate {
-                m.r.kena(q);
-            }
-            // a hard stop once somebody lies in the road ahead: the nose goes down, and comes back up as the car stands
-            let far = (g.s - q.s) * q.dir;
-            if g.fall.is_some() && !q.lepas && far > -2.0 && far < 60.0 {
-                q.v = max(0.0, q.v - 8.0 * dt);
-                q.stop = true;
-            }
-            q.dip = ease(q.dip, clamp((v0 - q.v) / dt, 0.0, 10.0) * 0.0036, if q.v > 0.0 { 9.0 } else { 6.0 }, dt);
-            if !q.seen && d0 > 0.0 && d1 <= 0.0 {
-                q.seen = true;
-                if g.crash == 0.0 && !q.lepas && du < q.w + 1.38 {
-                    let pts = round(((q.w + 1.52 - du) * 400.0 * clamp(g.v / 27.0, 0.2, 1.3)) / 10.0) * 10.0 * g.link();
-                    g.score += pts;
-                    g.passes += pts;
-                    let gap = max(0.0, du - q.w);
-                    g.near = Some(Nyaris { pts });
-                    g.close = min(g.close, gap);
-                    g.events.push(Kejadian::Near(*q));
-                }
-            }
+            g.papasan(q, b, v0, dt);
             if q.s < g.s - 45.0 || q.s > g.path.len - 6.0 || q.s < 6.0 {
                 self.list.remove(i);
             }
         }
+        self.mengalir(dt, g);
         // whoever came to fetch the rider stands past the line. it moves for nobody and pays nothing
-        if g.s > run().finish - SIGHT && self.list.len() < 6 && !self.list.iter().any(|q| q.parked) {
+        if g.s > run().finish - SIGHT && self.room(g) && !self.list.iter().any(|q| q.parked) {
             let [s, u] = run().park;
             let q = Mobil { id: -1, s, u, dir: 1.0, col: [0.42, 0.4, 0.34], parked: true, stop: true, ..Mobil::default() };
             self.join(q, &Janji { kind: Some("angkot"), ..Janji::default() });
         }
     }
-    /// Where each one stands in the world.
-    pub fn view(&self, path: &Path) -> Vec<Lewat> {
-        self.list
-            .iter()
+    /// The stream of everybody else goes on.
+    fn mengalir(&mut self, dt: f64, g: &mut Ride) {
+        let Some(mut arus) = self.arus.take() else { return };
+        let mut lain: Vec<Lain> = [Some((g.s, g.u, g.vs, g.half)), g.mate.as_ref().map(|m| (m.r.s, m.r.u, m.r.vs, m.r.half))]
+            .into_iter()
+            .flatten()
+            .zip([-10, -11])
+            .map(|((s, u, v, half), id)| Lain { id, s, u, v, half, tuju: u, balap: true })
+            .collect();
+        lain.extend(self.list.iter().map(|q| Lain {
+            id: q.id,
+            s: q.s,
+            u: q.u,
+            v: q.laju_jalan(),
+            half: ARMADA[q.jenis].half,
+            tuju: q.sopir.map_or(q.u, |s| s.tuju),
+            balap: false,
+        }));
+        let garis = g.garis();
+        // how far the other one is ahead. nobody comes into being where he would run into him
+        let lawan = g.mate.as_ref().map(|m| m.r.s).filter(|_| arus.isi);
+        let jauh = max(0.0, lawan.map_or(0.0, |s| s - g.s - 420.0));
+        // he who is behind sees the same road, as long as he is not far behind
+        let ekor = g.mate.as_ref().map(|m| m.r.s).filter(|s| *s > g.s - 220.0).map_or(g.s, |s| min(s, g.s)) - 45.0;
+        let mut i = 0;
+        while i < self.list.len() {
+            let q = &mut self.list[i];
+            if q.sopir.is_none() && q.lepas && q.diam > 0.0 && self.cars.get(q.id as usize).is_some_and(|c| !c.stand) {
+                let u = LANE * q.dir - ARMADA[q.jenis].lane * q.dir;
+                q.sopir = Some(Sopir { ingin: max(q.set, 11.0), lajur: u, tuju: u, ..Sopir::default() });
+            }
+            let Some(mut so) = q.sopir else {
+                i += 1;
+                continue;
+            };
+            q.umur += dt;
+            let (b, v0) = (q.s, q.v);
+            if q.lepas {
+                q.luncur(dt);
+                q.lanjut();
+                (so.salip, so.sabar) = (None, 0.0);
+                q.sopir = Some(so);
+            } else {
+                let mut tuju = q.u;
+                if !q.stop {
+                    let di = Posisi { id: q.id, s: q.s, u: q.u, v: q.v, dir: q.dir, jenis: q.jenis };
+                    let [acc, ke] = setir(&di, &mut so, &lain, &garis, g.path.at(q.s).k, dt);
+                    q.v = max(0.0, q.v + acc * dt);
+                    tuju = ke;
+                    q.lurus(dt);
+                }
+                q.vu = ease(q.vu, geser(q.jenis, q.u, tuju, q.v), 5.0, dt);
+                q.u += q.vu * dt;
+                q.s += q.v * q.dir * dt;
+                q.sopir = Some(so);
+            }
+            g.papasan(q, b, v0, dt);
+            if q.s < ekor || q.s > g.s + 1000.0 + jauh || q.s > g.path.len - 6.0 || q.s < 6.0 {
+                self.list.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+        if g.crash == 0.0 && g.done.is_none() {
+            for d in [0, 1] {
+                let dir = [1.0, -1.0][d];
+                while self.list.iter().filter(|q| q.sopir.is_some()).count() < RAMAI {
+                    let akhir = self.list.iter().filter(|q| q.dir == dir && q.sopir.is_some()).map(|q| q.s).reduce(max);
+                    // nobody comes into being in somebody else, among the cones or past the end of the road
+                    let bebas = |s: f64| {
+                        s < g.path.len - 12.0
+                            && lawan.is_none_or(|m| s < m - 30.0 || s > m + if dir > 0.0 { 90.0 } else { 260.0 })
+                            && !self.list.iter().any(|q| q.dir == dir && (q.s - s).abs() < 16.0)
+                            && !garis.iter().any(|l| l.dir == dir && (s - l.s) * dir > -12.0 && (s - l.s) * dir < 90.0)
+                    };
+                    let Some((s, c)) = arus.datang(d, g.s, akhir, jauh, bebas) else { break };
+                    let u = LANE * dir - ARMADA[c.jenis].lane * dir + c.geser;
+                    let q = Mobil {
+                        umur: if arus.isi { 0.0 } else { 9.0 },
+                        id: arus.nomor,
+                        s,
+                        u,
+                        v: c.ingin * 0.95,
+                        dir,
+                        col: arus.dadu.any(&PAINT).unwrap_or(PAINT[0]),
+                        sopir: Some(Sopir { ingin: c.ingin, lajur: u, tuju: u, ..Sopir::default() }),
+                        ..Mobil::default()
+                    };
+                    self.masuk(q, c.jenis);
+                }
+            }
+            arus.isi = true;
+        }
+        self.arus = Some(arus);
+    }
+    /// Where each one stands in the world, the nearest to metre s first.
+    pub fn view(&self, path: &Path, s: f64) -> Vec<Lewat> {
+        let mut l: Vec<_> = self.list.iter().collect();
+        l.sort_by(|a, b| (a.s - s).abs().total_cmp(&(b.s - s).abs()));
+        l.into_iter()
             .map(|q| {
                 let p = path.at(q.s);
                 let a = &ARMADA[q.jenis];
@@ -356,9 +476,9 @@ impl Traffic {
                     h: p.h + q.psi + if q.dir < 0.0 { PI } else { 0.0 } - if q.parked { 0.05 } else { 0.0 },
                     g: p.g * q.dir + q.dip,
                     col: q.col,
-                    stop: q.stop,
+                    stop: q.stop || q.dip > 0.0045,
                     v: q.v,
-                    muncul: min(1.0, 0.02 + q.umur / 1.2),
+                    muncul: min(min(1.0, 0.02 + q.umur / 1.2), clamp((path.len - 6.0 - q.s) / 25.0, 0.02, 1.0)),
                 }
             })
             .collect()
@@ -965,6 +1085,7 @@ impl Ride {
         self.now = now;
         self.parts = now.iter().map(|&(kind, site)| Bagian { kind, site, past: matches!(kind, Acara::Slow | Acara::Queue) }).collect();
         self.traffic.cars = cars;
+        self.traffic.arus = Some(Arus::baru(n * 7727.0 + self.salt * 6133.0 + 11.0));
         let of = |k: Acara| now.filter(|q| q.0 == k).map(|q| q.1);
         self.rocks.clear(of(Acara::Rocks).as_slice());
         self.cones.set(&self.path, of(Acara::Works));
@@ -1136,9 +1257,55 @@ impl Ride {
         let Some(k) = sentuh(&a, &b) else { return };
         let h = pukul(&mut a, &mut b, &k, PANTUL, GESEK);
         self.ambil(&a, s0);
-        q.ambil(&b, s0);
+        q.ambil(&b, s0, h.as_ref().map_or(0.0, |h| h.dv[1].abs()));
         if let Some(h) = h {
             self.terpukul(&a, &h, Some(q), "mobil");
+        }
+    }
+    /// Somebody of the traffic has moved on from metre b, where he went v0: whether he touched one of the two that race, whether he brakes for one who lies there, and whether the player went past him closely.
+    fn papasan(&mut self, q: &mut Mobil, b: f64, v0: f64, dt: f64) {
+        let d0 = b - self.ps;
+        let d1 = q.s - self.s;
+        let du = (q.u - self.u).abs();
+        self.kena(q);
+        if let Some(m) = &mut self.mate {
+            m.r.kena(q);
+        }
+        // a hard stop once somebody lies in the road ahead: the nose goes down, and comes back up as the car stands
+        let far = (self.s - q.s) * q.dir;
+        if self.fall.is_some() && !q.lepas && far > -2.0 && far < 60.0 {
+            q.v = max(0.0, q.v - 8.0 * dt);
+            q.stop = true;
+        }
+        q.dip = ease(q.dip, clamp((v0 - q.v) / dt, 0.0, 10.0) * 0.0036, if q.v > 0.0 { 9.0 } else { 6.0 }, dt);
+        if !q.seen && d0 > 0.0 && d1 <= 0.0 {
+            q.seen = true;
+            if self.crash == 0.0 && !q.lepas && du < q.w + 1.38 {
+                let pts = round(((q.w + 1.52 - du) * 400.0 * clamp(self.v / 27.0, 0.2, 1.3)) / 10.0) * 10.0 * self.link();
+                self.score += pts;
+                self.passes += pts;
+                let gap = max(0.0, du - q.w);
+                self.near = Some(Nyaris { pts });
+                self.close = min(self.close, gap);
+                self.events.push(Kejadian::Near(*q));
+            }
+        }
+    }
+    /// Where the stream has to wait: before roadworks and a fall of rocks, so that the way past them stays open for the two that race.
+    fn garis(&self) -> Vec<Garis> {
+        let near = |a: f64, b: f64| [Some(self.s), self.mate.as_ref().map(|m| m.r.s)].into_iter().flatten().any(|s| s > a && s < b);
+        match self.now {
+            Some((Acara::Works, q)) => {
+                let mut l = vec![Garis { dir: 1.0, s: q.at - 35.0 }];
+                if near(q.at - 280.0, q.at + q.len + 10.0) {
+                    l.push(Garis { dir: -1.0, s: q.at + q.len + 60.0 });
+                }
+                l
+            }
+            Some((Acara::Rocks, q)) if near(q.at - 380.0, q.at + 25.0) => {
+                vec![Garis { dir: 1.0, s: q.at - 95.0 }, Garis { dir: -1.0, s: q.at + 95.0 }]
+            }
+            _ => vec![],
         }
     }
     /// The two that race touch, driven or wrecked.
@@ -1969,7 +2136,7 @@ impl Ride {
             side: self.sisi,
             v: self.v,
             rush: e * GRASP[hand()] * sst(12.0, 27.0, self.v),
-            cars: self.traffic.view(p),
+            cars: self.traffic.view(p, self.s),
             // he is worked out only where he can be seen or throws a shadow into the picture
             mate: self.mate.as_ref().filter(|m| m.r.s - self.s > -32.0 && m.r.s - self.s < SIGHT).map(|m| m.view()),
             loose,

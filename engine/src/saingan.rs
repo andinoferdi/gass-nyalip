@@ -24,8 +24,11 @@ const AIM: f64 = 200.0;
 /// What he gets beyond his engine when even all he has is not enough, m/s2, at most.
 const PUSH: f64 = 0.5;
 
+/// What the traffic costs him from start to line, seconds: his plans are made on an empty road.
+pub const RAMAI: f64 = 20.0;
+
 fn gaya(z: f64) -> Gaya {
-    Gaya { grip: mix(GRIP[0], GRIP[1], z), top: mix(TOP[0], TOP[1], z), rem: mix(0.7, 0.95, z), jalur: None }
+    Gaya { grip: mix(GRIP[0], GRIP[1], z), top: mix(TOP[0], TOP[1], z), rem: mix(0.7, 0.95, z), jalur: None, jarak: 0.5 }
 }
 /// How long he needs from each metre of the road to the line, for five values of z, on an empty road.
 const Z: [f64; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
@@ -139,13 +142,18 @@ impl Mate {
         } else {
             let wait = if g.ride > 1 { 0.0 } else { 1.0 - sst(k.own[0], k.own[1], r.s) };
             self.given = max(self.given, if crash { 0.0 } else { wait * clamp((d - WAIT[0]) * WAIT[1], 0.0, WAIT[2]) });
-            let goal = nz(g.goal.unwrap_or(0.0), k.demo) + self.given;
+            // the road ahead still costs its share, what lies behind him has already
+            let [a, b] = [run().start[0] + AHEAD, run().finish];
+            let sisa = RAMAI * clamp((b - r.s) / (b - a), 0.0, 1.0);
+            let goal = nz(g.goal.unwrap_or(0.0), k.demo) + self.given - sisa;
+            let penuh = goal + sisa - RAMAI;
             let to = r.s + AIM;
-            let even = need(&g.path, run().start[0] + AHEAD, goal, 1e4)[0] * (Z.len() - 1) as f64;
+            let even = need(&g.path, a, penuh, 1e4)[0] * (Z.len() - 1) as f64;
             let i = (even as usize).min(Z.len() - 2);
             let l = left(&g.path, to);
-            let lead =
-                mix(LEAD[0], LEAD[1], sst(k.tight[0], k.tight[1], goal)) * sst(k.rise[0], k.rise[1], to) * (1.0 - sst(k.tire[0], k.tire[1], to));
+            let lead = mix(LEAD[0], LEAD[1], sst(k.tight[0], k.tight[1], penuh + RAMAI))
+                * sst(k.rise[0], k.rise[1], to)
+                * (1.0 - sst(k.tire[0], k.tire[1], to));
             let [z, over] = need(&g.path, r.s, max(goal - mix(l[i], l[i + 1], even - i as f64) - lead - g.time, 0.3), to);
             // left behind he goes after whoever passed him at once
             let chase = if crash { 0.0 } else { sst(2.0, 42.0, -d) };
@@ -208,6 +216,7 @@ impl Ride {
             v: self.vs,
             w: MPV.setengah[0] + self.half[0] * c + self.half[1] * s,
             l: MPV.setengah[1] + self.half[1] * c + self.half[0] * s,
+            ke: self.u + 0.6 * self.vu,
         }
     }
 }

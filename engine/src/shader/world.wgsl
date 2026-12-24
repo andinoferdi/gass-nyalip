@@ -19,7 +19,7 @@ fn windo(P:vec3f,h:f32)->vec3f{let t=F.t.x;return vec3f(sin(t*2.3+P.x*.7+P.y*.4)
 fn gust(P:vec2f)->f32{return smoothstep(.46,.80,vn2((P-vec2f(.80,.60)*F.t.x*7.5)*vec2f(.085,.13))*.72+vn2((P-vec2f(.80,.60)*F.t.x*9.)*.31+5.)*.28);}
 fn sway(P:vec2f)->vec2f{let g=gust(P);var o=vec2f(.80,.60)*g*(.30+.07*sin(F.t.x*9.+P.x*1.3+P.y*.9));
  let go=F.cam.xy-F.camP.xy;let sp=length(go)/max(F.cU.w,.004);if(sp>4.&&F.cU.w>0.){let f=normalize(go);let e=P-F.rm[3].xy;let a=dot(e,f);let c=abs(e.x*f.y-e.y*f.x);let k=exp(-sq2(c/2.6))*smoothstep(1.2,-.6,a)*smoothstep(-11.,-1.5,a)*min(sp/26.,1.2);o+=f*k*(.42+.16*sin(F.t.x*31.+P.x*5.+P.y*3.));}
- for(var i=0;i<6;i++){let q=F.carA[i];if(q.z<-9e3){continue;}let f=vec2f(sin(q.w),cos(q.w));let e=P-q.xy;let a=dot(e,f);let c=abs(e.x*f.y-e.y*f.x);if(c<6.&&a<4.&&a>-16.){o+=f*exp(-sq2(c/3.6))*smoothstep(3.4,1.,a)*smoothstep(-15.,-2.5,a)*(.55+.2*sin(F.t.x*27.+P.x*4.+P.y*3.));}}return o;}
+ for(var i=0;i<TEDUH;i++){let q=F.carA[i];if(q.z<-9e3){continue;}let f=vec2f(sin(q.w),cos(q.w));let e=P-q.xy;let a=dot(e,f);let c=abs(e.x*f.y-e.y*f.x);if(c<6.&&a<4.&&a>-16.){o+=f*exp(-sq2(c/3.6))*smoothstep(3.4,1.,a)*smoothstep(-15.,-2.5,a)*(.55+.2*sin(F.t.x*27.+P.x*4.+P.y*3.));}}return o;}
 fn sq2(x:f32)->f32{return x*x;}
 // blade of grass: a = height 0..1, random, 6, half width with sign. never thinner than about a pixel, and turned a little to face the camera, so a field stays full far away. from four to sixty metres the tip keeps half a pixel too, or seed heads float as loose dots over a stalk that is not there
 // how much of a thing shows, 0 to 1: pixels are left out by the dice each has for this picture, and the pictures after one another make it an even veil. below zero it takes the pixels that the other version of the same thing leaves
@@ -579,12 +579,12 @@ struct CV{@builtin(position) p:vec4f,@location(0) w:vec3f,@location(1) n:vec3f,@
 fn carW(a:vec4f,g:f32,p:vec3f)->vec3f{let s=sin(a.w);let c=cos(a.w);let f=normalize(vec3f(s,c,-g));let r=vec3f(c,-s,0.);return a.xyz+r*p.x+f*p.y+cross(r,f)*p.z;}
 @vertex fn vsCar(v:VI,@builtin(instance_index) ii:u32)->CV{var o:CV;let i=i32(ii);let a=F.carA[i];let g=F.carC[i].w;let W=vec4f(carW(a,g,v.p),1.);o.w=W.xyz;o.p=F.vp*W;o.c=F.vpN*W;o.q=F.vpP*vec4f(carW(F.carB[i],g,v.p),1.);o.n=carW(vec4f(0.,0.,0.,a.w),g,v.n);o.r=v.p;o.rn=v.n;o.k=vec2f(v.a.x,f32(i));return o;}
 // trucks, vans, pickups and motorbikes (build/kendaraan.rs). they were built facing -y. what has a hundred on its material turns with the nearer wheel, a bike leans about the line its tyres stand on, and tail lamps flare up while it brakes
-fn rangka(v:VI,ii:u32)->VO{let i=i32(ii&15u);let a=F.carA[i];let C=F.carC[i];let R=F.rig[i*4+2];let r=F.rig[i*4+3].x;
+fn rangka(v:VI,ii:u32)->VO{let i=i32(ii&31u);let a=F.carA[i];let C=F.carC[i];let R=F.rig[i*4+2];let r=F.rig[i*4+3].x;
  var p=vec3f(-v.p.xy,v.p.z);var n=vec3f(-v.n.xy,v.n.z);var m=v.a;let stop=step(1.,C.x);
  if(m.z>99.5){m.z-=100.;let y=select(R.w,R.z,abs(p.y-R.z)<abs(p.y-R.w));let s=sin(C.y);let c=cos(C.y);let q=vec2f(p.y-y,p.z-r);p=vec3f(p.x,y+q.x*c+q.y*s,r+q.y*c-q.x*s);n=vec3f(n.x,n.y*c+n.z*s,n.z*c-n.y*s);}
  let k=C.x-2.*stop;let s=sin(k);let c=cos(k);p=vec3f(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3f(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
  if(m.z>7.9&&m.z<8.9&&m.x>.2&&m.y<.05){m=vec4f(m.xy*mix(.55,3.4,stop),m.z,m.w*mix(.55,3.4,stop));}
- var o=fin(carW(a,C.w,p),carW(vec4f(0.,0.,0.,a.w),C.w,n),m,vec3f(fract(f32(i)*.37),1.,-1.-f32(i)),vec4f(vec3f(up0()),1.));o.q=F.vpP*vec4f(carW(F.carB[i],C.w,p),1.);let much=ii>>4u;if(much>0u){o.fd=f32(much&127u)/127.*select(1.,-1.,much>127u);}return o;}
+ var o=fin(carW(a,C.w,p),carW(vec4f(0.,0.,0.,a.w),C.w,n),m,vec3f(F.rig[i*4+3].w,1.,-1.-f32(i)),vec4f(vec3f(up0()),1.));o.q=F.vpP*vec4f(carW(F.carB[i],C.w,p),1.);let much=ii>>5u;if(much>0u){o.fd=f32(much&127u)/127.*select(1.,-1.,much>127u);}return o;}
 @vertex fn vsRig(v:VI,@builtin(instance_index) ii:u32)->VO{return rangka(v,ii);}
 // vs, vsI and vsRig in one, for WebGL: there every pair of vertices and dots is compiled by itself, and fsMisc, which all three draw with, is the slowest of all (KEMBAR in shaders.ts)
 @vertex fn vsSemua(v:VI,i:IN,@builtin(instance_index) ii:u32,@location(15) cara:f32)->VO{if(cara<.5){return fin(v.p,v.n,v.a,vec3f(0.),i.l);}if(cara<1.5){var o=things(v,i);o.fd=i.fd;return o;}return rangka(v,ii);}

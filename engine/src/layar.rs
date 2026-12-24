@@ -36,8 +36,12 @@ use web_sys::*;
 const NEAR: f64 = 0.05;
 /// The distances at which things get plainer are meant for a picture this wide: one over the tangent of half its angle.
 const LENSA: f64 = 1.45;
+/// Where in Frame (common.wgsl) the traffic begins: place now, place before, paint, then four for its shade and wheels.
+const LALU: usize = 348;
+const RIG: usize = LALU + CARS * 12;
+const BDY: usize = RIG + CARS * 16;
 /// Numbers in the frame's own buffer, and after them the noise and the soft light.
-const FL: usize = 548;
+const FL: usize = BDY + 32;
 const FN: usize = FL * 4 + 4096 + SOFT * 16;
 /// The rider's own shadow map.
 const MOBIL: [&Mobil; 2] = [&MPV, &HATCH];
@@ -79,6 +83,7 @@ struct Setelan {
     ao: bool,
     ns: bool,
     halang: bool,
+    lalu: bool,
     cut: Option<[u32; 4]>,
 }
 /// How long the graphics card and the script took, and how much was drawn.
@@ -533,6 +538,7 @@ impl Perender {
             ao: !tanya.is("ao", "0"),
             ns: !tanya.is("ns", "0"),
             halang: !tanya.is("halang", "0"),
+            lalu: !tanya.is("lalu", "0"),
             cut: tanya
                 .get("cut")
                 .filter(|_| step)
@@ -958,6 +964,9 @@ impl Perender {
         if self.s.is_none() {
             return Ok(());
         }
+        if !self.q.lalu {
+            cur.cars.clear();
+        }
         self.eyed(g, &mut cur);
         let t0 = kini();
         let first = self.prev.is_none();
@@ -1059,29 +1068,29 @@ impl Perender {
         ]);
         for i in 0..CARS {
             let Some(a) = cur.cars.get(i) else {
-                self.put(348 + i * 4, &[0.0, 0.0, -1e4, 0.0]);
-                self.put(372 + i * 4, &[0.0, 0.0, -1e4, 0.0]);
-                self.put(396 + i * 4, &[0.0; 4]);
+                self.put(LALU + i * 4, &[0.0, 0.0, -1e4, 0.0]);
+                self.put(LALU + CARS * 4 + i * 4, &[0.0, 0.0, -1e4, 0.0]);
+                self.put(LALU + CARS * 8 + i * 4, &[0.0; 4]);
                 continue;
             };
             let b = self.prev.as_ref().and_then(|p| p.cars.iter().find(|x| x.id == a.id)).unwrap_or(a);
             let (bp, bh) = (b.p, b.h);
-            self.put(348 + i * 4, &[a.p[0], a.p[1], a.p[2], a.h]);
-            self.put(372 + i * 4, &[bp[0], bp[1], bp[2], bh]);
+            self.put(LALU + i * 4, &[a.p[0], a.p[1], a.p[2], a.h]);
+            self.put(LALU + CARS * 4 + i * 4, &[bp[0], bp[1], bp[2], bh]);
             let stop = if a.stop { 2.0 } else { 0.0 };
             self.put(
-                396 + i * 4,
+                LALU + CARS * 8 + i * 4,
                 &if a.jenis > 0 { [a.lean + stop, a.spin, -1.0 - a.jenis as f64, a.g] } else { [a.col[0] + stop, a.col[1], a.col[2], a.g] },
             );
             let k = &ARMADA[a.jenis];
-            self.put(420 + i * 16, &k.a);
-            self.put(425 + i * 16, &k.b);
-            self.put(430 + i * 16, &k.roda);
-            self.put(435 + i * 16, &[0.0]);
+            self.put(RIG + i * 16, &k.a);
+            self.put(RIG + 5 + i * 16, &k.b);
+            self.put(RIG + 10 + i * 16, &k.roda);
+            self.put(RIG + 15 + i * 16, &[(a.id as f64 * 0.37).rem_euclid(1.0)]);
         }
         self.put(184, &[0.0, 0.0, 0.0, -1.0]);
         self.put(228, &[0.0; 24]);
-        self.put(516, &[0.0; 32]);
+        self.put(BDY, &[0.0; 32]);
         if let Some(t) = g.fall.as_ref().and_then(|f| f.sim.as_ref()) {
             self.put(228, &[t.p[0], t.p[1], t.p[2], 0.5]);
         }
@@ -1282,7 +1291,7 @@ impl Perender {
                     for (car, f) in l.into_iter().flatten() {
                         mesh(&k, car);
                         // which car it is, and above that how much of it shows
-                        banyak(&k, car.n, 1, 0, i as u32 | bagian(f) << 4);
+                        banyak(&k, car.n, 1, 0, i as u32 | bagian(f) << 5);
                         j.tris += car.n as f64 / 3.0;
                     }
                 }

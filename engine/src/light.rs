@@ -6,7 +6,7 @@ use crate::world::{Path, crown};
 use std::rc::Rc;
 
 /// That many vehicles at a time besides the two that race.
-pub const CARS: usize = 6;
+pub const CARS: usize = 20;
 const KEY: usize = 12 * (2 + CARS);
 const DCK: usize = KEY + 2 + 72;
 const RND: usize = DCK + 8;

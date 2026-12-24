@@ -11,13 +11,13 @@ struct Frame{vp:mat4x4f,vpN:mat4x4f,vpP:mat4x4f,sunR:mat4x4f,sunW:mat4x4f,rm:mat
  sunR2:mat4x4f,who:vec4f,mate:array<vec4f,2>, // the other rider: the light's view of him, which half of the riders' shade map belongs to sunR (x) and whose clothes these are (y), where his board is and which way it points
  loo:vec4f,lo:array<vec4f,12>, // stones and cones on the road: a ball round all of them (radius 0: none), then each: middle and radius, or for a standing cone its middle and -1
  wx:array<vec4f,4>, // the weather of a run, see run_coast.rs
- carA:array<vec4f,6>,carB:array<vec4f,6>,carC:array<vec4f,6>, // traffic: place and heading now, one frame ago, paint and slope. z below -9000 = no car. z of carC below zero: a model from kendaraan.rs, then x is its lean (2 more while it brakes) and y how far its wheels have turned
- rig:array<vec4f,24>, // four for each of those: two boxes for its shade (half width, back, front, bottom, top) and its wheels (front axle, rear axle, radius, half track, half tyre), see armada.rs
+ carA:array<vec4f,20>,carB:array<vec4f,20>,carC:array<vec4f,20>, // traffic, the nearest first: place and heading now, one frame ago, paint and slope. z below -9000 = no car. z of carC below zero: a model from kendaraan.rs, then x is its lean (2 more while it brakes) and y how far its wheels have turned
+ rig:array<vec4f,80>, // four for each of those: two boxes for its shade (half width, back, front, bottom, top) and its wheels (front axle, rear axle, radius, half track, half tyre), see armada.rs, and a number of its own from 0 to 1
  bdy:array<vec4f,8>, // and his other knee, shoulders, elbows, wrists and one foot
  bn:array<vec4u,256>, // 64 x 64 dither values, a byte each
- // from light.rs, see there. prb: the soft light round him, the other rider and six cars, six colours low and six high above the road. key: where most of it comes from, and how much of the road's share that is
+ // from light.rs, see there. prb: the soft light round him, the other rider and twenty cars, six colours low and six high above the road. key: where most of it comes from, and how much of the road's share that is
  // bar: eighteen bars with round ends per rider, the last four his wheels. dck: his board as a plate. rnd: a ball round it all
- prb:array<vec4f,96>,key:array<vec4f,2>,bar:array<vec4f,72>,dck:array<vec4f,8>,rnd:array<vec4f,2>};
+ prb:array<vec4f,264>,key:array<vec4f,2>,bar:array<vec4f,72>,dck:array<vec4f,8>,rnd:array<vec4f,2>};
 @group(0) @binding(0) var<uniform> F:Frame;
 @group(0) @binding(1) var sL:sampler; @group(0) @binding(2) var sW:sampler; @group(0) @binding(3) var sC:sampler_comparison;
 @group(0) @binding(4) var skyT:texture_2d<f32>; @group(0) @binding(5) var envT:texture_2d_array<f32>;
@@ -80,6 +80,8 @@ fn shadowW(P:vec3f,N:vec3f,j:f32,n:i32,far:f32)->f32{let s=shadowF(P,N,j,n,far,e
 // ---------- traffic: a car as two boxes, for its shadow and for the dark ground under it
 fn carP(i:i32,d:vec3f)->vec3f{let a=F.carA[i].w;let s=sin(a);let c=cos(a);let y=d.x*s+d.y*c;return vec3f(d.x*c-d.y*s,y,d.z+F.carC[i].w*y);}
 fn slab(p:vec3f,l:vec3f,lo:vec3f,hi:vec3f)->f32{let a=(lo-p)/l;let b=(hi-p)/l;let m=min(a,b);let k=max(a,b);return select(0.,1.,min(min(k.x,k.y),k.z)>max(max(max(m.x,m.y),m.z),0.));}
+// so many of them, the nearest, throw shade and stir the grass
+const TEDUH=8;
 fn carNear(i:i32,P:vec3f)->bool{let a=F.carA[i];let d=P.xy-a.xy;return a.z>-9e3&&dot(d,d)<340.;}
 fn isRig(i:i32)->bool{return F.carC[i].z<0.;}
 // a motorbike leans into the bend: what stands upright beside it, seen from the bike
@@ -99,7 +101,7 @@ fn chordR(p:vec3f,l:vec3f,lo:vec3f,hi:vec3f,e:f32)->f32{let a=(lo-e-p)/l;let b=(
 // the cabin leans in on all sides, a surfboard lies on its roof, and a sun this low shines through between floor and road past the four wheels
 fn cabin(p:vec3f,l:vec3f,e:f32)->f32{var a=-99.;var b=99.;let N=array<vec4f,6>(vec4f(.969,0.,.247,1.003),vec4f(-.969,0.,.247,1.003),vec4f(0.,.479,.878,1.383),vec4f(0.,-.796,.605,2.371),vec4f(0.,0.,1.,1.398),vec4f(0.,0.,-1.,-.90));
  for(var i=0;i<6;i++){let n=N[i];let k=dot(n.xyz,l);let t=(n.w+e-dot(n.xyz,p))/select(min(k,-1e-5),max(k,1e-5),k>0.);if(k>0.){b=smn(b,t,.35);}else{a=-smn(-a,-t,.35);}}return max(b-max(a,0.),0.);}
-fn carS(P:vec3f)->f32{var v=1.;for(var i=0;i<6;i++){if(!carWay(i,P)){continue;}let p=carP(i,P-F.carA[i].xyz);let l=carP(i,F.sun.xyz);let e=.0065*max(dot(vec3f(0.,0.,.65)-p,l),0.)+.002;if(isRig(i)){v*=1.-smoothstep(0.,e*6.,rigS(i,p,l,e));continue;}
+fn carS(P:vec3f)->f32{var v=1.;for(var i=0;i<TEDUH;i++){if(!carWay(i,P)){continue;}let p=carP(i,P-F.carA[i].xyz);let l=carP(i,F.sun.xyz);let e=.0065*max(dot(vec3f(0.,0.,.65)-p,l),0.)+.002;if(isRig(i)){v*=1.-smoothstep(0.,e*6.,rigS(i,p,l,e));continue;}
   var q=chordR(p,l,vec3f(-.85,-2.29,.15),vec3f(.85,2.31,.92),e)+cabin(p,l,e);for(var k=0;k<4;k++){let s=select(-1.,1.,(k&1)==1);let y=select(-1.32,1.36,k>1);q+=chord(p,l,vec3f(s*.735-.085,y-.27,-.05),vec3f(s*.735+.085,y+.27,.55),e);}
   v*=1.-smoothstep(0.,e*7.,q);let t=(1.52-p.z)/l.z;let h=length((p.xy+l.xy*t-vec2f(0.,-.62))/vec2f(.262,1.24));let w=e*5.+.03;v*=1.-smoothstep(1.+w,1.-w,h)*step(0.,t)*min(1.,.05/e);}return v;}
 // the fallen rider's trunk as one round bar from hips to shoulders: under the hollow of the waist a sun this low would shine through, where cloth and flesh in truth close the gap
@@ -109,7 +111,7 @@ fn looS(P:vec3f)->f32{let R=F.loo.w;if(R<=0.){return 1.;}let L=F.sun.xyz;let g=F
  for(var i=0;i<12;i++){let b=F.lo[i];if(b.w==0.){break;}let w=b.xyz-P;if(b.w<0.){let t=dot(w.xy,L.xy)/dot(L.xy,L.xy);let h=(P.z+L.z*t-b.z)/.72+.5;let d=abs(w.x*L.y-w.y*L.x)/length(L.xy);let e=.006+max(t,0.)*.0055;let r=select(mix(.150,.028,h),.19,h<.045);v*=1.-(1.-smoothstep(r-e,r+e,d))*step(.02,t)*(1.-smoothstep(.98-e,1.+e,h));continue;}
   let t=dot(w,L);let q=w-L*t;let d=length(q);let e=.006+max(t,0.)*.0055;let a=atan2(q.z,dot(q.xy,vec2f(L.y,-L.x)));let r=b.w*(1.02+.09*sin(a*3.+f32(i)*2.)+.05*sin(a*5.+f32(i)*4.));v*=1.-(1.-smoothstep(r-e,r+e,d))*smoothstep(-.5,.1,t/b.w);}return v;}
 fn looAO(P:vec3f,N:vec3f)->f32{if(F.loo.w<=0.){return 1.;}let g=P-F.loo.xyz;if(dot(g,g)>(F.loo.w+1.2)*(F.loo.w+1.2)){return 1.;}var v=1.;for(var i=0;i<12;i++){let b=F.lo[i];if(b.w==0.){break;}if(b.w<0.){let d=max(length(P.xy-b.xy)-.17,0.);v*=1.-.45*exp(-d*d/.008);continue;}let d=b.xyz-P;let l=dot(d,d)+1e-4;v*=1.-.85*sat(dot(N,d)/sqrt(l)*.7+.3)*min(b.w*b.w*1.35/l,1.);}return v;}
-fn carAO(P:vec3f)->f32{var v=1.;for(var i=0;i<6;i++){if(!carNear(i,P)){continue;}let p=carP(i,P-F.carA[i].xyz);
+fn carAO(P:vec3f)->f32{var v=1.;for(var i=0;i<TEDUH;i++){if(!carNear(i,P)){continue;}let p=carP(i,P-F.carA[i].xyz);
   if(isRig(i)){let a=F.rig[i*4];let b=F.rig[i*4+1];let c=F.rig[i*4+2];let d=F.rig[i*4+3];let y0=min(a.y,b.z);let y1=max(a.z,b.w);let y=p.y-(y0+y1)*.5;let hl=(y1-y0)*.5;let hw=max(a.x,b.y);let h=max(min(a.w,c.x)-p.z,.05);
    let q=vec2f(max(abs(abs(p.x)-d.y)-d.z,0.),max(min(abs(p.y-c.z),abs(p.y-c.w))-.10,0.));let w=dot(q,q);let u=length(max(vec2f(abs(p.x)-hw,abs(y)-hl),vec2f(0.)));
    v*=(1.-.93*edge2(p.x,h,hw)*edge2(y,h,hl))*(1.-.75*exp(-w/.006))*(1.-.26*exp(-u*u/.45)*sat(hw*1.3));continue;}

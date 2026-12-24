@@ -20,6 +20,7 @@ pub fn berdua(d: f64, mine: f64, his: f64) -> Ride {
     g.reset(1480.0, mine, -1.6, 0.0);
     g.traffic.cars.clear();
     g.traffic.list.clear();
+    g.traffic.arus = None;
     let m = g.mate.as_mut().unwrap();
     m.r.reset(1480.0 + d, his, -1.6, 0.0);
     g
@@ -120,7 +121,7 @@ fn race(number: usize) {
     if number == 1 {
         g.ease();
     }
-    for _ in 0..120 * 200 {
+    for _ in 0..120 * 230 {
         if g.done.is_some() || g.crash != 0.0 {
             break;
         }
@@ -336,13 +337,13 @@ fn supri_comes_home_in_nearly_every_race() {
             std::thread::spawn(move || {
                 let mut g = Ride::new(road());
                 g.ride = 1 + i;
-                let goal = 156.0 + (i % 6) as f64 * 3.0;
+                let goal = 176.0 + (i % 6) as f64 * 4.0;
                 g.goal = Some(goal);
                 g.start(0.0);
                 let mut told = vec![];
                 let mut was = 0;
                 let mut trail = std::collections::VecDeque::new();
-                for _ in 0..120 * 200 {
+                for _ in 0..120 * 230 {
                     let r = &g.mate.as_ref().unwrap().r;
                     if g.crash != 0.0 || r.done.is_some() || r.crash != 0.0 {
                         break;
@@ -429,5 +430,6 @@ fn supri_has_a_pace_for_every_goal() {
     }
     assert!(p.iter().all(|l| l.len() as f64 >= run().finish - 2.0), "he comes to the line at every pace");
     assert!(t.windows(2).all(|q| q[0] > q[1]));
-    assert!(t[0] > run().supri.slowest && t[4] < run().supri.fastest, "his plan reaches from the slowest to the fastest time");
+    let ramai = crate::saingan::RAMAI;
+    assert!(t[0] + ramai > run().supri.slowest && t[4] + ramai < run().supri.fastest, "his plan reaches from the slowest to the fastest time");
 }
