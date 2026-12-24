@@ -5,6 +5,7 @@ mod celaka;
 mod hitung;
 mod kemudi;
 mod orang;
+mod padat;
 mod papan;
 mod suara;
 mod surya;

@@ -6,6 +6,7 @@ use crate::gpu::*;
 use crate::halang::Halang;
 use crate::math::*;
 use crate::see::{Heap, Jarak, KATA, Kelompok, ROW, Sheet, balls, kelompok, round_about};
+use crate::tapak::{berbentuk, padat, pasang, pita, tapak};
 use crate::tumble::Batang;
 use crate::web::Hasil;
 use crate::world::{Path, crown, place, run};
@@ -120,8 +121,18 @@ impl Bahan {
             ("blockC", &[0.62, 0.75]),
             ("blockD", &[0.8, 1.1]),
         ];
-        let built = self.mesh.iter().filter_map(|(k, ..)| Some((k.as_str(), self.sifat.get(k)?.tabrak?)));
         let mut o = vec![];
+        for (k, m, b) in &self.mesh {
+            let solid = self.sifat.get(k).is_some_and(|s| s.tabrak.is_some()) || padat(k);
+            let Some((_, q)) = self.w.inst.iter().find(|q| q.0 == *k).filter(|_| solid && berbentuk(k)) else { continue };
+            let v: Vec<f64> = b.salin_f32(m.off, m.n * 10).into_iter().map(f64::from).collect();
+            let kaki = tapak(&v, &b.salin_u32(m.ioff, m.ni), pita(k));
+            for f in self.wb.salin_u32(q.off, q.n * 7).chunks_exact(7) {
+                let [x, y, z, k] = [0, 1, 2, 3].map(|i| f32::from_bits(f[i]) as f64);
+                o.extend(pasang(&kaki, [x, y, z], k, (f[4] & 255) as f64 / 256.0 * 2.0 * PI));
+            }
+        }
+        let built = self.mesh.iter().filter(|q| !berbentuk(&q.0)).filter_map(|(k, ..)| Some((k.as_str(), self.sifat.get(k)?.tabrak?)));
         for (k, t) in built.chain(STAND) {
             let Some((_, q)) = self.w.inst.iter().find(|q| q.0 == k) else { continue };
             let (r, h, w) = (t[0], t[1], t.get(2));
@@ -653,6 +664,10 @@ impl Panggung {
             o.jarak.thin = tipis(k);
             let bins = over.map_or(&q.bins, |s| &s.bins);
             let mut i = Kawan::baru(raw, |raw| balls(raw, shapes.iter().map(|v| &v[..]), grass), if q.all { &[] } else { bins });
+            if crate::warga::NAMA.contains(&k) {
+                // they jump out of the way
+                i.grup.iter_mut().for_each(|g| g.ball[3] += crate::warga::JAUH as f32);
+            }
             if q.all && o.lod.len() == 1 {
                 let ready: Vec<u32> = i.raw.chunks_exact(KATA).flat_map(|r| r.iter().copied().chain([1f32.to_bits()])).collect();
                 i.buf = Some(kartu.buf(&ready, BU::VERTEX)?);

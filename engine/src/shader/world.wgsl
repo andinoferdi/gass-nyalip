@@ -437,7 +437,7 @@ fn bahan(k:i32,o:VO,w_:vec3f,N0:vec3f,dx:vec2f,dy:vec2f)->Bahan{
    m.alb=c*(.43+.12*streak);m.rough=.06+.042*streak;m.f0=vec3f(.071);
    N=normalize(N+.018*T*sin(st.x*3.4));
  }
- else{let bl=fb2(st*9.);m.alb=c*mix(vec3f(.92,.86,.82),vec3f(1.06,1.03,1.),bl);m.tr=m.alb*vec3f(.35,.10,.05);m.f0=vec3f(.030);m.rough=.46;}
+ else{let bl=fb2(st*9.);m.alb=c*mix(vec3f(.92,.86,.82),vec3f(1.06,1.03,1.),bl);m.tr=m.alb*vec3f(.05,.020,.012);m.f0=vec3f(.030);m.rough=.46;}
  r.m=m;r.n=N;return r;}
 @fragment fn fsMisc(o:VO,@builtin(front_facing) ff:bool)->FO{let dax=dpdx(o.a.xy);let day=dpdy(o.a.xy);if(gone(o.fd,o.p.xy)||inTheWay(o.w,o.p.xy)){discard;}let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;var N=normalize(o.n);let E=F.sunE.rgb;var fo:FO;
  if(!ff){N=-N;}near_(select(F.brd.x,o.a.x*.05,o.a.z==2.),.5);let N0=N;let rig=o.sd.z<-.5;let ci=u32(max(-o.sd.z-.5,0.));var m:Mat;m.f0=vec3f(.04);m.rough=.7;let q=vec2f(o.a.x,o.a.y);var glow=1.;var wd=0.;var ao=1.;var em=vec3f(0.);let kd=i32(floor(o.a.z+.002));

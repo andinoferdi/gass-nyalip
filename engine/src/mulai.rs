@@ -444,7 +444,7 @@ fn nth() -> Ride {
     g
 }
 /// A test may begin anywhere, FROM: metre, speed, metres right of the middle, how far ahead Supri is. And it may end soon, CELAKA: "tiang", a pole nine metres ahead that is so far off his middle, "guling", thrown sideways at that speed. With "supri" as the third it is him.
-fn dari(g: &mut Ride) {
+pub fn dari(g: &mut Ride) {
     let global = js_sys::global();
     let Ok(f) = get(&global, "FROM").dyn_into::<Array>() else { return };
     let [s, v, u] = run().start;

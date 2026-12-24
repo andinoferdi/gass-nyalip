@@ -20,6 +20,7 @@ use crate::rocks::KINDS;
 use crate::see::{CAP, Jarak, KELUAR, Mata, See, versi};
 use crate::tepi::Tepi;
 use crate::tubuh::TITIK;
+use crate::warga::Kerumunan;
 use crate::web::*;
 use crate::world::{Path, run};
 use js_sys::Object;
@@ -203,6 +204,7 @@ pub struct Perender {
     ns: f64,
     p: Panggung,
     // what moves
+    warga: Kerumunan,
     motor: [Motor; 2],
     soft: Soft,
     pub debu: Debu,
@@ -627,6 +629,7 @@ impl Perender {
         // what covers much and lies near goes first, so that the dots behind it are never painted
         const URUT: [&str; 6] = ["fsRock", "fsRoad", "fsTerr", "fsLeaf", "fsSea", "fsFar"];
         p.world.sort_by_key(|w| (w.last, URUT.iter().position(|u| *u == w.fs).unwrap_or(URUT.len())));
+        let warga = Kerumunan::baru(&path, &p.world);
         // ---------- what moves: the cars with whoever sits in them, the others on the road, stones and cones, gulls
         let orang = dua(|i| dua(|l| k.geo_potong(&isi.ob, &isi.orang.bentuk[i][l], orang::SUDUT)))?;
         let mata = isi.orang.titik.map(|t| mul(add(t[TITIK], t[TITIK + 1]), 0.5));
@@ -685,6 +688,7 @@ impl Perender {
             fine: Bayang::new(&p.world, two(&sh_n)?, false),
             v_r: lihat(&sh_r)?,
             p,
+            warga,
             motor: [0, 1].map(|i| Motor::new(path.clone(), MOBIL[i], i, mata[i])),
             soft,
             debu: Debu::default(),
@@ -978,6 +982,11 @@ impl Perender {
         self.put32(32, &cam_mat(&q, gx, gy, 0.0, 0.0));
         let (half, hv) = (2.42, 1.22);
         let fallen = g.fall.as_ref().and_then(|f| f.p.map(|p| (p, f.off)));
+        let mut mobil = vec![(s, fallen.map_or(cur.r.p, |(p, _)| p), cur.r.f, g.half)];
+        if let Some(m) = &cur.mate {
+            mobil.push((m.r.s, m.r.p, m.r.f, g.mate.as_ref().map_or(g.half, |m| m.r.half)));
+        }
+        self.warga.frame(&mut self.p.world, &mobil, dt);
         let light_of = |r: &Root| ortho(add(r.p, mul(r.up, 0.62)), sun, half, 2.9, 14.0, hv);
         self.put32(48, &fallen.map_or_else(|| light_of(&cur.r), |(p, _)| ortho(add(p, [0.0, 0.0, 0.25]), sun, half, 2.9, 14.0, hv)));
         self.wide.steer(sun, &self.path, s, first);

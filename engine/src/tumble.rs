@@ -306,7 +306,7 @@ impl Tumble {
         let calm = hypot(&self.v) < 0.7 && hypot(&self.w) < 0.7;
         // whether it is still between the rails
         let mut s = self.ss[0];
-        let dalam = tanah_di(&self.path, &mut s, self.x[0], self.x[1]).2.abs() < PAGAR;
+        let tengah = tanah_di(&self.path, &mut s, self.x[0], self.x[1]).2.abs();
         for (i, p) in self.titik.into_iter().enumerate() {
             let roda = i < 4 && self.rusak.pegang[B::FL + i] != Pegang::Lepas;
             let berdiri = roda && self.u[2] > 0.35;
@@ -323,9 +323,11 @@ impl Tumble {
             let (z, road, u) = self.ground(i, q[0], q[1]);
             self.n[i].on = false;
             // a rail holds what comes from the road, not what falls onto it
-            if i > 3 && dalam && u.abs() > PAGAR && q[2] - z < 0.85 && self.tepi.as_ref().is_some_and(|t| t.berpagar(self.ss[i], u)) {
-                let h = self.path.at(self.ss[i]).h;
-                let o = u.abs() - PAGAR;
+            let jalan = self.path.at(self.ss[i]);
+            let pagar = self.tepi.as_ref().filter(|_| i > 3 && tengah < PAGAR).and_then(|t| t.berpagar(self.ss[i], u).copied());
+            if let Some(p) = pagar.filter(|p| tengah < p.u && u.abs() > p.u && q[2] - jalan.z < p.tinggi) {
+                let h = jalan.h;
+                let o = u.abs() - p.u;
                 let n = mul([cos(h), -sin(h), 0.0], -sign(u));
                 self.remuk(q, n, o * 0.5, 0.45);
                 self.x = add(self.x, mul(n, o * 0.2));

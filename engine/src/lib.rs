@@ -46,10 +46,12 @@ mod saingan;
 mod see;
 mod suara;
 mod surya;
+mod tapak;
 mod tepi;
 mod tubuh;
 mod tumble;
 mod tumbuk;
+mod warga;
 mod web;
 mod world;
 

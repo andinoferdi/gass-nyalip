@@ -2185,6 +2185,7 @@ fn hook(me: &M) {
         Closure::<dyn Fn(f64)>::new(move |s: f64| {
             let m = &mut *me2.borrow_mut();
             m.at(s);
+            crate::mulai::dari(&mut m.g);
             m.l.cut();
             m.fresh();
             m.whole = false;

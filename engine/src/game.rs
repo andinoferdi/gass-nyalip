@@ -1161,7 +1161,7 @@ impl Ride {
     /// The edge of the road: a rail, a house or a bank stops the car, a trunk or a pole strikes it, and where there is nothing it goes down.
     fn pinggir(&mut self) {
         let reach = self.u.abs() + self.half[0] * cos(self.psi).abs() + self.half[1] * sin(self.psi).abs();
-        if self.stay || reach < RHW + 0.6 {
+        if self.stay || reach < RHW + 0.3 {
             if self.stay && self.u.abs() > RHW - 0.3 {
                 self.u = clamp(self.u, -RHW + 0.3, RHW - 0.3);
             }

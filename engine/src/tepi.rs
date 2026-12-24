@@ -1,12 +1,18 @@
-//! What stands beside the road and stops a car: trunks and poles, the guardrail, the houses. Laid out by metre of the road, so that only what is near has to be looked at.
+//! What stands beside the road and stops a car: trunks and poles, vehicles and walls (tapak.rs), the guardrail, the railings of the bridges, the houses. Laid out by metre of the road, so that only what is near has to be looked at.
+use crate::ground::BRIDGES;
 use crate::math::*;
 use crate::run_coast::PARCELS;
 use crate::tumble::Batang;
-use crate::world::{Path, profile};
+use crate::world::{Path, place, profile};
 use std::rc::Rc;
 
 /// Where the beam of the guardrail stands, from the middle of the road.
 pub const PAGAR: f64 = 5.3;
+/// Half as long as one module of it.
+const MODUL: f64 = 2.0;
+/// The posts of a bridge, and how far its heads reach past it (build/jembatan.rs).
+const JEMBATAN: f64 = 4.58;
+const KEPALA: f64 = 2.25;
 /// How far from the middle the houses begin.
 const RUMAH: f64 = 7.0;
 const PETAK: f64 = 8.0;
@@ -19,36 +25,43 @@ pub struct Tonggak {
     pub u: f64,
     pub r: f64,
 }
+/// A rail from one metre of the road to another, how far from the middle it stands and how high.
+#[derive(Clone, Copy, Debug)]
+pub struct Pagar {
+    pub a: f64,
+    pub b: f64,
+    pub u: f64,
+    pub tinggi: f64,
+}
 #[derive(Default)]
 pub struct Tepi {
     /// All of it in the world, for a car that has left the road.
     pub things: Rc<Vec<Batang>>,
     petak: Vec<Vec<Tonggak>>,
-    /// Left and right, every 4 m.
-    pagar: [Vec<bool>; 2],
+    /// Left and right, along the road.
+    pagar: [Vec<Pagar>; 2],
+}
+/// The metre of the road next to a place, and how far that is from its middle. dulu: where the one before was, since the pieces of one thing come one after another.
+pub fn cari(path: &Path, x: f64, y: f64, dulu: &mut f64) -> [f64; 2] {
+    let jauh = |s: f64| {
+        let p = path.at(s);
+        sq(p.x - x) + sq(p.y - y)
+    };
+    // the road goes round bends but never comes back beside itself, so a coarse walk along it finds the right stretch
+    if jauh(*dulu) > 900.0 {
+        *dulu = (0..(path.len / 10.0) as usize).map(|i| i as f64 * 10.0).min_by(|a, b| jauh(*a).total_cmp(&jauh(*b))).unwrap_or(0.0);
+    }
+    for _ in 0..4 {
+        let p = path.at(*dulu);
+        *dulu = clamp(*dulu + (x - p.x) * sin(p.h) + (y - p.y) * cos(p.h), 0.0, path.len);
+    }
+    let p = path.at(*dulu);
+    [*dulu, (x - p.x) * cos(p.h) - (y - p.y) * sin(p.h)]
 }
 impl Tepi {
     pub fn baru(path: &Path, things: Vec<Batang>, rails: &[V3]) -> Tepi {
-        // the road goes round bends but never comes back beside itself, so the nearest metre is found from a coarse walk along it
-        let find = |x: f64, y: f64| {
-            let mut best = (f64::MAX, 0.0);
-            let mut s = 0.0;
-            while s < path.len {
-                let p = path.at(s);
-                let d = sq(p.x - x) + sq(p.y - y);
-                if d < best.0 {
-                    best = (d, s);
-                }
-                s += 10.0;
-            }
-            let mut s: f64 = best.1;
-            for _ in 0..4 {
-                let p = path.at(s);
-                s = clamp(s + (x - p.x) * sin(p.h) + (y - p.y) * cos(p.h), 0.0, path.len);
-            }
-            let p = path.at(s);
-            [s, (x - p.x) * cos(p.h) - (y - p.y) * sin(p.h)]
-        };
+        let mut dulu = 0.0;
+        let mut find = |x: f64, y: f64| cari(path, x, y, &mut dulu);
         let mut petak = vec![vec![]; (path.len / PETAK) as usize + 2];
         for t in &things {
             let [s, u] = find(t[0], t[1]);
@@ -56,10 +69,33 @@ impl Tepi {
                 petak[(s / PETAK) as usize].push(Tonggak { s, u, r: t[2] });
             }
         }
-        let mut pagar = [0, 1].map(|_| vec![false; (path.len / 4.0) as usize + 2]);
+        let mut pagar = [vec![], vec![]];
         for q in rails {
             let [s, u] = find(q[0], q[1]);
-            pagar[if u > 0.0 { 1 } else { 0 }][round(s / 4.0) as usize] = true;
+            pagar[if u > 0.0 { 1 } else { 0 }].push(Pagar { a: s - MODUL, b: s + MODUL, u: PAGAR, tinggi: 0.85 });
+        }
+        let mut things = things;
+        for (l, sisi) in pagar.iter_mut().zip([-1.0, 1.0]) {
+            l.sort_by(|p, q| p.a.total_cmp(&q.a));
+            // modules that follow one another are one rail, without a gap between them
+            l.dedup_by(|q, p| {
+                let sambung = q.a - p.b < 0.5;
+                if sambung {
+                    p.b = max(p.b, q.b);
+                }
+                sambung
+            });
+            // whoever comes from outside runs into its end
+            for (s, u) in l.iter().flat_map(|p| [(p.a, p.u), (p.b, p.u)]) {
+                let u = sisi * (u + 0.12);
+                petak[(max(0.0, s) / PETAK) as usize].push(Tonggak { s, u, r: 0.1 });
+                let [x, y, z] = place(path, s, u, 0.0);
+                things.push([x, y, 0.11, z + 0.8, 0.11]);
+            }
+            if !rails.is_empty() {
+                l.extend(BRIDGES.map(|[a, b]| Pagar { a: a - KEPALA, b: b + KEPALA, u: JEMBATAN, tinggi: 1.15 }));
+                l.sort_by(|p, q| p.a.total_cmp(&q.a));
+            }
         }
         Tepi { things: Rc::new(things), petak, pagar }
     }
@@ -67,17 +103,19 @@ impl Tepi {
         let k = (max(0.0, s) / PETAK) as usize;
         self.petak.iter().skip(k.saturating_sub(1)).take(if k > 0 { 3 } else { 2 }).flatten()
     }
-    pub fn berpagar(&self, s: f64, sisi: f64) -> bool {
-        self.pagar[if sisi > 0.0 { 1 } else { 0 }].get(round(max(0.0, s) / 4.0) as usize).is_some_and(|&q| q)
+    /// The rail on that side at this metre.
+    pub fn berpagar(&self, s: f64, sisi: f64) -> Option<&Pagar> {
+        let l = &self.pagar[if sisi > 0.0 { 1 } else { 0 }];
+        l.iter().take_while(|p| p.a <= s).filter(|p| s <= p.b).min_by(|p, q| p.u.total_cmp(&q.u))
     }
 }
 /// How far from the middle of the road a car is stopped on that side (1 right, -1 left): by a rail, a house, or a bank too high to drive up. u: how far out it already is.
 pub fn batas(t: Option<&Tepi>, s: f64, sisi: f64, u: f64) -> Option<f64> {
+    if let Some(p) = t.and_then(|t| t.berpagar(s, sisi)) {
+        return Some(p.u);
+    }
     if u < PAGAR - 0.4 {
         return None;
-    }
-    if t.is_some_and(|t| t.berpagar(s, sisi)) {
-        return Some(PAGAR);
     }
     if PARCELS.iter().any(|&(at, side, _)| side * sisi > 0.0 && (at - s).abs() < 7.0) {
         return Some(RUMAH);
