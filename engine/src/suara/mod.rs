@@ -17,7 +17,7 @@ use crate::world::place;
 use alam::Alam;
 use alat::*;
 use lalu::{Dengar, Kelas, Lalu, kelas};
-use mesin::{Kerja, Mesin};
+use mesin::{Kerja, Knalpot, Mesin};
 use rekaman::Kaset;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -52,18 +52,20 @@ struct Kendara {
     bunyi: Vec<Sekali>,
     celaka: bool,
     mogok: bool,
+    /// The gear is being changed.
+    oper: bool,
     /// How far each axle slid in the last picture.
     lama: [f64; 2],
 }
 impl Kendara {
-    fn new(a: &Alat, rec: &Kaset, to: &AudioNode, nada: f64) -> Kendara {
+    fn new(a: &Alat, rec: &Kaset, to: &AudioNode, knalpot: Knalpot, nada: f64) -> Kendara {
         let putar = |k: &str, to: &AudioNode| Putar::new(a, rec, k, to, random());
         let jatuh = a.gain(1.0);
         line(&[&jatuh, to]);
         let desis = a.filter(F::Highpass, 3200.0, 0.7);
         line(&[&desis, &jatuh]);
         Kendara {
-            mesin: Mesin::new(a, rec, to, nada),
+            mesin: Mesin::new(a, rec, to, knalpot, nada),
             aspal: putar("aspal", to),
             gemuruh: putar("gemuruh", to),
             kerikil: putar("kerikil", to),
@@ -76,6 +78,7 @@ impl Kendara {
             bunyi: vec![],
             celaka: false,
             mogok: false,
+            oper: false,
             lama: [0.0; 2],
         }
     }
@@ -91,8 +94,13 @@ impl Kendara {
         let hidup = r.crash == 0.0;
         let b = r.b;
         // the clutch is down while the gear changes
-        let gas = if b.oper > 0.0 { 0.12 } else { b.gas };
-        self.mesin.set(Kerja { rpm: b.rpm, gas, vol: 0.36 * jauh, dop, mati: !hidup }, t, dt);
+        let oper = b.oper > 0.0;
+        let gas = if oper { 0.0 } else { b.gas };
+        self.mesin.set(Kerja { rpm: b.rpm, gas, vol: 1.5 * jauh, dop, mati: !hidup }, t, dt);
+        if oper && !self.oper && hidup && jauh > 0.05 {
+            sekali(a, rec, salah_satu(&["oper_a", "oper_b"]), &self.jatuh, 0.3 * jauh, low * (0.94 + 0.12 * random()), 0.0, 0.04);
+        }
+        self.oper = oper;
         let q = ban(r);
         let x = clamp(b.laju() / 30.0, 0.0, 1.5);
         ke(&self.aspal, 0.85 * q.aspal, 0.72 + 0.42 * x, 0.06);
@@ -235,12 +243,11 @@ impl Panggung {
         let p = a.pan();
         line(&[&p, &sum]);
         Panggung {
-            aku: Kendara::new(a, rec, &motor, 1.0),
-            // the little hatchback sounds a tone higher than the family car
-            supri: Kendara::new(a, rec, &p, 1.12),
+            aku: Kendara::new(a, rec, &motor, Knalpot::Keluarga, 1.0),
+            supri: Kendara::new(a, rec, &p, Knalpot::Supri, 1.06),
             pan: Tombol::new(p.pan()),
             lalu: Lalu::default(),
-            alam: Alam::new(a, &bed, &motor),
+            alam: Alam::new(a, rec, &bed, &motor),
             angin: Putar::new(a, rec, "angin", &bed, random()),
             laut: Putar::new(a, rec, "laut", &bed, random()),
             ruang: Tombol::new(bed.gain()),
@@ -458,15 +465,17 @@ impl Sound {
             return;
         }
         o.klakson = t;
-        let nama = match kelas(jenis) {
-            Kelas::Mobil => "klakson_mobil",
-            Kelas::Motor => "klakson_motor",
-            Kelas::Truk => "klakson_truk",
+        // its name, and for how long it is held down: every other truck plays its telolet
+        let (nama, lama) = match kelas(jenis) {
+            Kelas::Mobil => ("klakson_mobil", 0.36),
+            Kelas::Motor => ("klakson_motor", 0.36),
+            Kelas::Truk if random() < 0.5 => ("telolet", 2.1),
+            Kelas::Truk => ("klakson_truk", 0.36),
         };
         if let Some(h) = sekali(a, rec, nama, &o.sum, 0.5 * min(1.0, 0.5 + 0.5 * k), 1.06, 0.6 * side, 0.0) {
             di(&h.r, 1.06, t);
-            lengkung(&h.r, 0.9, t + 0.32);
-            ke(&h.g, 0.0, t + 0.36, 0.24);
+            lengkung(&h.r, 0.9, t + 0.9 * lama);
+            ke(&h.g, 0.0, t + lama, 0.24);
         }
     }
     /// The car knocks against something and drives on. k: how hard, 0 to 1.

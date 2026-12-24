@@ -9,9 +9,6 @@
   "unresolved": true,
   "note": "d contains no licence file or licence text. Confirm its licence before this game is published or shared."
  },
- "synthesised": [
-  "JLS insects, birds, conversation, scooter, fishing boat and rolling stones (engine/src/suara/alam.rs)"
- ],
  "assets": [
   {
    "file": "asphalt_01_d.jpg",
@@ -783,17 +780,6 @@
    "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
   },
   {
-   "file": "laut.mp3",
-   "bytes": 255740,
-   "source": "scripts/suara/olah.py",
-   "credit": "made for this project",
-   "license": "same as this repository",
-   "unresolved": false,
-   "use": "the surf",
-   "note": "Computed from noise and sines, no recording is in it.",
-   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
-  },
-  {
    "file": "mati.mp3",
    "bytes": 23660,
    "source": "https://freesound.org/s/401557/",
@@ -802,94 +788,6 @@
    "unresolved": false,
    "use": "the engine dies",
    "note": "Made from the MP3 preview of the recording.",
-   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
-  },
-  {
-   "file": "mesin_0.mp3",
-   "bytes": 39212,
-   "source": "https://freesound.org/s/401552/",
-   "credit": "GiocoSound",
-   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
-   "unresolved": false,
-   "use": "the engine idling",
-   "note": "Made from the MP3 preview of the recording.",
-   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
-  },
-  {
-   "file": "mesin_1.mp3",
-   "bytes": 27116,
-   "source": "https://freesound.org/s/401556/",
-   "credit": "GiocoSound",
-   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
-   "unresolved": false,
-   "use": "the engine at 1440 rpm",
-   "note": "Made from the MP3 preview of the recording.",
-   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
-  },
-  {
-   "file": "mesin_2.mp3",
-   "bytes": 27116,
-   "source": "https://freesound.org/s/401555/",
-   "credit": "GiocoSound",
-   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
-   "unresolved": false,
-   "use": "the engine at 2040 rpm",
-   "note": "Made from the MP3 preview of the recording.",
-   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
-  },
-  {
-   "file": "mesin_3.mp3",
-   "bytes": 27116,
-   "source": "https://freesound.org/s/401551/",
-   "credit": "GiocoSound",
-   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
-   "unresolved": false,
-   "use": "the engine at 2520 rpm, and the cars that come by",
-   "note": "Made from the MP3 preview of the recording.",
-   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
-  },
-  {
-   "file": "mesin_4.mp3",
-   "bytes": 27116,
-   "source": "https://freesound.org/s/401551/",
-   "credit": "GiocoSound",
-   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
-   "unresolved": false,
-   "use": "the engine at 3600 rpm",
-   "note": "Made from the MP3 preview of the recording.",
-   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
-  },
-  {
-   "file": "mesin_5.mp3",
-   "bytes": 27116,
-   "source": "https://freesound.org/s/401551/",
-   "credit": "GiocoSound",
-   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
-   "unresolved": false,
-   "use": "the engine at 4800 rpm",
-   "note": "Made from the MP3 preview of the recording.",
-   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
-  },
-  {
-   "file": "mesin_6.mp3",
-   "bytes": 27116,
-   "source": "https://freesound.org/s/401551/",
-   "credit": "GiocoSound",
-   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
-   "unresolved": false,
-   "use": "the engine at 6240 rpm",
-   "note": "Made from the MP3 preview of the recording.",
-   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
-  },
-  {
-   "file": "motor.mp3",
-   "bytes": 27116,
-   "source": "scripts/suara/olah.py",
-   "credit": "made for this project",
-   "license": "same as this repository",
-   "unresolved": false,
-   "use": "motorbikes that come by",
-   "note": "Computed from noise and sines, no recording is in it.",
    "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
   },
   {
@@ -1010,6 +908,259 @@
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
    "unresolved": false,
    "use": "a crash of middling force",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "diam.mp3",
+   "bytes": 50444,
+   "source": "https://freesound.org/s/522221/",
+   "credit": "Nox_Sound",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "the engine idling",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "gas_0.mp3",
+   "bytes": 38924,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "the family car's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "gas_1.mp3",
+   "bytes": 39500,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "the family car's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "gas_2.mp3",
+   "bytes": 39500,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "the family car's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "gas_3.mp3",
+   "bytes": 39212,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "the family car's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "gas_4.mp3",
+   "bytes": 39212,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "the family car's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "gas_5.mp3",
+   "bytes": 39212,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "the family car's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "supri_0.mp3",
+   "bytes": 38924,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "Supri's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "supri_1.mp3",
+   "bytes": 39500,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "Supri's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "supri_2.mp3",
+   "bytes": 39500,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "Supri's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "supri_3.mp3",
+   "bytes": 39212,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "Supri's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "supri_4.mp3",
+   "bytes": 39212,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "Supri's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "supri_5.mp3",
+   "bytes": 39212,
+   "source": "https://freesound.org/s/183654/",
+   "credit": "dezoris",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "Supri's engine under load",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "lepas_0.mp3",
+   "bytes": 32876,
+   "source": "https://freesound.org/s/522221/",
+   "credit": "Nox_Sound",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "an engine with the pedal let go",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "lepas_1.mp3",
+   "bytes": 33164,
+   "source": "https://freesound.org/s/522221/",
+   "credit": "Nox_Sound",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "an engine with the pedal let go, and the cars that come by",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "lepas_2.mp3",
+   "bytes": 33452,
+   "source": "https://freesound.org/s/522221/",
+   "credit": "Nox_Sound",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "an engine with the pedal let go",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "lepas_3.mp3",
+   "bytes": 33452,
+   "source": "https://freesound.org/s/522221/",
+   "credit": "Nox_Sound",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "an engine with the pedal let go",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "oper_a.mp3",
+   "bytes": 4364,
+   "source": "https://freesound.org/s/697835/",
+   "credit": "conicity",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "a gear that goes in",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "oper_b.mp3",
+   "bytes": 5516,
+   "source": "https://freesound.org/s/697835/",
+   "credit": "conicity",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "a gear that goes in",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "telolet.mp3",
+   "bytes": 39212,
+   "source": "https://freesound.org/s/371450/",
+   "credit": "redafs",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "the horn of trucks",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "laut.mp3",
+   "bytes": 272540,
+   "source": "https://freesound.org/s/693388/",
+   "credit": "derjuli",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "the surf",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "tonggeret.mp3",
+   "bytes": 117356,
+   "source": "https://freesound.org/s/749659/",
+   "credit": "gnfritz",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "cicadas",
+   "note": "Made from the MP3 preview of the recording.",
+   "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "motor.mp3",
+   "bytes": 27116,
+   "source": "https://freesound.org/s/516621/",
+   "credit": "chromakei",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "unresolved": false,
+   "use": "motorbikes that come by, and one at the stalls",
    "note": "Made from the MP3 preview of the recording.",
    "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
   }

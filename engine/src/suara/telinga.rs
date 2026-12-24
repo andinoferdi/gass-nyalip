@@ -3,6 +3,7 @@ use crate::game::{Fall, Ride};
 use crate::math::*;
 use crate::mobil::{bagian as B};
 use crate::rusak::KACA;
+use crate::world::run;
 
 /// How loud each voice of the tyres is, 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -186,9 +187,8 @@ pub fn akhir(f: &Fall) -> Option<f64> {
     (f.pukul > 0.0).then(|| clamp(f.pukul / 22.0, 0.35, 1.0))
 }
 
-// what the wheels pass over, where roadAt (shader/world.wgsl) draws it. JOINTS: across the road near every 13.7 m, 0 to 9, on the left and on the right
-const JOINTS: &str = "9910770033341188009900990099008800444430880087009900990024221286008800980099006601215620990087009900990024111386228700860098333301107800990098009900990034112487";
-/// The dice of the shaders, for the repairs, whose two ends count and which cover the joint that lies under them.
+// what the wheels pass over, where roadAt (shader/world.wgsl) draws it: joints across the road every 13.7 m, some clear and some hardly there, and repairs whose two ends count and which cover the joint that lies under them
+/// The dice of the shaders.
 fn h21(x: f64, y: f64) -> f64 {
     let p = |v: f32| v - v.floor();
     let a = p(x as f32 * 123.34);
@@ -198,22 +198,22 @@ fn h21(x: f64, y: f64) -> f64 {
 }
 /// Place, from u, to u, how clearly it can be seen, 0 to 1.
 pub fn marks() -> Vec<[f64; 4]> {
-    let mut o: Vec<[f64; 4]> = JOINTS
-        .bytes()
-        .enumerate()
-        .map(|(i, q)| {
-            let right = i & 1 == 1;
-            [((i >> 1) as f64 + 0.5) * 13.7, if right { 0.0 } else { -4.0 }, if right { 4.0 } else { 0.0 }, (q - b'0') as f64 / 9.0]
+    let jauh = run().finish;
+    let mut o: Vec<[f64; 4]> = (0..(jauh / 13.7) as usize)
+        .flat_map(|i| {
+            let s = (i as f64 + 0.5) * 13.7;
+            [(-4.0, 0.0, 2.3), (0.0, 4.0, 6.1)].map(|(from, to, q)| [s, from, to, sst(-0.1, 0.3, h21(i as f64, q) - 0.5 + 0.3 * sin(s * 0.21))])
         })
         .collect();
-    for i in 0..58 {
+    let sambungan = o.len();
+    for i in 0..(jauh / 19.0) as usize {
         let i = i as f64;
         if h21(i, 3.1) < 0.55 {
             let m = (i + 0.32 + 0.36 * h21(i, 7.7)) * 19.0;
             let l = 1.6 + 4.2 * h21(i, 9.1);
             let u = if h21(i, 5.3) > 0.5 { 1.95 } else { -1.95 };
             let w = 1.05 + 0.75 * h21(i, 1.9);
-            for q in &mut o[..JOINTS.len()] {
+            for q in &mut o[..sambungan] {
                 if (q[0] - m).abs() < l && q[1] < u && q[2] > u {
                     q[3] = 0.0;
                 }

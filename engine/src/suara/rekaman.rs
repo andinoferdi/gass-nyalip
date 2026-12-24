@@ -15,14 +15,16 @@ pub enum Cara {
 }
 use Cara::*;
 #[rustfmt::skip]
-pub const BERKAS: [(&str, Cara); 43] = [
-    // the engine at seven speeds (mesin.rs)
-    ("mesin_0", Putar(144000)), ("mesin_1", Putar(96000)), ("mesin_2", Putar(96000)), ("mesin_3", Putar(96000)),
-    ("mesin_4", Putar(96000)), ("mesin_5", Putar(96000)), ("mesin_6", Putar(96000)),
+pub const BERKAS: [(&str, Cara); 57] = [
+    // the engine: idling, let go, pulling, and pulling through Supri's exhaust (mesin.rs)
+    ("diam", Putar(188856)), ("lepas_0", Putar(118580)), ("lepas_1", Putar(120192)), ("lepas_2", Putar(120770)), ("lepas_3", Putar(120648)),
+    ("gas_0", Putar(143310)), ("gas_1", Putar(145044)), ("gas_2", Putar(144848)), ("gas_3", Putar(143990)), ("gas_4", Putar(144045)), ("gas_5", Putar(144000)),
+    ("supri_0", Putar(143310)), ("supri_1", Putar(145044)), ("supri_2", Putar(144848)), ("supri_3", Putar(143990)), ("supri_4", Putar(144045)), ("supri_5", Putar(144000)),
+    ("oper_a", Sekali), ("oper_b", Sekali),
     // tyres on asphalt, the drumming of the body, gravel, tyres that sing and tyres that rub
     ("aspal", Putar(288000)), ("gemuruh", Putar(287999)), ("kerikil", Putar(331200)),
     ("decit_a", Putar(82579)), ("decit_b", Putar(69222)), ("gesek", Putar(144000)),
-    ("angin", Putar(384000)), ("laut", Putar(864000)),
+    ("angin", Putar(384000)), ("laut", Putar(921600)), ("tonggeret", Putar(691200)),
     // a wreck that slides over asphalt and over earth
     ("seret_aspal", Putar(153600)), ("seret_tanah", Putar(168000)),
     // the others: a motorbike, a truck
@@ -31,7 +33,7 @@ pub const BERKAS: [(&str, Cara); 43] = [
     ("kaca_a", Sekali), ("kaca_b", Sekali), ("gedebuk_a", Sekali), ("gedebuk_b", Sekali), ("mati", Sekali), ("decit_jauh", Sekali),
     ("sambungan_a", Sekali), ("sambungan_b", Sekali), ("batu_a", Sekali), ("batu_b", Sekali), ("batu_c", Sekali), ("batu_d", Sekali),
     ("kerucut_a", Sekali), ("kerucut_b", Sekali), ("sayap", Sekali),
-    ("klakson_mobil", Sekali), ("klakson_motor", Sekali), ("klakson_truk", Sekali),
+    ("klakson_mobil", Sekali), ("klakson_motor", Sekali), ("klakson_truk", Sekali), ("telolet", Sekali),
 ];
 /// One file, ready to play.
 pub struct Rekaman {

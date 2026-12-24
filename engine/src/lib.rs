@@ -32,10 +32,10 @@ mod mutu;
 mod noise;
 mod orang;
 mod panggung;
+mod papan;
 #[cfg(target_arch = "wasm32")]
 mod pekerja;
 mod pengemudi;
-mod peta;
 mod rocks;
 mod run_coast;
 mod rusak;

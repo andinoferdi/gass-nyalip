@@ -345,8 +345,18 @@ impl Pesanan {
         );
         self.0.push(&k.d.create_render_pipeline_async(&sebagai(o))) as usize - 1
     }
-    pub async fn jadi(self) -> Hasil<Vec<GpuRenderPipeline>> {
-        let l: Array = tunggu(Promise::all(&self.0)).await?.unchecked_into();
+    /// maju hears how much of them is done, 0 to 1.
+    pub async fn jadi(self, maju: impl Fn(f64)) -> Hasil<Vec<GpuRenderPipeline>> {
+        // asked for all of them first: one that fails is an answer to that, whichever is waited for just now
+        let all = wasm_bindgen_futures::JsFuture::from(Promise::all(&self.0));
+        let n = self.0.length();
+        for i in 0..n {
+            if tunggu(self.0.get(i)).await.is_err() {
+                break;
+            }
+            maju((i + 1) as f64 / n as f64);
+        }
+        let l: Array = all.await?.unchecked_into();
         Ok(l.iter().map(JsCast::unchecked_into).collect())
     }
 }

@@ -3,8 +3,7 @@ use super::rekaman::Kaset;
 use crate::math::*;
 use std::cell::Cell;
 use web_sys::{
-    AudioBufferSourceNode, AudioContext, AudioNode, AudioParam, BiquadFilterNode, BiquadFilterType, GainNode, OscillatorNode, OscillatorType,
-    StereoPannerNode, WaveShaperNode,
+    AudioBufferSourceNode, AudioContext, AudioNode, AudioParam, BiquadFilterNode, BiquadFilterType, GainNode, StereoPannerNode,
 };
 
 const ADA: &str = "a sound node";
@@ -34,18 +33,6 @@ impl Alat {
     pub fn source(&self) -> AudioBufferSourceNode {
         self.a.create_buffer_source().expect(ADA)
     }
-    /// Bends the wave: louder is not only louder, it is rougher.
-    pub fn bengkok(&self, k: f64) -> WaveShaperNode {
-        let w = self.a.create_wave_shaper().expect(ADA);
-        let mut c: Vec<f32> = (0..1025).map(|i| (tanh(k * (i as f64 / 512.0 - 1.0)) / tanh(k)) as f32).collect();
-        w.set_curve_opt_f32_slice(Some(&mut c));
-        w
-    }
-    pub fn osc(&self, kind: OscillatorType) -> OscillatorNode {
-        let o = self.a.create_oscillator().expect(ADA);
-        o.set_type(kind);
-        o
-    }
 }
 /// One into the next.
 pub fn line(l: &[&AudioNode]) {
@@ -69,6 +56,11 @@ impl Tombol {
             ke(&self.p, x, t, s);
         }
     }
+    /// The same, but touched every time: for dials that have to move together.
+    pub fn pasti(&self, x: f64, t: f64, s: f64) {
+        self.lama.set(x);
+        ke(&self.p, x, t, s);
+    }
 }
 /// Something played round and round: how loud, and how fast.
 pub struct Putar {
@@ -79,6 +71,10 @@ pub struct Putar {
 impl Putar {
     /// Silent at first. mulai: how far into the loop it begins, 0 to 1.
     pub fn new(a: &Alat, rec: &Kaset, k: &str, to: &AudioNode, mulai: f64) -> Option<Putar> {
+        Putar::pada(a, rec, k, to, mulai, a.t() + 0.03, 1.0)
+    }
+    /// at, rate: when it begins, and how fast it plays from there on.
+    pub fn pada(a: &Alat, rec: &Kaset, k: &str, to: &AudioNode, mulai: f64, at: f64, rate: f64) -> Option<Putar> {
         let r = rec.get(k)?;
         let (s, g) = (a.source(), a.gain(0.0));
         s.set_buffer(Some(&r.b));
@@ -86,7 +82,8 @@ impl Putar {
         s.set_loop_start(r.dari);
         s.set_loop_end(r.sampai);
         line(&[&s, &g, to]);
-        let _ = s.start_with_when_and_grain_offset(a.t() + 0.03, r.dari + mulai * (r.sampai - r.dari));
+        s.playback_rate().set_value(rate as f32);
+        let _ = s.start_with_when_and_grain_offset(at, r.dari + mulai * (r.sampai - r.dari));
         Some(Putar { g: Tombol::new(g.gain()), r: Tombol::new(s.playback_rate()), s })
     }
     pub fn habis(&self, t: f64, s: f64) {

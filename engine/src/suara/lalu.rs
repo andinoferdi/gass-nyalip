@@ -89,7 +89,7 @@ impl Lalu {
                 let pan = a.pan();
                 line(&[&pan, to]);
                 let nama = match k {
-                    Kelas::Mobil => "mesin_3",
+                    Kelas::Mobil => "lepas_1",
                     Kelas::Motor => "motor",
                     Kelas::Truk => "diesel",
                 };

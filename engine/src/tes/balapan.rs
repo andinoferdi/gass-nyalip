@@ -291,13 +291,12 @@ fn coastal_sound_follows_the_landings_cuts_stalls_and_the_surf() {
     assert_eq!(soundscape(446.0).side, -1.0);
     assert_eq!(soundscape(kalibatur).landing, 0.0);
     assert!(soundscape(3600.0).cliff > 0.95);
-    assert_eq!(soundscape(cliffs + 200.0).stones, 0.5);
+    assert_eq!(soundscape(cliffs + 200.0).shore, 0.72);
     assert_eq!(soundscape(sine).landing, 1.0);
-    assert_eq!(soundscape(sine).stones, 0.0);
-    assert_eq!(soundscape(run().finish).stones, 1.0);
+    assert_eq!(soundscape(run().finish).shore, 1.0);
     for s in (0..path.len as usize).step_by(4) {
         let q = soundscape(s as f64);
-        assert!([q.shore, q.landing, q.stones, q.cliff].iter().all(|v| (0.0..=1.0).contains(v)));
+        assert!([q.shore, q.landing, q.cliff].iter().all(|v| (0.0..=1.0).contains(v)));
     }
 }
 

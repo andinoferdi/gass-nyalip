@@ -1,658 +1,800 @@
+/* Everything lies straight on the picture: white letters with a dark edge, no boxes. White is the player, red is Supri and the buttons. */
 :root {
+  --putih: #ffffff;
+  --malam: #0d1113;
+  --merah: #d92b17;
+  --merah-tua: #a81d0d;
+  /* the bars wear the colours of the two cars */
+  --aku: var(--putih);
+  --supri: var(--merah);
+  --tepi:
+    0 0 2px rgb(8 12 14 / 0.85), 0 1px 4px rgb(8 12 14 / 0.6),
+    0 0 18px rgb(8 12 14 / 0.4);
+  --tepi-balok: 0 0 3px rgb(8 12 14 / 0.6), 0 0 12px rgb(8 12 14 / 0.3);
+  --kiri: max(clamp(16px, 2.6vw, 40px), env(safe-area-inset-left));
+  --kanan: max(clamp(16px, 2.6vw, 40px), env(safe-area-inset-right));
+  --atas: max(clamp(16px, 2.6vw, 40px), env(safe-area-inset-top));
+  --bawah: max(clamp(16px, 2.6vw, 40px), env(safe-area-inset-bottom));
+  --salip: cubic-bezier(0.7, 0, 0.15, 1);
+  --tiba: cubic-bezier(0.16, 1, 0.3, 1);
   color-scheme: dark;
 }
-* {
+*,
+::before,
+::after {
   box-sizing: border-box;
 }
-html,
 body {
   margin: 0;
-  height: 100%;
-  background: #0a0d12;
   overflow: hidden;
-  color: #fff7e8;
-  font-family:
-    "SF Pro Display",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    system-ui,
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
+  background: var(--malam);
+  color: var(--putih);
+  font-family: var(--huruf), sans-serif;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
-#c {
-  display: block;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  object-fit: cover;
-  touch-action: none;
+h1,
+h2,
+p,
+dl,
+dd,
+pre {
+  margin: 0;
 }
-#msg {
+h1,
+h2 {
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+i {
+  font-style: normal;
+}
+::selection {
+  background: var(--merah);
+  color: var(--putih);
+}
+[hidden] {
+  display: none !important;
+}
+#kanvas {
   position: fixed;
   inset: 0;
-  background: #0a0d12;
-  display: grid;
-  place-items: center;
-  font-size: 17px;
-  letter-spacing: 0.01em;
-  color: #e9dcc4;
-  white-space: pre-wrap;
-  text-align: center;
-  padding: 24px;
+  width: 100%;
+  height: 100dvh;
+  object-fit: cover;
+  background: var(--malam);
+  touch-action: none;
 }
-#msg[hidden] {
+/* over the picture when a race starts over */
+#tirai {
+  position: fixed;
+  inset: 0;
+  background: var(--malam);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- pieces */
+.papan,
+#jeda,
+#klip,
+.isi {
+  text-shadow: var(--tepi);
+}
+.tombol {
+  min-height: 48px;
+  padding: 10px 26px;
+  border: 2px solid var(--merah);
+  border-radius: 0;
+  background: var(--merah);
+  color: var(--putih);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.tombol:hover {
+  background: var(--merah-tua);
+  border-color: var(--merah-tua);
+}
+.tombol:active,
+.garis:hover {
+  background: var(--putih);
+  border-color: var(--putih);
+  color: var(--malam);
+  text-shadow: none;
+}
+.tombol:focus-visible {
+  outline: 3px solid var(--putih);
+  outline-offset: 3px;
+}
+.garis {
+  border-color: var(--putih);
+  background: none;
+  text-shadow: var(--tepi);
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1.5px solid currentColor;
+  box-shadow: var(--tepi-balok);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+}
+svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 2px rgb(8 12 14 / 0.8));
+}
+.kunci {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  font-size: 0.9375rem;
+}
+.kunci > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.jari {
   display: none;
 }
-#msg.bad {
-  color: #ffb39b;
-  font-size: 15px;
-  background: #0a0d12f0;
-  place-items: start center;
+
+/* ---------- the start: pictures out of the game while the world is built. --p: how much is done, 0 to 1 (web.rs) */
+#muat {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+}
+.lembar {
+  position: absolute;
+  inset: 0;
+  background: var(--malam);
+  clip-path: inset(0);
+  transition: clip-path 0.85s var(--salip);
+}
+.foto,
+.foto::after {
+  position: absolute;
+  inset: 0;
+}
+/* the letters stand at the top and at the bottom, so it is darker there */
+.foto::after {
+  content: "";
+  background:
+    linear-gradient(to top, rgb(8 12 14 / 0.86), rgb(8 12 14 / 0.5) 20%, transparent 46%),
+    linear-gradient(to bottom, rgb(8 12 14 / 0.5), transparent 40%);
+}
+.foto img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* three pictures of seven seconds, one over the other */
+.foto picture + picture img {
+  opacity: 0;
+  animation: foto_2 21s linear infinite;
+}
+.foto picture + picture + picture img {
+  animation-name: foto_3;
+}
+.lewat .foto img {
+  animation: none;
+}
+@keyframes foto_2 {
+  0%,
+  30% {
+    opacity: 0;
+  }
+  36%,
+  72% {
+    opacity: 1;
+  }
+  73%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes foto_3 {
+  0%,
+  63% {
+    opacity: 0;
+  }
+  69%,
+  94% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.isi {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template:
+    "judul kendali" auto
+    ". ." 1fr
+    "lajur lajur" auto
+    "maju gas" auto / 1fr auto;
+  gap: 20px 40px;
+  padding: calc(var(--atas) * 1.4) calc(var(--kanan) * 1.4)
+    calc(var(--bawah) * 1.4) calc(var(--kiri) * 1.4);
   overflow: auto;
-  text-align: left;
+}
+header {
+  grid-area: judul;
+}
+h1 {
+  font-size: clamp(2.75rem, 7.2vw, 6rem);
+}
+header p {
+  margin-top: 0.9em;
+  font-size: clamp(1rem, 1.4vw, 1.25rem);
+}
+.kendali {
+  grid-area: kendali;
+  max-width: 340px;
+}
+.lajur {
+  position: relative;
+  grid-area: lajur;
+  height: clamp(48px, 8vh, 72px);
+  container-type: inline-size;
+}
+.lajur::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto;
+  height: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(255 255 255 / 0.55) 0 30px,
+    transparent 30px 52px
+  );
+}
+.lajur i {
+  position: absolute;
+  left: 0;
+  width: clamp(60px, 10cqw, 132px);
+  height: 32%;
+}
+.aku {
+  top: 0;
+  background: var(--aku);
+  transform: translateX(calc(var(--p, 0) * (100cqw - 100%)));
+  transition: transform 0.9s var(--tiba);
+}
+.dia {
+  bottom: 0;
+  background: var(--supri);
+  transform: translateX(calc(0.44 * (100cqw - 100%)));
+}
+.maju {
+  display: flex;
+  grid-area: maju;
+  align-self: end;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+#persen {
+  min-width: 2.3ch;
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+#tahap {
+  white-space: nowrap;
+}
+#gas {
+  grid-area: gas;
+  align-self: end;
+  min-width: 132px;
+  min-height: 60px;
+  font-size: 1.25rem;
+  clip-path: inset(0 100% 0 0);
+  transition:
+    clip-path 0.5s var(--tiba),
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.siap #gas {
+  clip-path: inset(-8px);
+}
+.gagal {
+  display: none;
+}
+.rusak .lajur,
+.rusak .kendali,
+.rusak .maju,
+.rusak #gas {
+  display: none;
+}
+.rusak .gagal {
+  display: grid;
+  grid-area: 2 / 1 / -1 / -1;
+  align-content: end;
+  justify-items: start;
+  gap: 24px;
+  min-height: 0;
+}
+#galat {
+  max-width: 70ch;
+  max-height: 50vh;
+  overflow: auto;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;
 }
-.hud {
+/* a fault while driving leaves the picture in view */
+#muat.lewat.rusak {
+  inset: auto 0 0;
+  visibility: visible;
+  pointer-events: auto;
+  transition: none;
+}
+.lewat.rusak .lembar,
+.lewat.rusak .isi {
+  position: static;
+  max-height: 70vh;
+  clip-path: none;
+  transition: none;
+}
+.lewat.rusak .foto,
+.lewat.rusak header {
+  display: none;
+}
+/* the white bar drives across the whole sheet and leaves the road behind it */
+.sapu {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 24vw;
+  background: var(--aku);
+  transform: translateX(-100%);
+  transition: transform 0.85s var(--salip);
+}
+.lewat {
+  visibility: hidden;
   pointer-events: none;
+  transition: visibility 0s 0.85s;
+}
+.lewat .lembar {
+  clip-path: inset(0 0 0 100%);
+}
+.lewat .sapu {
+  transform: translateX(100vw);
+}
+
+/* ---------- while driving */
+.papan {
   position: fixed;
-  text-shadow:
-    0 1px 14px #0008,
-    0 0 2px #0006;
-  transition: opacity 0.25s;
+  pointer-events: none;
+  transition: opacity 0.2s;
 }
-.clean .hud {
-  opacity: 0;
+.off,
+.polos .papan,
+/* the buttons of the pause stand where the speed was */
+main:has(#jeda:not([hidden])) :is(#laju, #ngepot, #kabar, #pedal),
+.usai #posisi,
+.usai #laju,
+.usai #ngepot,
+.usai #kabar,
+.usai #pedal {
+  opacity: 0 !important;
 }
-/* --h: which way the picture looks. --d: where a mark stands. --s: where the sun stands. All in degrees from north. */
-#arah {
-  --lebar: clamp(220px, 34vw, 520px);
-  --derajat: calc(var(--lebar) / 200);
-  left: 50%;
-  top: max(14px, 2.2vh);
-  width: var(--lebar);
-  margin-left: calc(var(--lebar) / -2);
-  height: 50px;
-  overflow: hidden;
-  contain: strict;
-  text-align: center;
-  text-shadow:
-    0 0 2px #0b1428,
-    0 0 6px #0b1428cc;
-  background: linear-gradient(#0b142873, #0b142840 60%, #0b142800);
-  -webkit-mask: linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000);
-  mask: linear-gradient(90deg, #0000, #000 18%, #000 82%, #0000);
-}
-#arah::before {
-  content: "";
-  position: absolute;
-  left: calc(50% - 1px);
-  top: 0;
-  width: 2px;
-  height: 9px;
-  border-radius: 1px;
-  background: #ffcf6b;
-}
-#kompas {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  will-change: transform;
-  transform: translateX(calc(var(--h, 0) * -1 * var(--derajat)));
-}
-#kompas i {
-  position: absolute;
-  left: calc(var(--d) * var(--derajat));
-  top: 13px;
-  width: 40px;
-  margin-left: -20px;
-  font-style: normal;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 14px;
-}
-#kompas i:empty::before {
-  content: "";
-  display: block;
-  width: 1.5px;
-  height: 7px;
-  margin: 3px auto 0;
-  background: #fff7e8d0;
-  box-shadow: 0 0 3px #0b1428;
-}
-#kompas i.surya {
-  --d: var(--s, 0);
-  top: 1px;
-}
-#kompas i.lagi {
-  --d: calc(var(--s, 0) - 360);
-}
-#kompas i.surya::before {
-  width: 9px;
-  height: 9px;
-  margin: 0 auto;
-  border-radius: 50%;
-  background: #ffb43d;
-  box-shadow: 0 0 7px 1px #ff9d2ecc;
-}
-#derajat {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-}
-.over #arah {
-  opacity: 0;
-}
-#speed {
-  left: max(28px, 3vw);
-  bottom: max(22px, 3.4vh);
+#posisi {
+  left: var(--kiri);
+  top: var(--atas);
   display: flex;
   align-items: baseline;
-  gap: 7px;
-  font-variant-numeric: tabular-nums;
+  gap: 5px;
 }
-#kmh {
-  font-size: clamp(40px, 6.4vh, 76px);
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 0.8;
-  min-width: 2.82ch;
-  text-align: right;
-}
-#speed small {
-  font-size: clamp(16px, 2.5vh, 28px);
-  font-weight: 550;
-  opacity: 0.85;
-}
-#points {
-  right: max(28px, 3vw);
-  bottom: max(22px, 3.4vh);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-#x {
-  font-size: clamp(17px, 2.3vh, 27px);
+#urut {
+  font-size: clamp(2.25rem, 3.4vw, 3.25rem);
   font-weight: 700;
-  margin-right: 0.55em;
-  color: #ffcf6b;
-}
-#pts {
-  font-size: clamp(24px, 3.4vh, 40px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
-#sl {
+.jarak {
+  position: relative;
+  align-self: stretch;
+  width: 90px;
+  margin-left: 14px;
+  font-size: 1rem;
+}
+/* two cars from above: red is Supri, and the white one moves by the gap */
+.jarak i {
+  position: absolute;
+  left: 27px;
+  top: 13px;
+  width: 28px;
+  height: 8px;
+  background: var(--supri);
+  box-shadow: var(--tepi-balok);
+}
+#balok_aku {
+  top: 1px;
+  background: var(--aku);
+  will-change: transform;
+}
+#selisih {
+  position: absolute;
   left: 0;
-  right: 0;
-  bottom: max(24px, 4vh);
-  text-align: center;
-  font-size: clamp(17px, 2.3vh, 26px);
-  font-weight: 600;
+  bottom: -5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+#laju {
+  right: var(--kanan);
+  bottom: var(--bawah);
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding-bottom: 14px;
+}
+#angka_laju {
+  min-width: 1.85em;
+  font-size: clamp(2.75rem, 4.6vw, 4.5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 0.86;
+  text-align: right;
+}
+#laju div {
+  display: grid;
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+/* how fast the engine turns */
+#putaran {
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: var(--aku);
+  box-shadow: var(--tepi-balok);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  will-change: transform;
+}
+#ngepot {
+  right: var(--kanan);
+  bottom: calc(var(--bawah) + clamp(2.75rem, 4.6vw, 4.5rem) + 30px);
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   opacity: 0;
-  transition:
-    opacity 0.22s,
-    color 0.22s;
-  will-change: opacity;
 }
-#sl.sum {
-  color: #ffd9a0;
-}
-#pop {
-  left: 0;
-  right: 0;
-  top: 24vh;
-  min-height: 21vh;
-  text-align: center;
+#kabar {
+  left: 50%;
+  top: var(--atas);
+  display: flex;
+  justify-content: center;
+  width: min(520px, 44vw);
+  margin-left: calc(min(520px, 44vw) / -2);
   opacity: 0.006;
   transition: none;
-  pointer-events: none;
   will-change: opacity, transform;
   contain: layout;
 }
-.clean #pop {
-  opacity: 0 !important;
-}
-#pop b {
-  display: block;
-  font-size: clamp(38px, 7vh, 82px);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-#pop span {
-  font-size: clamp(15px, 2.1vh, 22px);
-  font-weight: 600;
-  opacity: 0.95;
-  white-space: pre-line;
-}
-#tip {
-  left: 0;
-  right: 0;
-  top: 9vh;
+#kabar div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0 12px;
   text-align: center;
-  transition: opacity 0.5s;
 }
-#tip.off {
-  opacity: 0;
+#kabar b {
+  font-size: 1.625rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
-#tip::before {
+#kabar span {
+  font-variant-numeric: tabular-nums;
+}
+#kabar span:empty {
+  display: none;
+}
+
+/* ---------- the pause, along the lower edge of the picture that stands still */
+#jeda {
+  position: fixed;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  gap: 18px clamp(28px, 6vw, 96px);
+  padding: clamp(24px, 4.4vh, 48px) var(--kanan) max(var(--bawah), 24px)
+    var(--kiri);
+}
+#jeda h2 {
+  font-size: clamp(3.25rem, 9vw, 6rem);
+}
+
+/* ---------- how it ended, over the road that goes on. under the word the two cars once more, and who is in front */
+#hasil {
+  inset: 0;
+  display: grid;
+  grid-template:
+    "kata kata" 1fr
+    "angka angka" auto
+    "ket lagi" auto / 1fr auto;
+  align-items: end;
+  gap: clamp(20px, 4vh, 40px) 24px;
+  padding: calc(var(--atas) * 1.4) calc(var(--kanan) * 1.4)
+    calc(var(--bawah) * 1.4) calc(var(--kiri) * 1.4);
+  clip-path: inset(0);
+  transition: clip-path 0.7s var(--tiba);
+}
+#hasil.off {
+  opacity: 1 !important;
+  visibility: hidden;
+  clip-path: inset(0 100% 0 0);
+  transition: none;
+}
+#hasil h2 {
+  position: relative;
+  grid-area: kata;
+  align-self: start;
+  padding-bottom: 0.34em;
+  font-size: clamp(4.25rem, 15vw, 13rem);
+}
+#hasil h2::before,
+#hasil h2::after {
   content: "";
   position: absolute;
-  z-index: -1;
-  left: 0;
-  right: 0;
-  top: -9vh;
-  height: max(40vh, 235px);
-  background: linear-gradient(#0a0f1ca6, #0a0f1c80 45%, #0a0f1c00);
+  left: 0.06em;
+  bottom: 0.1em;
+  width: 0.62em;
+  height: 0.075em;
+  background: var(--aku);
+  box-shadow: var(--tepi-balok);
 }
-#tip h1 {
-  margin: 0 0 10px;
-  font-size: clamp(34px, 6vh, 68px);
+#hasil h2::after {
+  left: 0.52em;
+  bottom: 0;
+  background: var(--supri);
+}
+#hasil.menang h2::before {
+  left: 0.98em;
+}
+#hasil dl {
+  display: flex;
+  grid-area: angka;
+  gap: clamp(28px, 6vw, 96px);
+}
+#hasil div {
+  display: grid;
+}
+#hasil dd {
+  font-size: clamp(2.25rem, 5.4vw, 4.75rem);
   font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
-#tip p {
-  margin: 0;
-  font-size: clamp(14px, 1.9vh, 19px);
-  opacity: 0.94;
+#h_ket {
+  grid-area: ket;
+  font-variant-numeric: tabular-nums;
 }
-#tip .route {
-  margin-bottom: 10px;
-  font-size: clamp(11px, 1.55vh, 16px);
-  font-weight: 650;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  text-wrap: balance;
+#lagi {
+  grid-area: lagi;
+  min-width: 132px;
+  min-height: 60px;
+  font-size: 1.25rem;
 }
-#tip .keys {
-  margin-top: 8px;
+.pilihan {
+  display: flex;
+  gap: 12px;
 }
-#tip .more {
-  margin-top: 12px;
-  font-size: clamp(13px, 1.6vh, 16px);
-  opacity: 0.8;
+
+/* ---------- a clip */
+#klip {
+  position: fixed;
+  z-index: 2;
+  right: var(--kanan);
+  top: var(--atas);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - var(--kiri) - var(--kanan));
 }
-kbd {
-  font: inherit;
-  font-weight: 650;
-  border: 1.5px solid #fff7e8b0;
-  border-radius: 6px;
-  padding: 1px 8px;
-  margin: 0 2px;
+#klip_isi {
+  margin-right: 8px;
 }
-#fps {
+#ukur {
   position: fixed;
   left: 12px;
-  top: 10px;
-  margin: 0;
+  top: 96px;
+  padding: 8px 10px;
+  background: var(--malam);
   font:
     500 12px/1.45 ui-monospace,
-    Menlo,
     monospace;
-  background: #000a;
-  padding: 7px 10px;
-  border-radius: 6px;
-  white-space: pre;
 }
-#fps[hidden] {
-  display: none;
-}
-#card {
-  position: fixed;
-  right: calc(max(24px, 2.4vw) + clamp(110px, 17vh, 210px) + 18px);
-  top: max(20px, 3vh);
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  background: #10141ce6;
-  border-radius: 12px;
-  padding: 10px 12px 10px 16px;
-  font-size: 14px;
-  font-weight: 550;
-}
-#card[hidden] {
-  display: none;
-}
-#card button {
-  font: inherit;
-  color: #10141c;
-  background: #ffe9c2;
-  border: 0;
-  border-radius: 8px;
-  padding: 7px 14px;
-  cursor: pointer;
-}
-#card button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-#card #shut {
-  background: none;
-  color: #fff7e8;
-  padding: 7px 4px;
-}
-#map {
-  right: max(24px, 2.4vw);
-  top: max(20px, 3vh);
-  width: clamp(110px, 17vh, 210px);
-  height: clamp(130px, 21vh, 265px);
-  overflow: hidden;
-  contain: strict;
-  opacity: 0.85;
-  -webkit-mask: linear-gradient(#0000, #000 14%, #000 92%, #0000);
-  mask: linear-gradient(#0000, #000 14%, #000 92%, #0000);
-}
-#map .land {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
-  will-change: transform;
-}
-#map canvas {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: auto;
-  height: auto;
-}
-#map svg {
-  position: absolute;
-  left: 0;
-  top: 0;
-  overflow: visible;
-}
-#map polyline {
-  fill: none;
-  stroke: #fff7e8;
-  stroke-width: var(--w);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0;
-  transition:
-    stroke 0.18s,
-    opacity 0.18s,
-    stroke-width 0.18s;
-}
-#map .far {
-  stroke: #ffb04d;
-  stroke-width: 3px;
-}
-#map .warm {
-  stroke: #ffb04d;
-  opacity: 1;
-}
-#map .hot {
-  stroke: #ff4a2e;
-  opacity: 1;
-  stroke-width: calc(var(--w) * 1.55);
-}
-#map .car,
-#map .me {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 0;
-  height: 0;
-}
-#map .car::after {
-  content: "";
-  position: absolute;
-  left: -0.65vh;
-  top: -0.65vh;
-  width: 1.3vh;
-  height: 1.3vh;
-  border-radius: 50%;
-  background: #ff5546;
-}
-#map .mate::after {
-  background: #8fe3a4;
-}
-#map .car[hidden] {
-  display: none;
-}
-#map .me::after {
-  content: "";
-  position: absolute;
-  left: -1.05vh;
-  top: -1.4vh;
-  width: 2.1vh;
-  height: 2.6vh;
-  background: #fff;
-  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
-}
-#clock {
-  left: max(28px, 3vw);
-  top: max(20px, 3vh);
-  font-variant-numeric: tabular-nums;
-  font-size: clamp(20px, 2.9vh, 34px);
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1;
-}
-#clock span {
-  display: block;
-  margin-top: 7px;
-  font-size: clamp(13px, 1.6vh, 17px);
-  font-weight: 550;
-  letter-spacing: 0;
-  opacity: 0.92;
-}
-#clock.off {
-  opacity: 0;
-}
-#clock {
-  text-shadow:
-    0 0 2px #0b1428b0,
-    0 0 9px #0b142899,
-    0 1px 22px #0b142880;
-}
-#hold {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  background: #060b1799;
-}
-#hold[hidden] {
-  display: none;
-}
-#hold b {
-  font-size: clamp(38px, 7vh, 82px);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-#hold span {
-  margin-top: 12px;
-  font-size: clamp(15px, 2.1vh, 22px);
-  font-weight: 600;
-}
-.over #speed,
-.over #points,
-.over #sl,
-.over #map,
-.over #clock,
-.over #pop,
-.over #tip {
-  opacity: 0 !important;
-}
-#end {
-  inset: 0;
-  padding: max(24px, 4.6vh) max(28px, 3vw);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  transition: opacity 0.55s;
-  background: radial-gradient(
-    82% 78% at 0 0,
-    #060b17d6,
-    #060b17a8 42%,
-    #060b1748 72%,
-    #060b1700
-  );
-}
-#end.off {
-  opacity: 0;
-  transition-duration: 0.12s;
-}
-#e_who {
-  display: block;
-  margin-left: -0.04em;
-  font-size: clamp(52px, 12.5vh, 146px);
-  font-weight: 700;
-  letter-spacing: -0.05em;
-  line-height: 0.95;
-}
-#e_by {
-  display: block;
-  margin-top: 1.4vh;
-  min-height: 1.3em;
-  font-size: clamp(24px, 4.2vh, 50px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-#end .new {
-  color: #ffc46b;
-}
-#e_sums {
-  display: inline-grid;
-  grid-auto-flow: column;
-  column-gap: clamp(26px, 4vw, 68px);
-  margin-top: 3.4vh;
-}
-#e_sums div {
-  display: flex;
-  flex-direction: column;
-}
-#e_sums b {
-  font-size: clamp(24px, 4vh, 48px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-}
-#e_sums span {
-  font-size: clamp(14px, 1.9vh, 21px);
-  font-weight: 500;
-  opacity: 0.92;
-}
-#e_go {
-  margin: 3vh 0 0;
-  font-size: clamp(15px, 2vh, 21px);
-  font-weight: 550;
-}
-#veil {
-  position: fixed;
-  inset: 0;
-  background: #fff3d6;
-  opacity: 0;
-  pointer-events: none;
-}
-/* the pedals of a phone: each quarter of the screen is one, all the way up, and the mark only says where the thumb may rest */
-#pedals {
+
+/* ---------- fingers. each quarter of the screen is a pedal, all the way up, and the mark only says where the thumb may rest */
+#pedal {
   left: 0;
   right: 0;
-  bottom: calc(max(22px, 3.4vh) + clamp(40px, 6.4vh, 76px) + 14px);
+  bottom: calc(var(--bawah) + 8px);
   grid-template-columns: repeat(4, 1fr);
   justify-items: center;
-  align-items: center;
 }
-#pedals i {
+#pedal i {
   display: grid;
   place-items: center;
-  width: min(17vw, 86px);
+  width: min(19vw, 84px);
   aspect-ratio: 1;
-  border: 1.5px solid #fff7e866;
-  border-radius: 50%;
-  background: #0a0f1c40;
-  font-style: normal;
-  font-size: clamp(12px, 3.1vw, 15px);
-  font-weight: 600;
-  line-height: 1.1;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.15;
   text-align: center;
 }
-#pedals i.on {
-  background: #fff7e85c;
+#pedal svg {
+  width: 38px;
+  height: 38px;
 }
-body.over #pedals {
-  opacity: 0;
-}
-/* a phone: the texts say what fingers do, and the numbers keep clear of each other */
-.touch,
-#pedals {
-  display: none;
+#pedal i.on {
+  color: #ff6a55;
 }
 @media (pointer: coarse) {
-  .keys {
+  .kunci {
     display: none;
   }
-  .touch {
-    display: inline;
+  .jari {
+    display: block;
   }
-  #pedals {
+  #pedal {
     display: grid;
   }
-  #e_go kbd,
-  #tip .more {
-    display: none;
+  /* the thumbs need the lower edge */
+  #laju {
+    top: var(--atas);
+    bottom: auto;
+  }
+  #ngepot {
+    top: calc(var(--atas) + clamp(2.75rem, 4.6vw, 4.5rem) + 34px);
+    bottom: auto;
   }
 }
-@media (max-width: 600px) {
-  /* between the clock and the map */
-  #arah {
-    --lebar: 34vw;
-    left: calc(50% - 40px);
+
+@media (max-width: 760px) {
+  .isi {
+    grid-template:
+      "judul judul" auto
+      ". ." 1fr
+      "kendali kendali" auto
+      "lajur lajur" auto
+      "maju gas" auto / 1fr auto;
+    gap: 24px 16px;
   }
-  #kompas i {
-    font-size: 14px;
+  .kendali {
+    max-width: none;
   }
-  #tip {
-    padding: 0 24px;
-    top: 16vh;
+  .maju {
+    flex-direction: column;
+    flex-wrap: nowrap;
   }
-  #tip::before {
-    top: -16vh;
-    height: 52vh;
+  /* below the numbers, not between them */
+  #kabar {
+    top: calc(var(--atas) + 5.75rem);
+    width: calc(100vw - 32px);
+    margin-left: calc(-50vw + 16px);
   }
-  #tip .route {
-    letter-spacing: 0.055em;
+  #jeda {
+    grid-template-columns: 1fr auto;
+    gap: 20px;
   }
-  #tip p {
-    line-height: 1.75;
+  #jeda h2,
+  #jeda .kunci {
+    grid-column: 1 / -1;
   }
-  main:has(#tip:not(.off)) #map {
+  /* and the clip below those words */
+  #klip {
+    left: var(--kiri);
+    top: calc(var(--atas) + 11.5rem);
+    flex-wrap: wrap;
+  }
+  #klip_isi {
+    flex-basis: 100%;
+  }
+}
+/* a narrow phone: the numbers share one line */
+@media (max-width: 480px) {
+  #urut,
+  #angka_laju {
+    font-size: 2.25rem;
+  }
+  #posisi {
+    gap: 4px;
+  }
+  .jarak {
+    width: 70px;
+    margin-left: 6px;
+    font-size: 0.8125rem;
+  }
+  .jarak i {
+    width: 20px;
+    left: 25px;
+  }
+}
+@media (max-height: 460px) {
+  .isi {
+    gap: 12px 32px;
+  }
+  h1 {
+    font-size: 2.5rem;
+  }
+  .lajur {
+    height: 40px;
+  }
+  #jeda h2 {
+    font-size: 3rem;
+  }
+  #hasil h2 {
+    font-size: 5rem;
+  }
+  #pedal i {
+    width: 64px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aku,
+  #gas,
+  #hasil {
+    transition: none;
+  }
+  .foto picture + picture img {
+    animation: none;
+  }
+  .lembar {
+    transition: opacity 0.2s;
+  }
+  .lewat {
+    transition: visibility 0s 0.2s;
+  }
+  .lewat .lembar {
+    clip-path: none;
     opacity: 0;
   }
-  #e_who {
-    font-size: min(11.4vw, 72px);
-  }
-  #sl {
-    bottom: max(84px, 13vh);
-  }
-  #e_sums {
-    column-gap: 22px;
-  }
-  #e_sums b {
-    font-size: 22px;
-  }
-  #e_sums span {
-    font-size: 13px;
-  }
-  #card {
-    right: 12px;
-    left: 12px;
-    top: auto;
-    bottom: 96px;
+  .sapu {
+    display: none;
   }
 }

@@ -68,17 +68,18 @@ pub fn kini() -> f64 {
 pub fn tetap(x: f64, n: u8) -> String {
     js_sys::Number::from(x).to_fixed(n).map_or_else(|_| x.to_string(), Into::into)
 }
-/// The line on screen while things are loading, and whatever goes wrong. What went wrong stays.
+/// The line on the sheet while things are loading, and whatever goes wrong. What went wrong stays.
 pub fn say(t: &str, bad: bool) {
-    let Some(e) = document().get_element_by_id("msg") else { return };
-    let e: HtmlElement = e.unchecked_into();
-    if bad || !e.class_list().contains("bad") {
-        e.set_text_content(Some(t));
-        e.set_hidden(t.is_empty());
-        if bad {
-            let _ = e.class_list().add_1("bad");
-        }
+    let d = document();
+    let Some(e) = d.get_element_by_id(if bad { "galat" } else { "tahap" }) else { return };
+    e.set_text_content(Some(t));
+    if bad && let Some(e) = d.get_element_by_id("muat") {
+        let _ = e.class_list().add_1("rusak");
     }
+}
+/// The sheet of the start goes aside.
+pub fn minggir() {
+    let _ = el("muat").class_list().add_1("lewat");
 }
 /// Calls f each time something happens there, for as long as the page is open.
 pub fn dengar<E: wasm_bindgen::convert::FromWasmAbi + 'static>(to: &web_sys::EventTarget, what: &str, f: impl FnMut(E) + 'static) {
@@ -254,24 +255,44 @@ fn satukan(l: Vec<Uint8Array>) -> Uint8Array {
 
 // ---------- everything the page needs, with a percentage on screen. a file that stops arriving is asked for again, and only the third failure is an error
 const FILES: f64 = 30.28e6;
+/// How far the bar on the sheet has come when the world is built, when it lies on the card, and when all is ready to draw. The rest is the warm-up, which takes longest on a slow card.
+pub const DIBANGUN: f64 = 0.35;
+pub const DITATA: f64 = 0.4;
+pub const DISIAPKAN: f64 = 0.5;
 const DIR: &str = "/drive/";
 #[derive(Default)]
 pub struct Muat {
-    stage: RefCell<String>,
     come: Cell<f64>,
     made: [Cell<f64>; 7],
+    /// How much of all of it is done, 0 to 1, and how much one step of the warm-up adds.
+    bagian: Cell<f64>,
+    pub tiap: Cell<f64>,
     /// What was begun when, in seconds.
     pub log: RefCell<Vec<(String, f64)>>,
 }
 impl Muat {
     pub fn progress(&self, n: f64) {
         self.come.set(self.come.get() + n);
-        let stage = self.stage.borrow();
-        if !stage.is_empty() {
-            let m = |i: usize| self.made[i].get();
-            let all = 0.45 * f64::min(1.0, self.come.get() / FILES) + 0.27 * m(0) + 0.12 * m(1) + 0.16 * ((m(2) + m(3) + m(4) + m(5) + m(6)) / 5.0);
-            say(&format!("{stage}, {}%", f64::min(99.0, (100.0 * all).floor())), false);
+        let m = |i: usize| self.made[i].get();
+        let all = 0.45 * f64::min(1.0, self.come.get() / FILES) + 0.27 * m(0) + 0.12 * m(1) + 0.16 * ((m(2) + m(3) + m(4) + m(5) + m(6)) / 5.0);
+        self.sampai(DIBANGUN * all);
+    }
+    /// Moves the bar on the sheet. It never goes back.
+    pub fn sampai(&self, x: f64) {
+        if x <= self.bagian.get() {
+            return;
         }
+        self.bagian.set(x);
+        let d = document();
+        if let (Some(m), Some(p)) = (d.get_element_by_id("muat"), d.get_element_by_id("persen")) {
+            let _ = m.unchecked_into::<HtmlElement>().style().set_property("--p", &tetap(x, 3));
+            p.set_text_content(Some(&format!("{}%", (100.0 * x).floor())));
+        }
+    }
+    /// One more step of the warm-up. How many it takes shows on the way, so the last ones get smaller and smaller.
+    pub fn langkah(&self) {
+        let x = self.bagian.get();
+        self.sampai(f64::min(x + self.tiap.get(), x + (0.99 - x) * 0.2));
     }
     pub fn mark(&self, t: &str) {
         let s = kini() / 1e3;
@@ -280,14 +301,10 @@ impl Muat {
             l.push(&larik([JsValue::from(t), s.into()]));
         }
     }
-    pub fn phase(&self, t: &str) {
-        *self.stage.borrow_mut() = t.into();
-        self.progress(0.0);
+    pub fn phase(&self, t: &str, x: f64) {
+        say(t, false);
+        self.sampai(x);
         self.mark(t);
-    }
-    /// From here on the line is written by somebody else.
-    pub fn quiet(&self) {
-        self.stage.borrow_mut().clear();
     }
     async fn once(&self, n: &str, again: bool, got: &Cell<f64>) -> Hasil<Vec<Uint8Array>> {
         let ac = web_sys::AbortController::new()?;

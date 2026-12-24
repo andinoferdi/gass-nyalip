@@ -1,139 +1,240 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef } from "react";
 
-// The band of the compass: a mark every 15 degrees with the eight winds by name, and half a turn more at either end, so that it never runs out.
-const MATA_ANGIN = ["U", "TL", "T", "TG", "S", "BD", "B", "BL"];
-const TANDA = Array.from({ length: 49 }, (_, i): [number, string] => {
-  const d = i * 15 - 180;
-  return [d, d % 45 ? "" : MATA_ANGIN[(d / 45 + 8) % 8]];
-});
+const PUTAR = { kiri: 180, kanan: 0, atas: -90, bawah: 90 };
+
+function Panah({ ke }: { ke: keyof typeof PUTAR }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      role="img"
+      aria-label={`Panah ${ke}`}
+      style={{ rotate: `${PUTAR[ke]}deg` }}
+    >
+      <path d="M2.5 8h11M9 3.500 13.500 8 9 12.500" />
+    </svg>
+  );
+}
+
+// Drawn by the game itself with ?step=1: GAME.eye, GAME.setSize(), GAME.shot() (engine/src/mulai.rs). Wide and upright.
+function Foto({ n }: { n: number }) {
+  return (
+    <picture>
+      <source
+        media="(max-aspect-ratio: 4/5)"
+        type="image/avif"
+        srcSet={`/muat/tegak_${n}.avif`}
+      />
+      <img
+        alt=""
+        decoding="async"
+        fetchPriority={n === 1 ? "high" : "low"}
+        sizes="max(100vw, 178vh)"
+        srcSet={`/muat/sedang_${n}.avif 1440w, /muat/lebar_${n}.avif 2560w`}
+        src={`/muat/sedang_${n}.avif`}
+      />
+    </picture>
+  );
+}
 
 // The picture and everything on top of it. The engine (engine/, in Rust) finds the
-// elements by their ids and writes the numbers itself, sixty times a second,
+// elements by their ids and writes into them itself (papan.rs, jalan.rs, web.rs),
 // so nothing here ever renders a second time.
 export function Game() {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const kanvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const c = canvas.current;
+    const c = kanvas.current;
     if (c) void import("../engine/start").then((engine) => engine.start(c));
   }, []);
 
   return (
     <main>
       <canvas
-        id="c"
-        ref={canvas}
+        id="kanvas"
+        ref={kanvas}
         aria-label="Gass Nyalip, balapan di Jalur Lintas Selatan Tulungono"
       />
-      <div id="veil" />
-      <div id="arah" className="hud" aria-hidden="true">
-        <div id="kompas">
-          {TANDA.map(([d, nama]) => (
-            <i
-              key={d}
-              className={nama ? "nama" : undefined}
-              style={{ "--d": d } as CSSProperties}
-            >
-              {nama}
-            </i>
-          ))}
-          <i className="surya" />
-          <i className="surya lagi" />
+      <div id="tirai" />
+
+      <div id="posisi" className="papan off" aria-hidden="true">
+        <b id="urut">2</b>
+        <span>/ 2</span>
+        <div className="jarak">
+          <i id="balok_aku" />
+          <i />
+          <span id="selisih">0,0 dtk</span>
         </div>
-        <span id="derajat" />
       </div>
-      <div id="speed" className="hud">
-        <span id="kmh">0</span>
-        <small>km/h</small>
+      <div id="laju" className="papan" aria-hidden="true">
+        <b id="angka_laju">0</b>
+        <div>
+          <span id="mata_angin">B</span>
+          <span>km/jam</span>
+        </div>
+        <i id="putaran" />
       </div>
-      <div id="points" className="hud">
-        <span id="x" />
-        <span id="pts">0</span>
-      </div>
-      <div id="sl" className="hud">
-        <span id="slm" />
-      </div>
-      <div id="map" className="hud" />
-      <div id="clock" className="hud off">
-        <b>0.0</b>
-        <span />
+      <div id="ngepot" className="papan" aria-hidden="true">
+        <span id="ngepot_isi" />
       </div>
       {/* The letters stand here unseen from the start, or the first word of a race costs a frame while they are made. */}
-      <div id="pop" className="hud" aria-live="polite">
-        <b>Tahan ↑ ↓, Tikungan tajam, Supri celaka, +0123456789</b>
-        <span>
-          untuk mengerem, spasi rem tangan, Nyalip tipis, Supri tersalip
-        </span>
-      </div>
-      <div id="end" className="hud off">
-        <b id="e_who" />
-        <span id="e_by" />
-        <div id="e_sums">
-          <div>
-            <b id="e_t" />
-            <span id="e_t_" />
-          </div>
-          <div>
-            <b id="e_a" />
-            <span id="e_a_" />
-          </div>
-          <div>
-            <b id="e_b" />
-            <span id="e_b_" />
-          </div>
+      <div id="kabar" className="papan" aria-live="polite">
+        <div>
+          <b>Mepet! Nabrak Supri</b>
+          <span>+0123456789, beruntun. Spasi untuk ulang</span>
         </div>
-        <p id="e_go">
-          <kbd>spasi</kbd>
-          <span className="touch">Ketuk untuk </span> <span id="e_do" />
-        </p>
       </div>
+
       {/* What a thumb finds in each quarter of the screen (engine/src/jalan.rs, PEDAL_JARI). */}
-      <div id="pedals" className="hud touch" aria-hidden="true">
-        <i id="tl">◀</i>
-        <i id="tr">▶</i>
-        <i id="ts">
-          rem
+      <div id="pedal" className="papan jari" aria-hidden="true">
+        <i id="p_kiri">
+          <Panah ke="kiri" />
+        </i>
+        <i id="p_kanan">
+          <Panah ke="kanan" />
+        </i>
+        <i id="p_tangan">
+          Rem
           <br />
           tangan
         </i>
-        <i id="tb">rem</i>
+        <i id="p_rem">Rem</i>
       </div>
-      <div id="tip" className="hud off">
-        <p className="route">JLS Tulungono · Jawa Timur · 17.17 WIB</p>
-        <h1>Gass Nyalip</h1>
-        <p>Dlodo–Sine · 5,2 km. Salip Supri!</p>
-        <p className="keys">
-          <kbd>←</kbd> <kbd>→</kbd> belok &nbsp; <kbd>↑</kbd> gas &nbsp;{" "}
-          <kbd>↓</kbd> rem dan mundur &nbsp; <kbd>spasi</kbd> rem tangan
-        </p>
-        <p>
-          <span className="touch">
-            Jempol kiri untuk belok, jempol kanan untuk mengerem. Gas jalan
-            sendiri.
+
+      <section id="hasil" className="papan off" aria-live="polite">
+        <h2 id="h_kata" />
+        <dl>
+          <div>
+            <dd id="h_waktu" />
+            <dt>Waktu tempuh</dt>
+          </div>
+          <div id="h_lawan">
+            <dd id="h_selisih" />
+            <dt id="h_letak" />
+          </div>
+        </dl>
+        <button id="lagi" className="tombol">
+          Lagi
+        </button>
+        <p id="h_ket" />
+      </section>
+
+      <section id="jeda" hidden>
+        <h2>Jeda</h2>
+        <p className="kunci">
+          <span>
+            <kbd>R</kbd> ulang
+          </span>
+          <span>
+            <kbd>M</kbd> suara
+          </span>
+          <span>
+            <kbd>C</kbd> rekam klip
+          </span>
+          <span>
+            <kbd>H</kbd> sembunyikan angka
+          </span>
+          <span id="ada_hdr" hidden>
+            <kbd>X</kbd> HDR
           </span>
         </p>
-        <p className="more">
-          <kbd>R</kbd> ulang &nbsp; <kbd>C</kbd> rekam &nbsp;{" "}
-          <span id="hx" hidden>
-            <kbd>X</kbd> HDR &nbsp;{" "}
-          </span>
-          <kbd>H</kbd> tutup petunjuk
-        </p>
+        <div className="pilihan">
+          <button id="ulang" className="tombol garis">
+            Ulang
+          </button>
+          <button id="lanjut" className="tombol">
+            Lanjut
+          </button>
+        </div>
+      </section>
+
+      <div id="klip" role="status" hidden>
+        <span id="klip_isi" />
+        <button id="simpan" className="tombol">
+          Simpan
+        </button>
+        <button id="tutup" className="tombol garis">
+          Tutup
+        </button>
       </div>
-      <div id="card" hidden>
-        <span id="cardt" />
-        <button id="save">Simpan</button>
-        <button id="shut">Tutup</button>
-      </div>
-      <div id="hold" hidden>
-        <b>Jeda</b>
-        <span className="keys">Tekan tombol apa saja untuk lanjut</span>
-        <span className="touch">Ketuk untuk lanjut</span>
-      </div>
-      <pre id="fps" hidden />
-      <div id="msg" role="status">
-        Memuat JLS Tulungono
+      <pre id="ukur" hidden />
+
+      {/* What covers everything while the world is built: pictures that the game itself has drawn. The white bar is the share that is done, and it overtakes Supri's red one. */}
+      <div id="muat">
+        <div className="lembar">
+          <div className="foto" aria-hidden="true">
+            {[1, 2, 3].map((n) => (
+              <Foto key={n} n={n} />
+            ))}
+          </div>
+          <div className="isi">
+            <header>
+              <h1>Gass Nyalip</h1>
+              <p>
+                JLS Tulungono, 5,2 km, 17.17 WIB
+                <br />
+                Salip Supri.
+              </p>
+            </header>
+            <div className="lajur" aria-hidden="true">
+              <i className="aku" />
+              <i className="dia" />
+            </div>
+            <div className="kendali">
+              <p className="kunci">
+                <span>
+                  <kbd>
+                    <Panah ke="kiri" />
+                  </kbd>
+                  <kbd>
+                    <Panah ke="kanan" />
+                  </kbd>
+                  belok
+                </span>
+                <span>
+                  <kbd>
+                    <Panah ke="atas" />
+                  </kbd>
+                  gas
+                </span>
+                <span>
+                  <kbd>
+                    <Panah ke="bawah" />
+                  </kbd>
+                  rem, mundur
+                </span>
+                <span>
+                  <kbd>Spasi</kbd> rem tangan
+                </span>
+                <span>
+                  <kbd>P</kbd> jeda
+                </span>
+              </p>
+              <p className="jari">
+                Jempol kiri untuk belok, jempol kanan untuk rem. Gas jalan
+                sendiri.
+              </p>
+            </div>
+            <div className="maju">
+              <b id="persen" aria-hidden="true">
+                0%
+              </b>
+              <span id="tahap" role="status">
+                Membuka halaman
+              </span>
+            </div>
+            <button id="gas" className="tombol" disabled>
+              Gas
+            </button>
+            <div className="gagal">
+              <pre id="galat" role="alert" />
+              <button className="tombol" onClick={() => location.reload()}>
+                Muat ulang
+              </button>
+            </div>
+          </div>
+        </div>
+        <i className="sapu" />
       </div>
     </main>
   );

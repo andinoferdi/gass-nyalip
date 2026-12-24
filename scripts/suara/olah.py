@@ -2,7 +2,7 @@
 
     python scripts/suara/olah.py <folder with the recordings> <folder to write to>
 
-Needs numpy (Blender's own Python has it) and ffmpeg. What no recording gives, the wind, the sea, the tyres' hiss, horns, a motorbike, is made from noise and sines here, once, so that the page only plays files.
+Needs numpy (Blender's own Python has it) and ffmpeg. What no recording gives, the wind, the tyres' hiss, the horns of cars, is made from noise and sines here, once, so that the page only plays files.
 Everything that is played round and round is exactly periodic. The file holds a tenth of a second more at both ends, so it does not matter how much silence a decoder adds: engine/src/suara/rekaman.rs loops from 0.1 s to 0.1 s and the length that is written there, in samples.
 """
 import subprocess
@@ -112,7 +112,10 @@ def jahit(bagian, silang):
 def rata(x, detik, kuat=1.0):
     """Takes the swell out of a sound: every stretch that long as loud as the rest."""
     m = int(detik * SR)
-    e = np.sqrt(np.convolve((np.atleast_2d(x) ** 2).mean(0), np.hanning(m) / np.hanning(m).sum(), "same") + 1e-9)
+    e = (np.atleast_2d(x) ** 2).mean(0)
+    L = 1 << int(np.ceil(np.log2(len(e) + m)))
+    e = np.fft.irfft(np.fft.rfft(e, L) * np.fft.rfft(np.hanning(m) / np.hanning(m).sum(), L), L)[(m - 1) // 2 :][: len(e)]
+    e = np.sqrt(np.maximum(e, 0) + 1e-9)
     return x / (e / e.mean()) ** kuat
 
 
@@ -122,7 +125,7 @@ def ulang(x, laju):
     return np.interp(np.arange(n) * laju, np.arange(x.shape[-1]), x)
 
 
-# ---------- the engine: four cylinders at a steady speed, in seven steps from idling to the red line
+# ---------- a steady engine: the ones that come by
 def periode(x, kira):
     """How many samples two turns take, near a guess in Hz, from how well the sound fits itself that much later."""
     X = np.fft.rfft(x * np.hanning(len(x)), 1 << 20)
@@ -200,35 +203,137 @@ def naik(x, detik, cerah, siklus):
     return y / np.sqrt((y**2).mean())
 
 
+# ---------- the engine, from two cars with four cylinders: one that pulls through all its speeds on a rolling road, and one that is revved and let fall
+def ikut(x, tebak, orde, lebar, n):
+    """How fast the engine turns, in turns a second, every hundredth of a second, near a guess: where the overtones named stand out most."""
+    w = np.hanning(n)
+    N = 1 << 17
+    at = np.arange(0, len(x) - n, 480)
+    f = np.zeros(len(at))
+    for i, a in enumerate(at):
+        X = np.log(np.abs(np.fft.rfft(x[a : a + n] * w, N)) + 1e-6)
+        k = np.interp((a + n / 2) / SR, *tebak) / 60 * np.arange(1 - lebar, 1 + lebar, 0.001)
+        jumlah = lambda q: X[np.round(np.outer(q, k) * N / SR).astype(int)].mean(0)
+        f[i] = k[(jumlah(np.array(orde)) - jumlah(np.array(orde) + 0.25)).argmax()]
+    return (at + n / 2) / SR, f
+
+
+def sudut(x, t, f, lebar, orde=2):
+    """Turns gone by at every sample. The phase of one overtone, usually the firing with its two bangs to a turn, sets right what the eye on the spectrum missed."""
+    s = np.arange(len(x)) / SR
+    th = np.cumsum(np.interp(s, t, f)) / SR
+    m = int(SR / lebar)
+    w = np.hanning(m) / np.hanning(m).sum()
+    L = 1 << int(np.ceil(np.log2(len(x) + m)))
+    for _ in range(2):
+        z = np.fft.ifft(np.fft.fft(x * np.exp(-2j * np.pi * orde * th), L) * np.fft.fft(w, L))[m // 2 : m // 2 + len(x)]
+        th += np.unwrap(np.angle(z)) / (2 * np.pi * orde)
+    return th
+
+
+def putaran(x, th, a, b, P):
+    """The seconds from a to b as working cycles, two turns each, all P samples long: one row for each."""
+    i, j = int(a * SR), int(b * SR)
+    c = th[i:j] / 2
+    k = np.arange(int(np.ceil(c[0])) * P, int(np.floor(c[-1])) * P) / P
+    return np.interp(np.interp(k, c, np.arange(i, j)), np.arange(len(x)), x).reshape(-1, P)
+
+
+def rangkai(kolam, siklus, butir):
+    """A ring of so many cycles out of several rows of them. Pieces of butir cycles follow each other in changing order, each fades into the next within one cycle, and all are equally loud."""
+    P = kolam[0].shape[1]
+    kolam = [q / np.sqrt(np.convolve(np.pad((q**2).mean(1), 3, "edge"), np.ones(7) / 7, "valid"))[:, None] for q in kolam]
+    # every piece there is: which row, and where in it
+    ada = [(i, j) for i, q in enumerate(kolam) for j in range(0, len(q) - butir, max(1, butir // 3))]
+    o = np.zeros(siklus * P)
+    naik = np.sin(np.linspace(0, np.pi / 2, P))
+    at, akhir, ekor = 0, None, None
+    while at < siklus:
+        n = min(butir, siklus - at)
+        boleh = [q for q in ada if akhir is None or q[0] != akhir[0] or abs(q[1] - akhir[1]) >= butir // 2 + 1] or ada
+        i, j = boleh[int(dadu.integers(len(boleh)))]
+        x = kolam[i][j : j + n + 1].reshape(-1).copy()
+        # how alike the two are where they meet decides between equal height and equal power
+        if ekor is not None:
+            r = np.clip(np.dot(ekor, x[:P]) / np.sqrt((ekor**2).sum() * (x[:P] ** 2).sum()), 0, 1)
+            x[:P] *= naik ** (1 + r)
+        else:
+            r, awal = 0.5, x[:P].copy()
+            x[:P] *= naik**1.5
+        ekor = x[-P:].copy()
+        x[-P:] *= naik[::-1] ** 1.5
+        k = (at * P + np.arange(len(x))) % len(o)
+        o[k] += x
+        akhir, at = (i, j), at + n
+    return o
+
+
+def orde(y, siklus, genap, ganjil):
+    """Four cylinders in a row bang evenly, so of their overtones the even ones carry. genap, ganjil: how loud the even ones are and those between."""
+    Y = np.fft.rfft(y)
+    k = np.arange(len(Y)) / (4 * siklus)
+    dekat = lambda q: np.exp(-(((q - np.round(q)) * 4 * siklus / 2.5) ** 2)) * (np.round(q) > 0)
+    a, b = dekat(k), dekat(4 * k) * (1 - dekat(k))
+    return np.fft.irfft(Y * (1 + (genap - 1) * a + (ganjil - 1) * b), len(y))
+
+
+# seconds and turns a minute, read off the spectrum. the rolling road first, then three times the pedal is let go
+DYNO = ([3, 4, 23, 23.6], [1700, 2002, 7430, 7500])
+LEPAS = [([2.6, 2.9, 3.3, 3.7, 4.1, 4.5, 4.9], [4800, 4305, 3596, 2932, 2261, 1640, 1150]), ([15.8, 16.1, 16.5, 16.9, 17.3, 17.7, 18.1], [5000, 4796, 3958, 3346, 2675, 2046, 1450]), ([42.6, 42.9, 43.3, 43.7, 44.1, 44.5], [5000, 4427, 3773, 3114, 2469, 1850])]
+
+
 def mesin():
-    lima = lambda no: baca(no)[0][4800:-6000]
-    diam, rendah, sedang, tinggi = (lima(q) for q in (401552, 401556, 401555, 401551))
-    # the recording, its working cycle in Hz (two turns), cycles in the ring, seconds, how much brighter
-    for i, (x, kira, siklus, detik, cerah) in enumerate([
-        (diam, 6.98, 20, 3.0, 0.0),
-        (rendah, 12.29, 24, 2.0, 0.0),
-        (sedang, 16.735, 34, 2.0, 0.0),
-        (tinggi, 21.24, 42, 2.0, 0.05),
-        (tinggi, 21.24, 60, 2.0, 0.12),
-        (tinggi, 21.24, 80, 2.0, 0.22),
-        (tinggi, 21.24, 104, 2.0, 0.32),
-    ]):
-        y = naik(cincin(x, periode(x, kira), siklus), detik, cerah, siklus)
-        rpm = siklus / detik * 120
-        # nothing of the note lies below the half turn, the rest is wind on the microphone
-        y = saring(y, lewat(rpm / 60 * 0.8, 9000, 3))
-        # the bark: the overtones between 200 and 1200 Hz, which is also all that the speaker of a phone gives back. the microphone stood too far away for them
-        nada = saring(y, lewat(None, rpm / 30 * 2.6, 2))
-        nada = np.tanh(nada / nada.std() * 1.5 + 0.55)
-        nada = saring(nada - nada.mean(), lewat(rpm / 30 * 1.4, 1500, 2))
-        y = saring(y, puncak(420, 1.1, 6))
-        y = y / y.std() + 0.55 * nada / nada.std()
-        y = np.tanh(y / y.std() * 0.42)
-        # all seven begin at the same point of a firing, so that two of them played at one speed add up and never cancel out
-        fase = np.angle(np.fft.rfft(y)[4 * siklus]) / (2 * np.pi)
-        y = np.roll(y, int(round((fase % 1) * len(y) / (4 * siklus))))
-        putar(f"mesin_{i}", y, 0.16, 96)
-        print(f"cek mesin_{i} {rpm:.0f} rpm")
+    x, y = baca(183654)[0], baca(522221)[0]
+    pita = lambda q: saring(q, lewat(30, 1500, 3))
+
+    def jadi(nama, kolam, rpm, detik, butir, genap, ganjil, terang, kbps=96):
+        siklus = int(round(detik * rpm / 120))
+        z = orde(rangkai(kolam, siklus, butir), siklus, genap, ganjil)
+        # nothing of the note lies below the half turn, the rest is wind and the room
+        z = saring(z, lambda q: lewat(rpm / 60 * 0.8, 11000, 3)(q) * terang(q))
+        z = np.tanh(z / z.std() * 0.3)
+        # all begin at the same point of a firing, so that two of them played at one speed add up and never cancel out
+        fase = np.angle(np.fft.rfft(z)[4 * siklus]) / (2 * np.pi)
+        z = np.roll(z, int(round((fase % 1) * len(z) / (4 * siklus))))
+        putar(nama, z, 0.14, kbps)
+        print(f"cek {nama} {siklus / (len(z) / SR) * 120:.0f} rpm")
+
+    P = lambda rpm: int(round(SR * 120 / rpm))
+    # it pulls: the family car, and the tuned exhaust of Supri, which keeps every overtone and the snarl between them
+    t, f = ikut(pita(x), DYNO, [1, 2, 3, 4, 5, 6], 0.05, 8192)
+    baik = (t > 4) & (t < 22.8)
+    f = np.polyval(np.polyfit(t[baik], f[baik], 5), np.clip(t, 4, 22.8))
+    th = sudut(pita(x), t, f, 3)
+    halus = lambda q: puncak(330, 1.0, 3)(q) * (1 + (q / 5200) ** 2) ** -0.35
+    galak = lambda q: puncak(620, 0.9, 5)(q) * puncak(2100, 0.7, 3)(q)
+    for i, rpm in enumerate((2050, 2700, 3500, 4400, 5400, 6400)):
+        at = np.interp(rpm / 60, f, t)
+        kolam = [putaran(x, th, max(3.7, at - 0.9), at + 0.9, P(rpm))]
+        jadi(f"gas_{i}", kolam, rpm, 3.0, int(rpm / 320), 1.5, 0.5, halus)
+        jadi(f"supri_{i}", kolam, rpm, 3.0, int(rpm / 320), 1.1, 1.15, galak)
+    # it is let go
+    jatuh = []
+    for q in LEPAS:
+        a, b = q[0][0] - 0.2, q[0][-1] + 0.2
+        z = y[int(a * SR) : int(b * SR)]
+        t, f = ikut(pita(z), (np.array(q[0]) - a, q[1]), [2, 4, 6, 8], 0.1, 4096)
+        f = np.convolve(np.pad(f, 8, "edge"), np.hanning(17) / np.hanning(17).sum(), "same")[8:-8]
+        th = sudut(pita(z), t, f, 5)
+        jatuh.append((z, th, np.gradient(th) * SR * 60))
+    for i, rpm in enumerate((1700, 2300, 3100, 4200)):
+        kolam = []
+        for z, th, r in jatuh:
+            r = np.convolve(r, np.ones(4800) / 4800, "same")
+            ada = np.where((r > rpm * 0.86) & (r < rpm * 1.14))[0]
+            ada = ada[(ada > 4800) & (ada < len(z) - 4800)]
+            if len(ada) > 5 * P(rpm):
+                kolam.append(putaran(z, th, ada[0] / SR, ada[-1] / SR, P(rpm)))
+        print("lepas", rpm, [len(q) for q in kolam])
+        jadi(f"lepas_{i}", kolam, rpm, 2.5, 3, 1.2, 0.8, lambda q: 1.0)
+    # it idles
+    z = y[int(12.5 * SR) : int(14.45 * SR)]
+    t, f = ikut(pita(z), ([0, 2], [732, 732]), [2, 6, 8, 10, 12], 0.03, 16384)
+    jadi("diam", [putaran(z, sudut(pita(z), t, np.full(len(t), np.median(f)), 2), 0, 1.95, P(732))], 732, 4.0, 4, 1.0, 1.0, lambda q: 1.0)
 
 
 # ---------- tyres, ground, air
@@ -260,19 +365,16 @@ def udara():
     dalam = desau(8, lambda q: lewat(35, 420, 1)(q) * q**-0.4, 2) * ayun(n, 14, 0.5)
     desis = desau(8, lambda q: lewat(500, 5200, 1)(q) * q**-0.5, 2) * ayun(n, 22, 0.35)
     putar("angin", dalam / dalam.std() + 0.55 * desis / desis.std(), 0.12)
-    # the sea from the road: waves that come in, break and run out, none like the other
-    n = 18 * SR
-    t = np.arange(n) / SR
-    o = 0.35 * desau(18, lambda q: lewat(60, 700, 1)(q) * q**-0.6, 2)
-    o /= o.std() * 3.2
-    for at, k in ((0.6, 1.0), (5.1, 0.7), (9.0, 1.1), (14.2, 0.8)):
-        u = (t - at) % 18
-        datang = np.where(u < 1.7, (u / 1.7) ** 2.2, np.exp(-(u - 1.7) / 1.5)) * (u < 12)
-        surut = np.where(u < 2.4, 0, np.minimum((u - 2.4) / 0.8, 1) * np.exp(-np.maximum(u - 3.2, 0) / 1.3)) * (u < 12)
-        a = desau(18, lambda q: lewat(90, 1500, 1)(q) * q**-0.45, 2)
-        b = desau(18, lambda q: lewat(900, 7000, 1)(q) * q**-0.3, 2)
-        o += k * (a / a.std() * datang + 0.3 * b / b.std() * surut)
-    putar("laut", o, 0.1, 112)
+
+
+def alam():
+    """What the coast itself sounds like, recorded: surf on sand, and the cicadas that start at dusk."""
+    o = saring(baca(693388, 2), lewat(45, 9000, 2))
+    putar("laut", jahit([rata(o[:, int(a * SR) : int((a + 8) * SR)], 3.0, 0.5) for a in (14.0, 27.5, 46.5)], 1.6), 0.1, 112)
+    # one of them close to the microphone. from the road they are farther off: duller, and they swell and sink
+    k = saring(baca(749659)[0], lewat(2600, 7600, 3))
+    y = jahit([rata(k[int(a * SR) : int((a + 6) * SR)], 0.4, 0.8) for a in (20.5, 57.0, 85.0)], 1.2)
+    putar("tonggeret", y * ayun(y.shape[1], 5, 0.45), 0.1, 64)
 
 
 # ---------- blows
@@ -348,22 +450,19 @@ def lalu():
     sekali("klakson_mobil", saring(klakson((412, 517), 0.75, 3600), puncak(2300, 0.8, 5)), 0.6, 0.02)
     sekali("klakson_motor", saring(klakson((468,), 0.42, 4200), puncak(2900, 0.6, 6)), 0.6, 0.02)
     sekali("klakson_truk", saring(klakson((233, 294, 349), 0.95, 2200), puncak(900, 0.9, 4)), 0.6, 0.02)
-    # a small motorbike: one bang in two turns, through a short exhaust. at 4800 rpm
-    n = 2 * SR
-    x = np.zeros(n)
-    siklus = 80
-    dentum = np.arange(int(0.03 * SR)) / SR
-    for i in range(siklus):
-        at = (i + 0.035 * dadu.standard_normal()) * n / siklus
-        a = 1 + 0.16 * dadu.standard_normal()
-        g = a * np.exp(-dentum / 0.0035) * np.sin(2 * np.pi * 168 * dentum) + 0.45 * a * np.exp(-dentum / 0.0016) * np.sin(2 * np.pi * 610 * dentum)
-        x[(int(at) + np.arange(len(g))) % n] += g + 0.1 * dadu.standard_normal(len(g)) * np.exp(-dentum / 0.004)
-    x = saring(x, lambda q: lewat(60, 4200, 2)(q) * puncak(330, 0.5, 6)(q) * puncak(1250, 0.5, 5)(q))
-    putar("motor", np.tanh(x / x.std() * 0.6), 0.14)
+    # a small motorbike: one cylinder that warms up at 2300 rpm, its bangs brought to 4800
+    x = saring(baca(516621)[0][33 * SR : 63 * SR], lewat(30, 9000, 2))
+    t, f = ikut(x, ([0, 30], [2290, 2290]), [1, 1.5, 2, 3, 3.5, 4], 0.05, 16384)
+    f = np.convolve(np.pad(f, 20, "edge"), np.hanning(41) / np.hanning(41).sum(), "same")[20:-20]
+    P = int(round(SR * 120 / 2290))
+    x = naik(rangkai([putaran(x, sudut(x, t, f, 2, 1.5), 0.2, 29.5, P)], 80, 6), 2.0, 0.0, 80)
+    x = saring(x, lambda q: lewat(70, 6500, 2)(q) * puncak(1250, 0.6, 3)(q))
+    putar("motor", np.tanh(x / x.std() * 0.4), 0.14)
     # a truck: the four cylinders of the recording an octave and a half lower, and the knock of diesel on every one. at 1500 rpm
     r = baca(401556)[0][4800:-6000]
     P = periode(r, 12.29)
     y = naik(cincin(r, P, 25), 2.0, 0.1, 25)
+    n = 2 * SR
     d = np.zeros(n)
     for i in range(100):
         at = int((i + 0.02 * dadu.standard_normal()) * n / 100)
@@ -372,11 +471,17 @@ def lalu():
     d = saring(d, lambda q: lewat(700, 4200, 2)(q) * puncak(1700, 0.6, 5)(q))
     y = saring(y, lewat(38, 1600, 1)) + 0.45 * d / d.std()
     putar("diesel", np.tanh(y / y.std() * 0.5), 0.14)
+    # the horn that trucks and buses here are proud of
+    sekali("telolet", saring(baca(371450)[0][int(0.35 * SR) : int(3.62 * SR)], lewat(200, 9000, 2)), 0.7, 0.08)
+    # a gear goes in, heard from outside
+    g = saring(baca(697835)[0], lewat(45, 2600, 2))
+    for q, (a, b) in zip("ab", ((2.45, 3.0), (6.55, 7.05))):
+        sekali(f"oper_{q}", g[int(a * SR) : int(b * SR)], 0.8, 0.12)
 
 
 if __name__ == "__main__":
     KELUAR.mkdir(parents=True, exist_ok=True)
-    for bagian in (mesin, ban, udara, benturan, kecil, lalu):
+    for bagian in (mesin, ban, udara, alam, benturan, kecil, lalu):
         dadu = np.random.default_rng(len(bagian.__name__) * 101)
         bagian()
     print("\n".join(f'    ("{k}", Putar({v})),' for k, v in panjang.items()))

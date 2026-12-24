@@ -603,12 +603,11 @@ impl Perender {
         } else {
             None
         };
-        say("Menyiapkan tampilan", false);
-        muat.mark("Menyiapkan tampilan");
+        muat.phase("Menyiapkan tampilan", DITATA);
         // all of it lies on the card now
         let (sun, sun_e, ns) = (w.sun, w.sunE, w.ns as f64);
         isi.buang();
-        let pipa = o.jadi().await?;
+        let pipa = o.jadi(|k| muat.sampai(mix(DITATA, DISIAPKAN, k))).await?;
         Ok(Perender {
             q,
             stats: Rc::default(),

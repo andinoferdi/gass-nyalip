@@ -189,4 +189,23 @@ Terlihat tetapi tidak dikerjakan:
 - 15 berkas di `credits.json` belum jelas asalnya (`sky.bin`, `sky.jpg`, `ta_*.webp`, `tn_*.jpg`, `waves.png`), dan Low Sun tidak punya berkas lisensi. Perlu dibereskan sebelum game diterbitkan.
 - Clippy bawaan memberi 29 galat dan 232 peringatan; clippy bukan bagian dari pemeriksaan proyek ini.
 
-NEXT ACTION: pemilik mencoba di ponsel sungguhan (merek dan peramban yang berkedip belum diketahui) dan mendengarkan suaranya, lalu memutuskan commit dan penghapusan tiga berkas uji.
+## Tampilan dan suara baru (24 Desember 2026, belum di-commit)
+
+Diminta pemilik: selama balapan tidak ada latar di belakang angka dan tombol, preload memakai gambar HD dari game sendiri, lalu suara dikerjakan ulang. Huruf Plus Jakarta Sans, putih dan satu merah. Grafik dunia dan cara main tidak diubah.
+
+Tampilan:
+
+- Preload: tiga gambar yang digambar oleh game ini sendiri (`public/muat`, 2560x1440, 1440x810 dan 1080x1920, AVIF), berganti tiap tujuh detik. Balok putih (pemain) menyalip balok merah (Supri) sesuai kemajuan sebenarnya (`web.rs`, `Muat::sampai`). Balapan mulai dari tombol Gas, Enter, tombol kemudi, atau tombol gamepad. Demo otomatis di belakang petunjuk tidak ada lagi.
+- Layar balap: posisi, jarak ke Supri, laju, arah angin (`papan.rs`), tulisan putih bertepi gelap langsung di atas gambar. Peta kecil (`peta.rs`), kompas pita, jam dan angka poin tetap dihapus dari layar; poin muncul sebentar setelah menyalip dan ada di layar hasil.
+- Putaran mesin adalah garis putih di bawah angka laju. Warna indikator mengikuti mobilnya: pemain putih, Supri merah (`--aku`, `--supri` di `globals.css`).
+- Jeda, hasil, kartu klip dan pedal juga tanpa kotak latar. Saat jeda, ukuran jendela yang berubah sekarang menggambar ulang.
+
+Suara:
+
+- `scripts/suara/olah.py` sekarang membuat 57 berkas. Mesin dipotong per siklus kerja dari dua rekaman CC0 (gas penuh di atas dyno, dan gas yang dilepas), disamakan putarannya, lalu disusun menjadi putaran tanpa sambungan.
+- `mesin.rs`: 11 rekaman per mobil, dicampur menurut putaran dan menurut gas, semuanya berputar serempak. Mobil Supri memakai enam rekaman bergas sendiri. Tanpa distorsi buatan seperti sebelumnya. Pindah gigi memutus gas dan berbunyi pelan.
+- Rekaman asli menggantikan bunyi buatan: ombak, tonggeret, motor, klakson telolet untuk truk. Bunyi obrolan warung, burung dan kerikil pantai yang dibuat dengan osilator dihapus.
+- `telinga.rs`: sambungan jalan berbunyi sampai garis akhir (dulu tabel Low Sun yang berhenti di sekitar 1,1 km).
+- Tes `tes/suara.rs` (8), dua di antaranya baru: rekaman mesin berputar serempak, sambungan jalan ada sampai akhir.
+
+NEXT ACTION: pemilik mendengarkan suaranya dan mencoba di ponsel sungguhan (merek dan peramban yang berkedip belum diketahui), lalu memutuskan commit dan penghapusan tiga berkas uji.

@@ -84,7 +84,7 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
     let k = Kartu::new(d);
 
     // ---------- everything on disk, and everything that is built
-    muat.phase("Membangun JLS Tulungono");
+    muat.phase("Membangun jalan", 0.0);
     let s_l = k.sampler(js!(magFilter: "linear", minFilter: "linear", mipmapFilter: "linear"));
     let pabrik = Rc::new(Pabrik::new(&k, &s_l, bc, mutu.paruh)?);
     // the world takes longest, so it starts at once. the others share what is left
@@ -173,9 +173,7 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
     let Ok([tree, tree_n, ground, ground_n, sky, cliff, cliff_n, prop, prop_n, art, kulit]) = <[GpuTexture; 11]>::try_from(pic) else {
         return Err(salah("the pictures are not there"));
     };
-    muat.quiet();
-    say("Menata lintasan", false);
-    muat.mark("Menata lintasan");
+    muat.phase("Menata lintasan", DIBANGUN);
     let (w, p) = buka::<(Dunia, Vec<(String, Letak)>)>(&world[0].to_vec());
     let store = |o: &Vec<Uint8Array>, i: usize| Gudang(o[i].clone());
     let isi = Isi {
@@ -200,7 +198,7 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
         l.set_size(tanya.num("w", 1920.0) as u32, tanya.num("h", 1080.0) as u32, tanya.num("scale", 1.0))?;
         let l = RefCell::new(l);
         game(Rc::new(move |f| f(&mut l.borrow_mut())), ts);
-        say("", false);
+        minggir();
         return Ok(());
     }
     let mut g = Ride::new(path);

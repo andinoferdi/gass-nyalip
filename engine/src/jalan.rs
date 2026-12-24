@@ -1,14 +1,14 @@
-//! Plays the ride on screen: keys, even frame pacing, the small display, starting over.
+//! Plays the ride on screen: keys, even frame pacing, the words that come and go, starting over.
 use crate::game::{Kejadian, Masukan, Ride, goal_for, goal_of, time_worth};
 use crate::js;
 use crate::klip::{Klip, clip};
 use crate::layar::Perender;
 use crate::math::*;
 use crate::mutu::{Mutu, PENUH, PONSEL};
+use crate::papan::{Papan, koma, selisih, waktu};
 use crate::pengemudi::autopilot;
-use crate::peta::Peta;
 use crate::suara::Sound;
-use crate::surya::{arah, matahari};
+use crate::surya::arah;
 use crate::web::{self, *};
 use crate::world::run;
 use js_sys::{Array, Function, Object};
@@ -20,7 +20,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{Blob, EventTarget, HtmlAnchorElement, HtmlButtonElement, HtmlElement, KeyboardEvent, MediaStream, PointerEvent, Url};
 
-/// A trace of the words in the middle is there all the time.
+/// A trace of the words at the top is there all the time.
 const TRACE: f64 = 0.006;
 const HDR_KEY: &str = "gass-nyalip-hdr";
 
@@ -53,7 +53,7 @@ fn body() -> HtmlElement {
     document().body().unwrap_throw()
 }
 
-/// What is kept in the browser: t the best time, p the most points, r the road the person is on, g the time Supri rides there, l how often he has won there, s the number the cars come from, d how far down somebody got who has never come to the end.
+/// What is kept in the browser: t the best time, p the most points, r the road the person is on, g the time Supri rides there, l how often he has won there, s the number the cars come from.
 struct Rekor {
     o: Object,
     key: String,
@@ -75,9 +75,6 @@ impl Rekor {
     fn put(&self, k: &str, v: f64) {
         web::set(&self.o, k, v);
     }
-    fn del(&self, k: &str) {
-        let _ = js_sys::Reflect::delete_property(&self.o, &k.into());
-    }
     /// Where that is not allowed it lasts until the page is closed, and a page that is steered from outside neither reads nor writes any of it.
     fn keep(&self) {
         if hands().is_none()
@@ -88,7 +85,7 @@ impl Rekor {
         }
     }
 }
-/// A word in the middle of the picture. firm: such a text stays its full time, and an ordinary one that comes meanwhile is refused. 1 waits its turn, 1.5 is a warning and waits half as long, 2 comes at once.
+/// A word at the top of the picture. firm: such a text stays its full time, and an ordinary one that comes meanwhile is refused. 1 waits its turn, 1.5 is a warning and waits half as long, 2 comes at once.
 struct Kata {
     at: f64,
     ms: f64,
@@ -140,29 +137,46 @@ enum Rekam {
     /// For browsers without an encoder that pages can use: the recorder they do have.
     Lama(JsValue),
 }
-/// The elements that the page has for the engine.
+/// The elements that the page has for the engine (game.tsx), besides the ones that are always on (papan.rs).
 struct Rupa {
-    veil: HtmlElement,
-    kmh: HtmlElement,
-    kompas: HtmlElement,
-    derajat: HtmlElement,
-    x: HtmlElement,
-    pts: HtmlElement,
-    sl: HtmlElement,
-    slm: HtmlElement,
-    clock: HtmlElement,
-    pop: HtmlElement,
-    end: HtmlElement,
-    tip: HtmlElement,
-    hx: HtmlElement,
-    card: HtmlElement,
-    cardt: HtmlElement,
-    save: HtmlButtonElement,
-    hold: HtmlElement,
-    fps: HtmlElement,
+    muat: HtmlElement,
+    gas: HtmlButtonElement,
+    tirai: HtmlElement,
+    kabar: HtmlElement,
+    /// The word itself, and what is said about it.
+    kata: [HtmlElement; 2],
+    ngepot: HtmlElement,
+    ngepot_isi: HtmlElement,
+    hasil: HtmlElement,
+    jeda: HtmlElement,
+    hdr: HtmlElement,
+    klip: HtmlElement,
+    klip_isi: HtmlElement,
+    simpan: HtmlButtonElement,
+    ukur: HtmlElement,
 }
-fn anak(e: &HtmlElement, last: bool) -> HtmlElement {
-    if last { e.last_element_child() } else { e.first_element_child() }.unwrap_throw().unchecked_into()
+impl Rupa {
+    fn baca() -> Rupa {
+        let kabar = el("kabar");
+        let kotak = kabar.first_element_child().unwrap_throw();
+        let kata = [kotak.first_element_child(), kotak.last_element_child()].map(|e| e.unwrap_throw().unchecked_into());
+        Rupa {
+            muat: el("muat"),
+            gas: el("gas").unchecked_into(),
+            tirai: el("tirai"),
+            kabar,
+            kata,
+            ngepot: el("ngepot"),
+            ngepot_isi: el("ngepot_isi"),
+            hasil: el("hasil"),
+            jeda: el("jeda"),
+            hdr: el("ada_hdr"),
+            klip: el("klip"),
+            klip_isi: el("klip_isi"),
+            simpan: el("simpan").unchecked_into(),
+            ukur: el("ukur"),
+        }
+    }
 }
 
 pub struct Main {
@@ -171,8 +185,8 @@ pub struct Main {
     pub l: Perender,
     pub g: Ride,
     snd: Sound,
-    map: Rc<RefCell<Peta>>,
     e: Rupa,
+    papan: Papan,
     ts: bool,
     // the size of the picture, and of the window it was made for
     rupa: [f64; 2],
@@ -252,6 +266,9 @@ pub struct Main {
     parts: String,
     load: Vec<f64>,
     risen: bool,
+    /// Everything is there, and the sheet waits for somebody to press Gas.
+    siap: bool,
+    /// The race is on.
     live: bool,
     born: f64,
     demos: usize,
@@ -264,8 +281,10 @@ type M = Rc<RefCell<Main>>;
 
 /// So long at least a crash is seen, in seconds: until then a thumb on the glass or the space bar is still driving, after that it asks for the next ride.
 const TONTON: f64 = 1.5;
+/// So long the road is seen after the line, before the result comes over it.
+const LEWAT_GARIS: f64 = 1.1;
 /// What a finger holds in each quarter of the screen, from the left: turn left, turn right, handbrake, brake.
-const PEDAL_JARI: [&str; 4] = ["tl", "tr", "ts", "tb"];
+const PEDAL_JARI: [&str; 4] = ["p_kiri", "p_kanan", "p_tangan", "p_rem"];
 fn key_of(code: &str) -> Option<&'static str> {
     Some(match code {
         "ArrowLeft" | "KeyA" => "l",
@@ -322,7 +341,7 @@ impl Main {
     }
     /// HDR: the sun and its glints brighter than white, on screens that can show it.
     fn lit(&mut self) -> bool {
-        self.e.hx.set_hidden(!self.l.bright(&self.tanya));
+        self.e.hdr.set_hidden(!self.l.bright(&self.tanya));
         self.l.light(self.hdr && self.filming.is_none(), &self.tanya)
     }
     fn draw(&mut self, dt: f64) {
@@ -353,6 +372,12 @@ impl Main {
         self.fade_to = 1.0;
     }
     fn take(&mut self, again: bool, k: &str) {
+        if !self.live {
+            if k == "s" && !again {
+                self.berangkat();
+            }
+            return;
+        }
         self.snd.wake();
         // only the space bar or a tap cuts a crash short
         if !again && self.g.crash > TONTON && k == "s" {
@@ -363,8 +388,6 @@ impl Main {
         }
         if !self.mine {
             self.mine = true;
-            class(&self.e.tip, "off", true);
-            class(&self.e.clock, "off", false);
             if self.g.s > run().start[0] + 85.0 || self.g.ride != self.road {
                 self.restart();
             } else {
@@ -376,10 +399,10 @@ impl Main {
     fn goal(&self) -> f64 {
         goal_of(self.top.get("g").unwrap_or(f64::NAN), self.top.get("l").unwrap_or(0.0))
     }
-    /// P or Escape holds the game, and any key goes on: a riding key rides at once, the others only let go.
+    /// P or Escape holds the game, and any key goes on: a riding key rides at once, the others do what they always do. Only the sound can be changed meanwhile.
     fn hold(&mut self, on: bool) {
         self.paused = on;
-        self.e.hold.set_hidden(!on);
+        self.e.jeda.set_hidden(!on);
         self.snd.rest(on);
     }
     fn free(&self) -> bool {
@@ -392,8 +415,23 @@ impl Main {
         let m = &mut *me.borrow_mut();
         let code = e.code();
         let k = key_of(&code);
+        if !m.live {
+            if m.siap && !e.repeat() && (k.is_some() || code == "Enter") {
+                e.prevent_default();
+                m.down.extend(k.map(String::from));
+                m.berangkat();
+            }
+            return;
+        }
         if m.paused {
-            if e.repeat() {
+            // the way to the two buttons
+            let button = document().active_element().is_some_and(|e| e.tag_name() == "BUTTON");
+            let press = matches!(code.as_str(), "Enter" | "NumpadEnter" | "Space");
+            if e.repeat() || matches!(code.as_str(), "Tab" | "ShiftLeft" | "ShiftRight") || button && press {
+                return;
+            }
+            if code == "KeyM" {
+                m.snd.mute();
                 return;
             }
             m.hold(false);
@@ -401,10 +439,11 @@ impl Main {
                 e.prevent_default();
                 m.down.insert(k.into());
                 m.take(true, k);
-            } else if code == "KeyR" {
-                m.restart();
+                return;
             }
-            return;
+            if press || matches!(code.as_str(), "KeyP" | "Escape") {
+                return;
+            }
         }
         if let Some(k) = k {
             e.prevent_default();
@@ -415,18 +454,18 @@ impl Main {
         if e.repeat() {
             return;
         }
-        let open = !m.e.fps.hidden();
+        let open = !m.e.ukur.hidden();
         match code.as_str() {
             "KeyR" => {
                 m.restart();
                 m.snd.wake();
             }
             "KeyH" => {
-                let _ = body().class_list().toggle("clean");
+                let _ = body().class_list().toggle("polos");
             }
             "KeyF" => {
                 m.tested = false;
-                m.e.fps.set_hidden(open);
+                m.e.ukur.set_hidden(open);
             }
             "KeyM" => {
                 m.snd.wake();
@@ -516,10 +555,10 @@ impl Main {
         let on = |k: &str| self.down.contains(k);
         let one = |b: bool| if b { 1.0 } else { 0.0 };
         let mut m = Masukan {
-            steer: one(on("r") || on("tr")) - one(on("l") || on("tl")),
+            steer: one(on("r") || on("p_kanan")) - one(on("l") || on("p_kiri")),
             gas: one(on("u")),
-            rem: one(on("b") || on("tb")),
-            tangan: one(on("s") || on("ts")),
+            rem: one(on("b") || on("p_rem")),
+            tangan: one(on("s") || on("p_tangan")),
         };
         if self.fingers && m.rem == 0.0 && m.tangan == 0.0 {
             m.gas = 1.0;
@@ -551,7 +590,7 @@ impl Main {
         m
     }
 
-    // ---------- the words in the middle. their layer is there all the time, at least a trace of it, and only its opacity changes with the pictures: an animation that ends, or a layer that comes and goes over an HDR canvas, cost one picture of 65 ms each time
+    // ---------- the words at the top. their layer is there all the time, at least a trace of it, and only its opacity changes with the pictures: an animation that ends, or a layer that comes and goes over an HDR canvas, cost one picture of 65 ms each time
     fn show(&mut self, now: f64) {
         if let Some(q) = self.queue.take_if(|q| now >= q.due) {
             self.pop(&q.a, &q.b, q.ms, 2.0);
@@ -561,14 +600,14 @@ impl Main {
         if k >= 1.0 {
             self.told = (format!("end of {}", self.told.0), now);
             self.word = None;
-            style(&self.e.pop, "opacity", &TRACE.to_string());
+            style(&self.e.kabar, "opacity", &TRACE.to_string());
             return;
         }
         let p = 1.0 - pow(1.0 - max(0.0, k), 1.7);
         let a = min(1.0, p / 0.12);
         let b = max(0.0, (p - 0.7) / 0.3);
-        style(&self.e.pop, "opacity", &clamp(a * (1.0 - b), TRACE, 0.996).to_string());
-        style(&self.e.pop, "transform", &format!("translateY({}px) scale({})", tetap(14.0 * (1.0 - a) - 12.0 * b, 2), tetap(0.9 + 0.1 * a, 4)));
+        style(&self.e.kabar, "opacity", &clamp(a * (1.0 - b), TRACE, 0.996).to_string());
+        style(&self.e.kabar, "transform", &format!("translateY({}px)", tetap(-18.0 * (1.0 - a), 2)));
     }
     fn pop(&mut self, a: &str, b: &str, ms: f64, firm: f64) {
         let n = kini();
@@ -592,8 +631,8 @@ impl Main {
         if self.silent {
             return;
         }
-        text(&anak(&self.e.pop, false), a);
-        text(&anak(&self.e.pop, true), b);
+        text(&self.e.kata[0], a);
+        text(&self.e.kata[1], b);
         self.word = Some(Kata { at: n, ms, firm });
         self.show(n);
     }
@@ -606,13 +645,11 @@ impl Main {
         self.word = None;
         self.queue = None;
         self.stays = 0.0;
-        style(&self.e.pop, "opacity", &TRACE.to_string());
+        style(&self.e.kabar, "opacity", &TRACE.to_string());
         self.panel = false;
-        class(&self.e.end, "off", true);
-        class(&body(), "over", false);
+        class(&self.e.hasil, "off", true);
+        class(&body(), "usai", false);
         self.whole = true;
-        text(&anak(&self.e.clock, true), &self.top.some("t").map_or(String::new(), |t| format!("rekor {}", tetap(t, 1))));
-        class(&self.e.clock, "off", !self.mine);
         if self.mine && self.rides > 0 {
             self.pop(if self.next { "Balapan berikutnya" } else { "Balapan ulang" }, "", 1300.0, 0.0);
         }
@@ -636,17 +673,13 @@ impl Main {
             self.g.ease();
         }
     }
-    /// Whether he was beaten and by how much, then the time, the points and one thing to tell others: the closest pass, or the top speed if no car came close.
+    /// Whether he was beaten, the time and by how much. Then in one line the points, one thing to tell others (the closest pass, or the top speed if no car came close) and the best time.
     fn finish(&mut self) {
         let g = &self.g;
         let t = g.done.unwrap_or(g.time);
-        let gap = g.mate_gap();
-        let first = gap.is_none_or(|d| d < 0.0);
-        let lead = match (&g.mate, gap) {
-            (Some(m), Some(d)) => d.abs() / max(if first { m.r.v } else { g.v }, 8.0),
-            _ => 0.0,
-        };
-        let sum = round(g.slides) + g.passes + time_worth(t) + if gap.is_some() && first { 500.0 } else { 0.0 };
+        let lawan = selisih(g);
+        let first = lawan.is_none_or(|l| l.0);
+        let sum = round(g.slides) + g.passes + time_worth(t) + if lawan.is_some() && first { 500.0 } else { 0.0 };
         let rec = self.mine && self.whole;
         let (old_t, old_p) = (self.top.get("t"), self.top.get("p"));
         let new_t = rec && old_t.is_none_or(|o| !(o <= t));
@@ -662,7 +695,6 @@ impl Main {
             if new_p {
                 self.top.put("p", sum);
             }
-            self.top.del("d");
             if first {
                 self.road += 1;
                 self.next = true;
@@ -671,44 +703,33 @@ impl Main {
                 self.top.put("l", self.top.get("l").unwrap_or(0.0) + 1.0);
             }
             self.top.keep();
-            self.map.borrow_mut().mark(0.0);
         }
-        let put = |k: &str, v: &str, w: &str, best: bool| {
-            text(&el(k), v);
-            let e = el(&format!("{k}_"));
-            text(&e, w);
-            class(&e, "new", best);
-        };
-        let with = gap.is_some();
         text(
-            &el("e_who"),
-            &match (with, first) {
-                (false, _) => format!("{} s", tetap(t, 1)),
-                (_, true) => "Kamu menang".into(),
-                _ => "Supri menang".into(),
+            &el("h_kata"),
+            match lawan {
+                None => "Sampai.",
+                Some((true, _)) => "Menang.",
+                _ => "Kalah.",
             },
         );
-        let by = if lead < 0.1 { tetap(max(0.01, lead), 2) } else { tetap(lead, 1) };
-        text(&el("e_by"), &if with { format!("selisih {by} s") } else { String::new() });
-        let word = match old_t.filter(|_| rec) {
-            None => "waktu".into(),
-            Some(_) if new_t => "rekor waktu".into(),
-            Some(o) => format!("waktu, rekor {}", tetap(o, 1)),
+        class(&self.e.hasil, "menang", first);
+        text(&el("h_waktu"), &waktu(t));
+        el("h_lawan").set_hidden(lawan.is_none());
+        let d = lawan.map_or(0.0, |l| l.1);
+        text(&el("h_selisih"), &format!("{} dtk", if d < 0.1 { koma(max(0.01, d), 2) } else { koma(d, 1) }));
+        text(&el("h_letak"), if first { "Di depan Supri" } else { "Di belakang Supri" });
+        let poin = match old_p.filter(|_| rec) {
+            Some(_) if new_p => "poin, rekor baru",
+            _ => "poin",
         };
-        put("e_t", &format!("{} s", tetap(t, 1)), &word, new_t && old_t.is_some());
-        let word = match old_p.filter(|_| rec) {
-            None => "poin".into(),
-            Some(_) if new_p => "rekor poin".into(),
-            Some(o) => format!("poin, rekor {}", num(o)),
+        let cerita = if cm <= 60.0 { format!("Paling mepet {cm} cm") } else { format!("Laju tertinggi {} km/jam", round(fast * 3.6)) };
+        let rekor = match old_t.filter(|_| rec) {
+            None => String::new(),
+            Some(_) if new_t => " Rekor waktu baru.".into(),
+            Some(o) => format!(" Rekor waktu {}.", waktu(o)),
         };
-        put("e_a", &num(sum), &word, new_p && old_p.is_some());
-        if cm <= 60.0 {
-            put("e_b", &format!("{cm} cm"), "jarak terdekat", false);
-        } else {
-            put("e_b", &format!("{} km/h", round(fast * 3.6)), "laju tertinggi", false);
-        }
-        text(&el("e_do"), if first && rec { "balapan berikutnya" } else { "balapan ulang" });
-        style(&el("e_go"), "visibility", if self.mine { "" } else { "hidden" });
+        text(&el("h_ket"), &format!("{} {poin}. {cerita}.{rekor}", num(sum)));
+        style(&el("lagi"), "visibility", if self.mine { "" } else { "hidden" });
     }
 
     // ---------- pacing: every picture is shown for the same number of screen refreshes. 60 a second when the slowest place allows it, else 40 on a 120 Hz screen, else 30
@@ -767,9 +788,26 @@ impl Main {
             }
         }
     }
-    /// The first second and a half is drawn behind the loading text, at the real pace, so that the graphics card is up to speed. Then the ride opens out of white.
+    /// The first second and a half is drawn behind the sheet, at the real pace, so that the graphics card is up to speed. Then the button comes up, and nothing is drawn until somebody presses it.
+    fn ready(&mut self) {
+        self.muat.phase("Siap jalan", 1.0);
+        self.siap = true;
+        class(&self.e.muat, "siap", true);
+        self.e.gas.set_disabled(false);
+    }
+    /// Somebody wants to drive.
+    fn berangkat(&mut self) {
+        if self.siap && !self.live {
+            self.snd.wake();
+            self.mine = true;
+            self.open();
+        }
+    }
+    /// The sheet goes aside, and the race is on.
     fn open(&mut self) {
-        self.muat.mark("done");
+        if !self.siap {
+            self.ready();
+        }
         self.live = true;
         self.begin();
         self.g.events.clear();
@@ -778,12 +816,10 @@ impl Main {
         self.last_near = -9.0;
         self.slow = 0.0;
         self.seen.clear();
-        self.fade = 1.0;
+        self.fade = 0.0;
         self.fade_to = 0.0;
-        say("", false);
-        if !self.mine {
-            class(&self.e.tip, "off", false);
-        }
+        let _ = self.e.gas.blur();
+        minggir();
     }
     fn happens(&mut self, q: Kejadian) {
         let live = self.live;
@@ -794,7 +830,9 @@ impl Main {
                 self.last_near = g.time;
                 let pts = g.near.map_or(0.0, |n| n.pts);
                 self.snd.horn(if q.u < g.u { -1.0 } else { 1.0 }, pts / 300.0, q.jenis);
-                self.pop(&format!("+{pts}"), if two { "Lolos di tengah" } else { "Nyalip tipis" }, 1300.0, 0.0);
+                let kata = if two { "Lewat di tengah" } else { "Nyalip tipis" };
+                let b = if self.g.chain > 1.0 { format!("{kata}, {} beruntun", self.g.chain) } else { kata.into() };
+                self.pop(&format!("+{pts}"), &b, 1300.0, 0.0);
             }
             Kejadian::Mate(pts) => {
                 if self.mine {
@@ -810,7 +848,7 @@ impl Main {
             }
             Kejadian::Clear(what, pts) => {
                 if self.mine {
-                    let b = if what == crate::game::Acara::Works { "Lolos dari perbaikan jalan" } else { "Lolos dari longsoran" };
+                    let b = if what == crate::game::Acara::Works { "Lewat perbaikan jalan" } else { "Lolos dari longsoran" };
                     self.pop(&format!("+{pts}"), b, 1300.0, 0.0);
                 }
             }
@@ -827,37 +865,33 @@ impl Main {
         let g = &self.g;
         let Some(f) = &g.fall else { return };
         self.hurry = false;
-        let start = run().start[0];
-        let far = min(g.s, run().finish) - start;
-        if self.mine && self.whole && self.top.get("t").is_none() && self.top.get("d").is_none_or(|d| !(d >= far)) {
-            self.top.put("d", far);
-            self.top.keep();
-            self.map.borrow_mut().mark(start + far);
-        }
         // what he fell over. until the first ride to the end, a fall off the road says what to do about it
         let learn = match g.why() {
-            "fast" if self.mine && self.downs == 0 => Some("terlalu cepat, rem lebih awal"),
-            "cut" if self.mine && self.downs == 0 => Some("terlalu mepet saat menikung"),
+            "fast" if self.mine && self.downs == 0 => Some(["Terlalu cepat", "Rem lebih awal. "]),
+            "cut" if self.mine && self.downs == 0 => Some(["Terlalu mepet", "Ambil tikungan lebih lebar. "]),
             _ => None,
         };
-        let why = learn.unwrap_or(if f.by.is_some() {
-            "menabrak mobil"
-        } else if f.rock.is_some() {
-            "menabrak batu"
-        } else {
-            match f.apa {
-                "supri" => "menabrak Supri",
-                "tepi" => "menabrak pembatas jalan",
-                _ => "jatuh dari jalan",
-            }
-        });
+        let [why, learn] = learn.unwrap_or([
+            if f.by.is_some() {
+                "Menabrak mobil"
+            } else if f.rock.is_some() {
+                "Menabrak batu"
+            } else {
+                match f.apa {
+                    "supri" => "Menabrak Supri",
+                    "tepi" => "Menabrak pembatas",
+                    _ => "Keluar jalan",
+                }
+            },
+            "",
+        ]);
         let new = self.mine && self.rides < 4;
         let again = match (new, self.fingers) {
             (false, _) => "",
-            (_, true) => "\nKetuk untuk ulang",
-            _ => "\nTekan spasi untuk ulang",
+            (_, true) => "Ketuk untuk ulang",
+            _ => "Spasi untuk ulang",
         };
-        self.pop("Celaka!", &format!("{why}{again}"), if new { 2600.0 } else { 1900.0 }, 2.0);
+        self.pop(why, format!("{learn}{again}").trim_end(), if new { 2600.0 } else { 1900.0 }, 2.0);
         if self.mine {
             self.rides += 1;
         }
@@ -876,14 +910,14 @@ impl Main {
             if f || self.own.gas > 0.5 {
                 self.gased = true;
             } else if self.past(run().tips[0]) {
-                self.pop("Tahan ↑", "untuk gas", 1300.0, 0.0);
+                self.pop("Tahan panah atas", "untuk gas", 1300.0, 0.0);
             }
         }
         if !self.braked && !crash {
             if self.own.rem > 0.5 || self.own.tangan > 0.5 {
                 self.braked = true;
             } else if self.past(run().tips[1]) {
-                self.pop(if f { "Rem di kanan" } else { "Tahan ↓" }, if f { "gas jalan sendiri" } else { "untuk mengerem, spasi untuk rem tangan" }, 1600.0, 0.0);
+                self.pop(if f { "Rem di kanan" } else { "Tahan panah bawah" }, if f { "gas jalan sendiri" } else { "untuk mengerem, spasi untuk rem tangan" }, 1600.0, 0.0);
             }
         }
         // sharp bends, until they are round them, and too fast for them
@@ -899,7 +933,7 @@ impl Main {
                     self.bends[i].1 = false;
                 }
             } else if new && self.past(at) && self.g.v > v {
-                self.pop("Tikungan tajam", if f { "tahan rem di kanan" } else { "tahan ↓ untuk mengerem" }, 1700.0, 1.0);
+                self.pop("Tikungan tajam", if f { "tahan rem di kanan" } else { "tahan panah bawah untuk mengerem" }, 1700.0, 1.0);
             }
         }
     }
@@ -913,9 +947,18 @@ impl Main {
         m.last_draw = now;
         m.show(now);
         if !m.live {
+            if m.siap {
+                m.input();
+                return;
+            }
             m.born += min(real, 0.5);
             if m.born > 1.5 {
-                m.open();
+                if hands().is_some() {
+                    m.open();
+                } else {
+                    m.ready();
+                    return;
+                }
             }
         }
         if (real > 0.25 && !m.tanya.has("slow")) || m.paused || m.testing || m.prep || document().hidden() {
@@ -951,7 +994,7 @@ impl Main {
                 m.slow = 0.0;
             }
         }
-        // the end of a ride: the world slows down while he rolls on into the sun, and the time and the points stand over it until a key starts the next one
+        // the end of a ride: the world slows down while he rolls on into the sun, then the result comes over it and stays until a key starts the next one
         let calm = if m.ended > 0.0 { (1.0 - 0.76 * sst(0.0, 0.9, m.ended)) * clamp((run().stop - m.g.s) / 14.0, 0.0, 1.0) } else { 1.0 };
         let n = max(1.0, (dt * 120.0 - 0.01).ceil());
         let h = (dt / n) * calm;
@@ -980,10 +1023,10 @@ impl Main {
         m.hints();
         m.seen_at = m.g.s;
         if m.ended > 0.0 {
-            if !m.panel && m.ended > 0.35 {
+            if !m.panel && m.ended > LEWAT_GARIS {
                 m.panel = true;
-                class(&m.e.end, "off", false);
-                class(&body(), "over", true);
+                class(&m.e.hasil, "off", false);
+                class(&body(), "usai", true);
             }
             if m.filming.is_some() {
                 if m.ended > 3.2 {
@@ -1016,11 +1059,10 @@ impl Main {
                 m.slow = 0.0;
             }
         }
-        style(&m.e.veil, "opacity", &if m.fade < 0.004 { 0.0 } else { m.fade }.to_string());
+        style(&m.e.tirai, "opacity", &if m.fade < 0.004 { 0.0 } else { m.fade }.to_string());
         let v = m.g.view();
-        // the compass shows which way the picture looks, so its little sun stands above the real one
         m.look = arah(v.c.f[0], v.c.f[1]);
-        style(&m.e.kompas, "--h", &tetap(m.look, 2));
+        m.papan.gerak(&m.g);
         let ridden = kini() - begun;
         let t = m.g.time;
         let mata = [v.c.c, v.c.f];
@@ -1033,9 +1075,6 @@ impl Main {
             web_sys::console::error_1(&e);
         }
         m.snd.set(&mut m.g, mata, dt, calm);
-        if m.g.crash == 0.0 && m.ended == 0.0 {
-            m.map.borrow_mut().set(&m.g);
-        }
         m.work = kini() - begun;
         if m.work > 30.0 {
             let sp = m.l.stats.borrow().split;
@@ -1051,9 +1090,6 @@ impl Main {
             );
         }
         m.shown += 1;
-        if m.shown % 3 == 0 && m.mine && m.g.crash == 0.0 && m.ended == 0.0 {
-            text(&anak(&m.e.clock, false), &tetap(max(0.0, m.g.time), 1));
-        }
         if m.shown % 6 == 0 {
             m.numbers(now);
         }
@@ -1061,27 +1097,21 @@ impl Main {
     /// The numbers on the picture.
     fn numbers(&mut self, now: f64) {
         let (g, e) = (&self.g, &self.e);
-        text(&e.kmh, &round(g.v * 3.6).to_string());
-        text(&e.derajat, &format!("{}°", round(self.look) % 360.0));
-        text(&e.pts, &num(g.score));
-        let n = if g.crash != 0.0 || self.ended > 0.0 { 0.0 } else { g.chain };
-        text(&e.x, &if n > 1.0 { format!("x{n}") } else { String::new() });
-        style(&e.x, "opacity", &if n > 1.0 { clamp((4.5 - (g.time - g.chain_t)) / 1.2, 0.25, 1.0) } else { 0.0 }.to_string());
+        self.papan.tulis(g, self.look);
         // while he slides it counts up. what it came to stays for a second and a bit after the car is straight again
         let on = g.slide_run > 0.0;
         let run = if on { Some([g.slide_run, g.run_pts]) } else { g.last_run };
         if on {
             self.slide_at = now;
         }
-        style(&e.sl, "opacity", if run.is_some_and(|r| r[0] > 3.0) && now - self.slide_at < 1300.0 { "1" } else { "0" });
-        class(&e.sl, "sum", !on);
+        style(&e.ngepot, "opacity", if run.is_some_and(|r| r[0] > 3.0) && now - self.slide_at < 1300.0 { "1" } else { "0" });
         if let Some(r) = run {
-            let more = if r[1] >= 10.0 { format!("  +{}", num(r[1])) } else { String::new() };
-            text(&e.slm, &format!("{} m{more}", tetap(r[0], 0)));
+            let more = if r[1] >= 10.0 { format!(", +{}", num(r[1])) } else { String::new() };
+            text(&e.ngepot_isi, &format!("Ngepot {} m{more}", tetap(r[0], 0)));
         }
-        if !e.fps.hidden() && !self.tested {
+        if !e.ukur.hidden() && !self.tested {
             let on = self.l.light(self.hdr && self.filming.is_none(), &self.tanya);
-            text(&self.e.fps, &self.report(on));
+            text(&self.e.ukur, &self.report(on));
         }
     }
     /// What the F key shows.
@@ -1130,14 +1160,14 @@ impl Main {
             Some(Rekam::Klip(k)) => {
                 let sec = k.seconds();
                 m.filmed();
-                text(&m.e.cardt, "Menyusun klip");
-                m.e.save.set_disabled(true);
-                m.e.card.set_hidden(false);
+                text(&m.e.klip_isi, "Menyusun klip");
+                m.e.simpan.set_disabled(true);
+                m.e.klip.set_hidden(false);
                 let me = me.clone();
                 spawn_local(async move {
                     match k.stop().await {
                         Ok(b) => Main::offer(&me, b, "mp4", sec),
-                        Err(e) => text(&me.borrow().e.cardt, &format!("Perekaman gagal. {}", pesan(&e))),
+                        Err(e) => text(&me.borrow().e.klip_isi, &format!("Perekaman gagal. {}", pesan(&e))),
                     }
                 });
             }
@@ -1161,10 +1191,10 @@ impl Main {
                 m.fade_to = 0.0;
                 m.last_near = -9.0;
                 m.fresh();
-                m.e.card.set_hidden(false);
-                text(&m.e.cardt, "Menyiapkan rekaman");
-                m.e.save.set_disabled(true);
-                text(&m.e.save, "Simpan");
+                m.e.klip.set_hidden(false);
+                text(&m.e.klip_isi, "Menyiapkan rekaman");
+                m.e.simpan.set_disabled(true);
+                text(&m.e.simpan, "Simpan");
                 let au = m.snd.stream();
                 spawn_local(roll(me.clone(), au));
             }
@@ -1184,11 +1214,11 @@ impl Main {
     fn offer(me: &M, b: Blob, ext: &'static str, sec: f64) {
         web::set(&js_sys::global(), "CLIP", &b);
         let mut m = me.borrow_mut();
-        text(&m.e.cardt, &format!("Klip siap · {} detik, {} MB", tetap(sec, 0), round(b.size() / 1e6)));
-        text(&m.e.save, "Simpan");
-        m.e.save.set_disabled(false);
-        m.e.card.set_hidden(false);
-        let (dl, card, btn) = (m.dl.clone(), m.e.card.clone(), m.e.save.clone());
+        text(&m.e.klip_isi, &format!("Klip siap, {} detik, {} MB", tetap(sec, 0), round(b.size() / 1e6)));
+        text(&m.e.simpan, "Simpan");
+        m.e.simpan.set_disabled(false);
+        m.e.klip.set_hidden(false);
+        let (dl, card, btn) = (m.dl.clone(), m.e.klip.clone(), m.e.simpan.clone());
         let f = Closure::<dyn FnMut()>::new(move || {
             let at: String = js_sys::Date::new_0().to_iso_string().into();
             let at: String = at[..16].chars().filter(|c| !matches!(c, '-' | ':' | 'T')).collect();
@@ -1225,7 +1255,7 @@ impl Main {
                 }
             });
         });
-        m.e.save.set_onclick(Some(f.as_ref().unchecked_ref()));
+        m.e.simpan.set_onclick(Some(f.as_ref().unchecked_ref()));
         m.save = Some(f);
     }
     /// Begins to draw on at the real pace after something else had the picture.
@@ -1258,6 +1288,7 @@ async fn time(me: &M, s0: f64) -> f64 {
     let n = if warm { 9 } else { 1 };
     me.borrow_mut().go(n);
     card_done(me).await;
+    me.borrow().muat.langkah();
     (kini() - t0) / n as f64
 }
 /// Other programs and a chip that has not sped up yet only ever make a place look slower than it is, so the slowest one is timed again until it stops getting faster, and its best time counts.
@@ -1322,7 +1353,7 @@ async fn test(me: M) {
             return;
         }
         m.testing = true;
-        m.e.fps.set_hidden(false);
+        m.e.ukur.set_hidden(false);
     }
     let places = run().test;
     let mut rows: Vec<String> = vec![];
@@ -1331,7 +1362,7 @@ async fn test(me: M) {
         let mut l = vec!["Speed test, 1920 x 1080 window, ms a frame".to_string(), format!("drawn at  {head}   worst  even rate")];
         l.extend(rows.iter().cloned());
         l.push(t.into());
-        text(&me.borrow().e.fps, &l.join("\n"));
+        text(&me.borrow().e.ukur, &l.join("\n"));
     };
     show(&rows, "running");
     for k in [0.6, 0.75, 0.85, 1.0] {
@@ -1388,7 +1419,7 @@ async fn roll(me: M, au: Option<MediaStream>) {
             let m = &mut *me.borrow_mut();
             m.filmed();
             m.prep = false;
-            text(&m.e.cardt, "Peramban ini tidak mendukung perekaman");
+            text(&m.e.klip_isi, "Peramban ini tidak bisa merekam");
             return;
         }
     }
@@ -1428,7 +1459,7 @@ async fn roll(me: M, au: Option<MediaStream>) {
     m.resume();
     m.rolled = m.last;
     m.prep = false;
-    text(&m.e.cardt, "Merekam · Tekan C untuk berhenti");
+    text(&m.e.klip_isi, "Merekam. Tekan C untuk berhenti");
 }
 async fn recorder(me: &M, au: Option<&MediaStream>) -> Hasil<Option<JsValue>> {
     let kind = global("MediaRecorder");
@@ -1513,30 +1544,10 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
     };
     let way = Cara { scale, cost: 0.0, out };
     let force = tanya.num("fps", 0.0);
-    style(&el("kompas"), "--s", &tetap(matahari()[0], 1));
     let me: M = Rc::new(RefCell::new(Main {
         snd: Sound::default(),
-        map: Rc::new(RefCell::new(Peta::new(el("map"), g.path.clone())?)),
-        e: Rupa {
-            veil: el("veil"),
-            kmh: el("kmh"),
-            kompas: el("kompas"),
-            derajat: el("derajat"),
-            x: el("x"),
-            pts: el("pts"),
-            sl: el("sl"),
-            slm: el("slm"),
-            clock: el("clock"),
-            pop: el("pop"),
-            end: el("end"),
-            tip: el("tip"),
-            hx: el("hx"),
-            card: el("card"),
-            cardt: el("cardt"),
-            save: el("save").unchecked_into(),
-            hold: el("hold"),
-            fps: el("fps"),
-        },
+        e: Rupa::baca(),
+        papan: Papan::baca(),
         ts,
         rupa: [0.0; 2],
         force,
@@ -1602,6 +1613,7 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         parts: String::new(),
         load: vec![],
         risen: false,
+        siap: false,
         live: tanya.has("slow"),
         born: 0.0,
         demos: 1,
@@ -1630,10 +1642,9 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         });
     }
     {
-        let (me, map) = (me.clone(), me.borrow().map.clone());
+        let me = me.clone();
         let turn = Rc::new(Cell::new(0));
         dengar(&window(), "resize", move |_: JsValue| {
-            let _ = map.borrow_mut().fit();
             // on a phone the address bar slides in and out and changes the height a little. making every picture anew for that flickers and takes memory twice over, so the page crops this one meanwhile
             if me.try_borrow().is_ok_and(|m| m.l.mutu.nama == PONSEL.nama && m.nyaris_sama()) {
                 return;
@@ -1643,9 +1654,20 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
             spawn_local(async move {
                 jeda(180).await;
                 if turn.get() == mine {
-                    let m = &mut *me.borrow_mut();
-                    m.fit();
-                    m.l.cut();
+                    {
+                        let m = &mut *me.borrow_mut();
+                        m.fit();
+                        m.l.cut();
+                    }
+                    // a game that is held draws nothing by itself, and the old picture would stay, stretched to the new shape
+                    for _ in 0..8 {
+                        gambar_berikut().await;
+                        let m = &mut *me.borrow_mut();
+                        if !m.paused || turn.get() != mine {
+                            break;
+                        }
+                        m.draw(0.0);
+                    }
                 }
             });
         });
@@ -1680,8 +1702,8 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
             me.borrow_mut().period = d[t.len() >> 2] / 1000.0;
         }
     }
-    say("Memanaskan mesin", false);
-    muat.mark("Memanaskan mesin");
+    muat.phase("Memanaskan mesin", DISIAPKAN);
+    muat.tiap.set((0.97 - DISIAPKAN) / (run().places.len() + run().survey.len() + 5) as f64);
     let warm = me.borrow().warm;
     // one place first: a card that needs that long for it gets less to draw, before all the others are gone through
     if warm != 0 && !tanya.on("mutu") {
@@ -1704,6 +1726,7 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
             m.go(warm);
         }
         card_done(&me).await;
+        muat.langkah();
     }
     // then time each place with nothing in the way: the slowest one decides how many pictures a second to promise
     let mut cost = survey(&me).await;
@@ -1756,9 +1779,6 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
     listen(&me);
     {
         let m = &mut *me.borrow_mut();
-        if let Some(d) = m.top.some("d").filter(|_| m.top.get("t").is_none()) {
-            m.map.borrow_mut().mark(run().start[0] + d);
-        }
         // the road is kept too, with the number its cars come from
         m.road = m.top.some("r").map_or(if m.top.some("t").is_some() { 2 } else { 1 }, |r| r as usize);
         if !tanya.has("slow") {
@@ -1823,7 +1843,15 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
 fn across(e: &PointerEvent) -> f64 {
     e.client_x() as f64 / window().inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1.0)
 }
-/// Keys, gamepad, touch.
+/// Whether a button was pressed with a finger. Then the car drives by itself (input).
+fn jari(e: &JsValue) -> bool {
+    match web::get(e, "pointerType").as_string().as_deref() {
+        Some("touch" | "pen") => true,
+        Some("mouse") => false,
+        _ => window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|q| q.matches()),
+    }
+}
+/// Keys, gamepad, touch, buttons.
 fn listen(me: &M) {
     let on = |to: &EventTarget, what: &str, f: fn(&M, JsValue)| {
         let me = me.clone();
@@ -1878,7 +1906,24 @@ fn listen(me: &M) {
             m.touch();
         });
     }
-    on(&el("shut"), "click", |me, _| me.borrow().e.card.set_hidden(true));
+    on(&el("tutup"), "click", |me, _| me.borrow().e.klip.set_hidden(true));
+    on(&el("gas"), "click", |me, e| {
+        let m = &mut *me.borrow_mut();
+        m.fingers |= jari(&e);
+        m.berangkat();
+    });
+    on(&el("lagi"), "click", |me, _| {
+        let m = &mut *me.borrow_mut();
+        if m.ended > 0.0 {
+            m.restart();
+        }
+    });
+    on(&el("lanjut"), "click", |me, _| me.borrow_mut().hold(false));
+    on(&el("ulang"), "click", |me, _| {
+        let m = &mut *me.borrow_mut();
+        m.hold(false);
+        m.restart();
+    });
 }
 
 // ---------- window.RIDE: what a test can see and set

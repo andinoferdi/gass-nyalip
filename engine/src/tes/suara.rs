@@ -1,11 +1,12 @@
 //! What is heard, without a browser: which recordings of the engine play, when tyres sing, what of a crash comes through.
 use crate::game::Ride;
 use crate::kendali::{Badan, KELUARGA, MERAH};
-use crate::suara::mesin::campur;
-use crate::suara::rekaman::BERKAS;
-use crate::suara::telinga::{Apa, Ban, Bunyi, Telinga, akhir, ban, letak};
+use crate::suara::mesin::{Knalpot, LAJU, SIKLUS, campur};
+use crate::suara::rekaman::{BERKAS, Cara};
+use crate::suara::telinga::{Apa, Ban, Bunyi, Telinga, akhir, ban, letak, marks};
 use crate::tes::balapan::{berdua, kejar, road, tabrak};
 use crate::tes::celaka::tiang;
+use crate::world::run;
 
 #[test]
 fn every_sound_is_there_and_none_is_left_over() {
@@ -18,17 +19,40 @@ fn every_sound_is_there_and_none_is_left_over() {
 }
 #[test]
 fn the_engine_climbs_without_a_hole_between_two_recordings() {
-    for rpm in (500..=6800).step_by(20) {
-        let w = campur(rpm as f64);
-        let n: f64 = w.iter().sum();
-        assert!((1.0..1.16).contains(&n) && w.iter().filter(|x| **x > 0.0).count() <= 2, "{rpm}: {w:?}");
-        // the pitch is never bent further than a third or so
-        let q = [800.0, 1440.0, 2040.0, 2520.0, 3600.0, 4800.0, 6240.0];
-        for (w, r) in w.iter().zip(q) {
-            assert!(*w < 0.5 || rpm < 800 || (0.7..1.42).contains(&(rpm as f64 / r)), "{rpm} played from {r}");
+    for beban in [0.0, 0.3, 0.7, 1.0] {
+        for rpm in (500..=6800).step_by(20) {
+            let w = campur(rpm as f64, beban);
+            let kuat = w.iter().map(|x| x * x).sum::<f64>().sqrt();
+            assert!((0.79..1.16).contains(&kuat) && w.iter().filter(|x| **x > 0.0).count() <= 4, "{rpm} {beban}: {w:?}");
+            // the pitch of what carries is never bent further than by half
+            for (w, r) in w.iter().zip(LAJU) {
+                assert!(*w < 0.71 || rpm < 820 || (0.7..1.64).contains(&(rpm as f64 / r)), "{rpm} played from {r}");
+            }
         }
     }
-    assert!(campur(MERAH)[6] > 0.99);
+    // the red line under load, and what is left of it once the pedal is let go
+    assert!(campur(MERAH, 1.0)[10] > 0.99 && campur(MERAH, 0.0)[4] > 0.99);
+}
+#[test]
+fn the_recordings_of_an_engine_run_in_step() {
+    for k in [Knalpot::Keluarga, Knalpot::Supri] {
+        let l: Vec<_> = k.nama().collect();
+        assert_eq!(l.len(), LAJU.len());
+        for ((nama, siklus), laju) in l.into_iter().zip(SIKLUS).zip(LAJU) {
+            let Some((_, Cara::Putar(n))) = BERKAS.iter().find(|b| b.0 == nama) else { panic!("{nama} is no loop") };
+            let rpm = siklus * 120.0 * 48000.0 / *n as f64;
+            assert!((rpm / laju - 1.0).abs() < 1e-3, "{nama}: {rpm} instead of {laju}");
+        }
+    }
+}
+#[test]
+fn the_road_has_joints_to_its_end() {
+    let l = marks();
+    let jauh = run().finish;
+    for s in (0..jauh as usize - 100).step_by(100) {
+        let ada = l.iter().filter(|q| q[0] >= s as f64 && q[0] < s as f64 + 100.0 && q[3] > 0.2).count();
+        assert!((1..=30).contains(&ada), "{ada} between {s} and {}", s + 100);
+    }
 }
 fn pada(v: f64, ubah: impl Fn(&mut Ride)) -> Ban {
     let mut g = Ride::alone(road(), false);

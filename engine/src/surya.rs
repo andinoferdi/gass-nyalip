@@ -1,5 +1,6 @@
 //! Where the sun stands, and which way anything points on the real map. The place, the day and the time below settle it: the light, the shadows and the picture of the sky all have the sun in this
-//! one direction, and the compass on the page is read from the same map.
+//! one direction, and the letters beside the speed are read from the same map.
+#[cfg(test)]
 use crate::build::glow::SUN;
 use crate::jls_data::TURN;
 use crate::math::*;
@@ -20,6 +21,7 @@ pub fn arah(x: f64, y: f64) -> f64 {
     ((d % 360.0) + 360.0) % 360.0
 }
 /// Where the sun of this world stands: its bearing and its height, in degrees.
+#[cfg(test)]
 pub fn matahari() -> [f64; 2] {
     [arah(SUN[0], SUN[1]), asin(SUN[2]) * 180.0 / PI]
 }

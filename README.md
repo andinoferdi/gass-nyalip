@@ -30,7 +30,9 @@ You don't need Rust for this: the compiled engine is in the repository under
 `src/engine/pkg`. That is also why Vercel can build the project as it is, with
 the default settings for Next.js.
 
-The game builds the world in workers when the page opens. First load time depends on the device.
+The game builds the world in workers when the page opens. First load time depends
+on the device: the red bar shows how much is done. The race starts with the Gas
+button, Enter or any driving key.
 
 ## Controls
 
@@ -78,7 +80,7 @@ need Rust.
 | -------------------- | --------------------------------------------------------------------------------------------------- |
 | `src/app`            | the page, the texts over the picture, the styles                                                    |
 | `src/engine`         | `start.ts` loads the compiled engine, `worker.ts` runs it in a worker, `pkg` is the compiled engine |
-| `engine/src`         | the game: road, ride, traffic, rival, camera, sound, on-screen numbers, clips and renderer          |
+| `engine/src`         | the game: road, ride, traffic, rival, camera, sound, on-screen numbers (`papan.rs`), clips and renderer          |
 | `engine/src/build`   | the code that makes most shapes: traffic, cliffs, rocks, plants, poles, signs, land                 |
 | `engine/src/shader`  | the WGSL shaders                                                                                    |
 | `engine/src/tes`     | the tests of the ride and the shapes                                                                |
@@ -112,13 +114,20 @@ ASET_MAKEHUMAN=<folder of the assets> blender -b -P scripts/orang/kemas.py
 
 ### The sounds
 
-`scripts/suara/olah.py` makes all 43 sound files. It needs numpy, ffmpeg and a
+`scripts/suara/olah.py` makes all 57 sound files. It needs numpy, ffmpeg and a
 folder with these CC0 recordings from [Freesound](https://freesound.org), each
 as `<number>.mp3` (the preview files were used):
 
 | Recordings                             | By             | Used for                              |
 | -------------------------------------- | -------------- | ------------------------------------- |
-| 401551, 401552, 401555, 401556, 401557 | GiocoSound     | the engine at seven speeds, its stop  |
+| 183654                                 | dezoris        | both engines under load               |
+| 522221                                 | Nox_Sound      | an engine idling and let go           |
+| 697835                                 | conicity       | a gear that goes in                   |
+| 401556, 401557                         | GiocoSound     | a truck, an engine that stops         |
+| 516621                                 | chromakei      | motorbikes                            |
+| 371450                                 | redafs         | the telolet horn of trucks            |
+| 693388                                 | derjuli        | the surf                              |
+| 749659                                 | gnfritz        | cicadas                               |
 | 335482                                 | AugustSandberg | the drumming of the body              |
 | 71738, 71741                           | audible-edge   | tyres that slide                      |
 | 737192                                 | Sadiquecat     | somebody else who brakes hard         |
@@ -135,10 +144,11 @@ as `<number>.mp3` (the preview files were used):
 python scripts/suara/olah.py <folder of the recordings> public/drive
 ```
 
-The script computes the rest from noise and sines: tyre hiss, wind, surf, joints
-in the road, cones, wings, horns and the motorbikes. Insects, birdsong, the
-fishing boat, the rolling stones and distant talk are made with Web Audio while
-the game runs.
+The engine recordings are cut into working cycles, brought to one speed and laid
+in rings, so that `engine/src/suara/mesin.rs` can cross-fade them in step: by
+engine speed, and by how far the throttle is open. The script computes the rest
+from noise and sines: tyre hiss, wind, joints in the road, cones, wings and the
+horns of cars and motorbikes. Nothing is synthesised while the game runs.
 
 ## Where it comes from
 
