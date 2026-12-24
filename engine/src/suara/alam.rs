@@ -1,5 +1,4 @@
 //! Distant sounds on JLS Tulungono. Generated once, on audio unlock. Each loop starts and ends in silence and shares the game's master and ducking buses.
-use super::Putar;
 use super::alat::*;
 use crate::game::Ride;
 use crate::math::*;
@@ -119,15 +118,13 @@ pub struct Alam {
     voices: Lapis,
     fishing: Lapis,
     stones: Lapis,
-    spray: Option<Putar>,
     bike: AudioParam,
     level: AudioParam,
     side: AudioParam,
     reflection: AudioParam,
 }
 impl Alam {
-    /// spray: the wind, played round and round into a filter that leaves the hiss.
-    pub fn new(a: &Alat, bed: &AudioNode, motor: &AudioNode, spray: Option<Putar>) -> Alam {
+    pub fn new(a: &Alat, bed: &AudioNode, motor: &AudioNode) -> Alam {
         let layer = |seconds: f64, fill: fn(&mut Pita), pan: f64| {
             let (src, gain, p) = (a.source(), a.gain(0.0), a.pan());
             src.set_buffer(Some(&field(a, seconds, fill)));
@@ -150,7 +147,6 @@ impl Alam {
             voices: layer(6.0, warung, 0.48),
             fishing: layer(7.0, outboard, -0.71),
             stones: layer(8.0, pebbles, -0.64),
-            spray,
             bike: bike.frequency(),
             level: level.gain(),
             side: side.pan(),
@@ -158,14 +154,13 @@ impl Alam {
             a: a.clone(),
         }
     }
-    /// speed: 0 to 1.2 of what the car can do. Gives back how near the shore is.
-    pub fn set(&self, g: &Ride, speed: f64, slow: f64) -> f64 {
+    /// Gives back how near the shore is.
+    pub fn set(&self, g: &Ride, slow: f64) -> f64 {
         let t = self.a.t();
-        let (s, u) = (g.s, g.u);
+        let s = g.s;
         let q = soundscape(s);
         ke(&self.fishing.level, 0.18 * q.landing, t, 0.24);
         ke(&self.stones.level, 0.42 * q.stones, t, 0.19);
-        let edge = sst(1.65, 3.52, u.abs() + 0.76) * sst(4.65, 3.8, u.abs());
         ke(&self.cicadas.level, 0.105 * (1.0 - 0.85 * q.shore) * (1.0 - 0.62 * q.cliff), t, 0.34);
         ke(&self.voices.level, 0.26 * sst(41.0, 5.0, q.distance), t, 0.12);
         let at = q.bike_at;
@@ -173,10 +168,6 @@ impl Alam {
         ke(&self.bike, (42.0 - 8.0 * tanh(at) + 2.0 * sin(s * 0.22)) * slow, t, 0.06);
         ke(&self.voices.pan, q.side * 0.48, t, 0.12);
         ke(&self.side, q.side * (0.61 - 0.21 * tanh(at)), t, 0.11);
-        if let Some(p) = &self.spray {
-            ke(&p.g, speed * edge * (0.35 + 0.16 * sin(s * 1.82)), t, 0.035);
-            ke(&p.r, (0.87 + 0.28 * speed) * slow, t, 0.06);
-        }
         ke(&self.reflection, 0.22 * q.cliff, t, 0.18);
         q.shore
     }

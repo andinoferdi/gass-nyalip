@@ -1,6 +1,7 @@
 //! What the engine asks of the page and of the browser: elements, waiting, files, and workers of its own.
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -201,6 +202,56 @@ impl<T> Future for Titipan<T> {
     }
 }
 
+/// Only so many at a time: whoever comes later waits until one of them is done.
+#[derive(Clone)]
+pub struct Giliran(Rc<(Cell<usize>, RefCell<VecDeque<Titipan<()>>>)>);
+pub struct Tempat(Giliran);
+impl Giliran {
+    pub fn new(n: usize) -> Giliran {
+        Giliran(Rc::new((Cell::new(n), RefCell::default())))
+    }
+    pub async fn masuk(&self) -> Tempat {
+        match self.0.0.get() {
+            0 => {
+                let q = Titipan::default();
+                self.0.1.borrow_mut().push_back(q.clone());
+                // the place is handed on, never put back in between
+                q.await;
+            }
+            n => self.0.0.set(n - 1),
+        }
+        Tempat(self.clone())
+    }
+}
+impl Drop for Tempat {
+    fn drop(&mut self) {
+        let next = self.0.0.1.borrow_mut().pop_front();
+        match next {
+            Some(q) => q.beri(()),
+            None => self.0.0.0.set(self.0.0.0.get() + 1),
+        }
+    }
+}
+/// Empties the memory under some bytes now. Left alone it stays until the browser tidies up, which can be half a minute later.
+pub fn lepas(b: &Uint8Array) {
+    let _ = call(&b.buffer(), "transfer", &[0.into()]);
+}
+
+/// Pieces that belong together as one. Each is emptied as soon as it has been copied.
+fn satukan(l: Vec<Uint8Array>) -> Uint8Array {
+    if let [one] = &l[..] {
+        return one.clone();
+    }
+    let o = Uint8Array::new_with_length(l.iter().map(|p| p.length()).sum());
+    let mut at = 0;
+    for p in l {
+        o.set(&p, at);
+        at += p.length();
+        lepas(&p);
+    }
+    o
+}
+
 // ---------- everything the page needs, with a percentage on screen. a file that stops arriving is asked for again, and only the third failure is an error
 const FILES: f64 = 30.28e6;
 const DIR: &str = "/drive/";
@@ -238,7 +289,7 @@ impl Muat {
     pub fn quiet(&self) {
         self.stage.borrow_mut().clear();
     }
-    async fn once(&self, n: &str, again: bool, got: &Cell<f64>) -> Hasil<Uint8Array> {
+    async fn once(&self, n: &str, again: bool, got: &Cell<f64>) -> Hasil<Vec<Uint8Array>> {
         let ac = web_sys::AbortController::new()?;
         let stop = {
             let ac = ac.clone();
@@ -271,19 +322,17 @@ impl Muat {
                 parts.push(v);
                 self.progress(n);
             }
-            let o = Uint8Array::new_with_length(got.get() as u32);
-            let mut at = 0;
-            for p in parts {
-                o.set(&p, at);
-                at += p.length();
-            }
-            Ok(o)
+            Ok(parts)
         };
         let o = go.await;
         window().clear_timeout_with_handle(clock.get());
         o
     }
     pub async fn bytes(&self, n: &str) -> Hasil<Uint8Array> {
+        Ok(satukan(self.parts(n).await?))
+    }
+    /// A file as it arrived, in pieces.
+    async fn parts(&self, n: &str) -> Hasil<Vec<Uint8Array>> {
         let mut t = 1;
         loop {
             let got = Cell::new(0.0);
@@ -301,7 +350,7 @@ impl Muat {
         }
     }
     pub async fn blob(&self, n: &str) -> Hasil<JsValue> {
-        let b = self.bytes(n).await?;
+        let b = self.parts(n).await?;
         let t = if n.ends_with("png") {
             "image/png"
         } else if n.ends_with("webp") {
@@ -309,14 +358,17 @@ impl Muat {
         } else {
             "image/jpeg"
         };
-        Ok(web_sys::Blob::new_with_u8_array_sequence_and_options(&larik([b]), &sebagai(js!(type: t)))?.into())
+        let o = web_sys::Blob::new_with_u8_array_sequence_and_options(&larik(b.iter().cloned()), &sebagai(js!(type: t)))?.into();
+        b.iter().for_each(lepas);
+        Ok(o)
     }
     /// The world and the two cars are worked out here, from code alone, each in a worker of its own (pekerja.rs). spawn: how the page starts one. steps: how often it says something on the way. What it made: the tables, then the stores.
     pub async fn make(&self, i: usize, spawn: &Function, job: &str, steps: f64, sky: Option<&Uint8Array>, part: usize) -> Hasil<Vec<Uint8Array>> {
         let w: web_sys::Worker = spawn.call0(&JsValue::NULL)?.dyn_into()?;
         let mail = Titipan::<Option<Hasil<Vec<Uint8Array>>>>::default();
+        let took = Rc::new(Cell::new(0.0));
         let hear = {
-            let mail = mail.clone();
+            let (mail, took) = (mail.clone(), took.clone());
             Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| {
                 let q = e.data();
                 mail.beri(if !get(&q, "say").is_undefined() {
@@ -324,7 +376,8 @@ impl Muat {
                 } else if get(&q, "bad").is_truthy() {
                     Some(Err(salah(&pesan(&get(&q, "bad")))))
                 } else {
-                    Some(Ok(get(&q, "hasil").unchecked_into::<Array>().iter().map(JsCast::unchecked_into).collect()))
+                    took.set(get(&q, "took").as_f64().unwrap_or(0.0) / 1048576.0);
+                    Some(Ok(get(&q, "hasil").unchecked_into::<Array>().iter().map(|q| satukan(q.unchecked_into::<Array>().iter().map(JsCast::unchecked_into).collect())).collect()))
                 });
             })
         };
@@ -350,6 +403,7 @@ impl Muat {
             }
         };
         w.terminate();
+        self.mark(&format!("{job} {part}: {} MB", took.get()));
         self.made[i].set(1.0);
         self.progress(0.0);
         o

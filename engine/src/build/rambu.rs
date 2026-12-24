@@ -77,7 +77,7 @@ pub fn bundar(m: &Mesh, name: &str, z: f64, r: f64, l: usize) {
         balok(m, 0.0, 0.08, -0.5, 0.34, 0.34, 0.55, BETON, 0.03);
     }
 }
-pub const R: Sifat = Sifat { jauh: 900.0, lod: &[26.0, 90.0], back: 6.0, sun: None, tabrak: Some(&[0.08, 2.6]) };
+pub const R: Sifat = Sifat { jauh: 900.0, lod: &[26.0, 90.0], sun: None, tabrak: Some(&[0.08, 2.6]) };
 pub const BESAR: Sifat = Sifat { jauh: 1500.0, tabrak: Some(&[0.09, 3.0, 1.05]), ..R };
 pub fn rambu() -> Vec<(String, Buat, Sifat)> {
     let satu = |nama: &str, name: &'static str, z: f64, w: f64, h: f64, posts: &'static [f64], o: Sifat| -> (String, Buat, Sifat) {
@@ -416,7 +416,7 @@ pub fn orangan(l: usize) -> Mesh {
         }
     })
 }
-pub const T: Sifat = Sifat { jauh: 900.0, lod: &[26.0, 90.0], back: 6.0, sun: None, tabrak: None };
+pub const T: Sifat = Sifat { jauh: 900.0, lod: &[26.0, 90.0], sun: None, tabrak: None };
 pub fn marka() -> Vec<(String, Buat, Sifat)> {
     let mut o: Vec<(String, Buat, Sifat)> = vec![
         ("pagar".into(), Box::new(pagar), Sifat { jauh: 1100.0, lod: &[22.0, 70.0], ..T }),

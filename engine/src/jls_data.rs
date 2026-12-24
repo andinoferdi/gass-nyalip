@@ -1,7 +1,7 @@
 //! The real road between Pantai Dlodo and Pantai Sine, Tulungagung, East Java, and the country round it, at full size. Generated, not written by hand.
 //! Road, coast, rivers and bridges: (c) OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright
 //! Heights: Terrain Tiles on AWS (SRTM), smoothed along the road and held to grades a road is built with
-//! Metres east and north of -8.27, 111.86. TURN, AT: how that frame is turned and moved into the world, so that the late December sun of 17.10 WIB (247.2 degrees) stands where the picture of the sky has it
+//! Metres east and north of -8.27, 111.86. TURN, AT: how that frame is turned and moved into the world, so that the sun of 17.17 WIB on 23 December (247.2 degrees) stands where the picture of the sky has it
 
 pub const TURN: f64 = -3.773402;
 pub const AT: [f64; 2] = [10772.66, 6704.73];

@@ -1,5 +1,5 @@
 //! Builds the world or the car away from the page, so the loading line keeps moving. Runs in a worker of its own (src/engine/worker.ts starts it).
-use crate::build::{hero, model, raise};
+use crate::build::{model, raise};
 use crate::bungkus::bungkus;
 use crate::js;
 use crate::web::{Hasil, larik};
@@ -16,26 +16,26 @@ pub fn kerja(job: &str, sky: Option<Vec<u8>>, part: usize) -> Hasil<()> {
         let _ = me.post_message(&js!(say: t));
     };
     let sky = sky.unwrap_or_default();
-    let o: Vec<Uint8Array> = match job {
+    // each thing comes in one piece or in several that belong together
+    let satu = |b: &[u8]| vec![Uint8Array::from(b)];
+    let o: Vec<Vec<Uint8Array>> = match job {
         "world" => {
             let h = raise::raise(&sky, say);
-            vec![bungkus(&(h.W, h.P))[..].into(), h.WB[..].into(), h.PB[..].into()]
+            vec![satu(&bungkus(&(h.W, h.P))), h.WB, h.PB]
         }
         "mirrors" => {
             let (ns, d) = raise::mirrors(&sky);
-            vec![bungkus(&ns)[..].into(), bungkus_u32(&d)]
-        }
-        "models" => {
-            let (mesh, b) = model::models(part, say);
-            vec![bungkus(&mesh)[..].into(), b[..].into()]
+            vec![satu(&bungkus(&ns)), vec![bungkus_u32(&d)]]
         }
         _ => {
-            let (h, b) = hero::hero();
-            vec![bungkus(&h)[..].into(), b[..].into()]
+            let (mesh, b) = model::models(part, say);
+            vec![satu(&bungkus(&mesh)), satu(&b)]
         }
     };
-    let give = o.iter().map(|b| JsValue::from(b.buffer())).collect::<Array>();
-    me.post_message_with_transfer(&js!(hasil: larik(o)), &give)
+    let give = o.iter().flatten().map(|b| JsValue::from(b.buffer())).collect::<Array>();
+    // how much memory it took, for the log
+    let took = Uint8Array::new(&wasm_bindgen::memory().unchecked_into::<js_sys::WebAssembly::Memory>().buffer()).length();
+    me.post_message_with_transfer(&js!(hasil: larik(o.into_iter().map(larik)), took: took), &give)
 }
 fn bungkus_u32(d: &[u32]) -> Uint8Array {
     Uint8Array::new(&js_sys::Uint32Array::from(d).buffer())

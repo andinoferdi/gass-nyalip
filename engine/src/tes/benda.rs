@@ -1,15 +1,18 @@
 //! What is built from code: strips of road, the cars, and everything beside the road.
 use crate::armada::ARMADA;
 use crate::build::bentuk::ID;
-use crate::build::hero::hero;
 use crate::build::jalur::{jalur, rencana};
 use crate::build::land::{Land, SEA};
 use crate::build::model::daftar;
 use crate::build::raise::{Lain, Titik};
 use crate::car::wagon;
 use crate::math::*;
+use crate::mobil::{BAGIAN, HATCH, MPV, SKALA, SUDUT, bagian, kepala};
 use crate::run_coast::coast;
-use crate::see::{See, Sheet};
+use crate::orang;
+use crate::tubuh;
+use crate::mutu::{Mutu, PENUH, PONSEL, RINGAN};
+use crate::see::{Jarak, See, Sheet, versi};
 use crate::world::{Path, RHW, profile, use_run};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -28,7 +31,7 @@ fn distant_road_strips_share_seam_vertices_and_include_the_final_partial_row() {
         let far = Sheet::new(rows, cols, flip, &v, 6);
         let collect = |sheet: &Sheet, start: usize, end: usize| {
             let mut used = HashSet::new();
-            let n = sheet.draw(|_, _, _, _| true, start as f64, end as f64, &mut |count, first| {
+            let n = sheet.draw(|_, _, _, _| true, start, end, &mut |count, first| {
                 used.extend(&sheet.index[first as usize..(first + count) as usize]);
             });
             assert_eq!(n, (end - start) * (cols - 1) * 2);
@@ -48,27 +51,96 @@ fn distant_road_strips_share_seam_vertices_and_include_the_final_partial_row() {
     assert!(!see.ball(124.0, 100.0, 0.0, 0.1));
 }
 
-fn numbers(b: &[u8], off: usize, n: usize) -> Vec<[u8; 4]> {
-    b[off..off + n * 4].chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
-}
+/// The file the two drivers come in is what the engine takes it for: whole, and laid on the very points the crash moves (tubuh.rs), or arms and legs would tear away from them.
 #[test]
-fn the_car_is_built_by_code_and_every_corner_of_it_is_sound() {
-    let (h, b) = hero();
-    assert_eq!(h.len(), 2);
-    for [body, _] in &h {
-        // 12 words a corner: place, direction, four values for the shader, and the parts it hangs on
-        let v: Vec<f32> = numbers(&b, body.off, body.n * 12).into_iter().map(f32::from_le_bytes).collect();
-        let index: Vec<u32> = numbers(&b, body.ioff, body.ni).into_iter().map(u32::from_le_bytes).collect();
-        let roof = v.chunks_exact(12).filter(|c| c[6] == 0.0).map(|c| c[2]).fold(0.0, f32::max);
-        assert!(roof > 1.4 && roof < 1.55, "closed hatch roof: {roof}");
-        for (i, c) in v.chunks_exact(12).enumerate() {
-            let len = |a: &[f32]| a.iter().map(|x| x * x).sum::<f32>().sqrt();
-            let length = len(&c[3..6]);
-            assert!(len(&c[..3]) < 3.0 && length > 0.5 && length < 1.5, "corner {i}: {:?}", &c[..6]);
+fn the_two_drivers_sit_where_their_joints_are() {
+    let b = include_bytes!("../../../public/drive/orang.bin");
+    let isi = orang::kepala(b).expect("the drivers can be read");
+    assert!(orang::kepala(&b[..b.len() / 2]).is_none(), "half a file is not taken for a whole one");
+    for (i, u) in [&MPV, &HATCH].into_iter().enumerate() {
+        let joints = tubuh::duduk(u, 0.0);
+        for (k, (a, b)) in isi.titik[i].iter().zip(joints).enumerate() {
+            assert!(hypot(&sub(*a, b)) < 0.002, "joint {k}: {a:.3?}, not {b:.3?}");
         }
-        assert!(index.iter().all(|&k| (k as usize) < body.n));
+        let [l, r]: [V3; 2] = [isi.titik[i][tubuh::TITIK], isi.titik[i][tubuh::TITIK + 1]];
+        assert!((hypot(&sub(l, r)) - 0.063).abs() < 0.008 && hypot(&sub(mul(add(l, r), 0.5), joints[tubuh::D])) < 0.12, "eyes {l:.3?} {r:.3?}");
+        for q in isi.bentuk[i] {
+            let index: Vec<usize> = b[q.ioff..q.ioff + q.ni * 2].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]) as usize).collect();
+            assert!(q.ni % 3 == 0 && index.iter().all(|&k| k < q.n));
+            let (mut kinds, mut bones) = (BTreeSet::new(), BTreeSet::new());
+            for c in b[q.off..q.off + q.n * orang::SUDUT].chunks_exact(orang::SUDUT) {
+                let p = [0, 1, 2].map(|i| i16::from_le_bytes([c[i * 2], c[i * 2 + 1]]) as f64 / 32767.0 * SKALA);
+                // he keeps inside the car, but for nothing
+                assert!(p[0].abs() < u.setengah[0] - 0.06 && p[2] < u.atap - 0.03 && p[2] > 0.15, "{p:.3?}");
+                assert_eq!(c[20..24].iter().map(|&w| w as u32).sum::<u32>(), 255);
+                bones.extend(c[16..20].iter().zip(&c[20..24]).filter(|q| *q.1 > 0).map(|q| *q.0));
+                kinds.insert(c[24]);
+            }
+            assert_eq!(bones.len(), orang::TULANG, "every bone carries something");
+            // skin, shirt, trousers, hair, eyes, shoes, belt, brows, and one of them a moustache
+            assert_eq!(kinds.len(), 8 + i);
+        }
+        assert!(isi.bentuk[i][0].ni > 3 * isi.bentuk[i][1].ni, "the plain form is plainer");
     }
-    assert!(h[0][0].ni > 3 * h[1][0].ni);
+}
+
+/// The file the two cars come in is what the engine takes it for: its meshes are whole, and as big as the numbers the ride, the wheels and the shade under the car go by.
+#[test]
+fn the_two_cars_are_as_big_as_the_ride_believes() {
+    let b = include_bytes!("../../../public/drive/mobil.bin");
+    let isi = kepala(b).expect("the cars can be read");
+    assert!(kepala(&b[..b.len() / 2]).is_none(), "half a file is not taken for a whole one");
+    for (u, bentuk) in [&MPV, &HATCH].into_iter().zip(isi) {
+        for (tingkat, [body, glass]) in bentuk.into_iter().enumerate() {
+            let mut lo = [9.0f64; 3];
+            let mut hi = [-9.0f64; 3];
+            let mut wheel = [[9.0f64, -9.0]; 2];
+            let mut parts = BTreeSet::new();
+            let mut kotak = [[[9.0f64; 3], [-9.0f64; 3]]; BAGIAN];
+            for q in [body, glass] {
+                let index: Vec<usize> = b[q.ioff..q.ioff + q.ni * 2].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]) as usize).collect();
+                assert!(index.iter().all(|&k| k < q.n) && q.ni % 3 == 0);
+                let place = |k: usize| [0, 1, 2].map(|i| i16::from_le_bytes([b[q.off + k * SUDUT + i * 2], b[q.off + k * SUDUT + i * 2 + 1]]) as f64 / 32767.0 * SKALA);
+                for k in 0..q.n {
+                    let p = place(k);
+                    let [kind, part] = [12, 13].map(|i| b[q.off + k * SUDUT + i] as usize);
+                    assert!(part < BAGIAN);
+                    parts.insert(part);
+                    kotak[part] = [[0, 1, 2].map(|i| min(kotak[part][0][i], p[i])), [0, 1, 2].map(|i| max(kotak[part][1][i], p[i]))];
+                    // the mirrors and the aerial stand out from the body
+                    if part < 14 && p[2] < u.atap + 0.02 {
+                        lo = [0, 1, 2].map(|i| min(lo[i], p[i]));
+                        hi = [0, 1, 2].map(|i| max(hi[i], p[i]));
+                    }
+                    if kind == 1 {
+                        // a corner of a tyre
+                        let i = (part - bagian::FL) / 2;
+                        let r = hypot(&[p[1] - [u.sumbu, -u.sumbu][i], p[2] - u.roda]);
+                        assert!(r < u.roda + 0.004 && r > u.velg - 0.02, "{r}");
+                        wheel[i] = [min(wheel[i][0], p[0].abs()), max(wheel[i][1], p[0].abs())];
+                    }
+                }
+                // nothing thinner than a hair: the middle of each triangle is where its corners are
+                assert!(index.chunks_exact(3).all(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]));
+            }
+            assert_eq!(parts.len(), BAGIAN, "every part is there in form {tingkat}");
+            // what can come off is as big as rusak.rs takes it for
+            for b in (1..BAGIAN).filter(|&b| b != bagian::STIR && tingkat == 0) {
+                for (a, c) in kotak[b].iter().flatten().zip(u.kotak[b].iter().flatten()) {
+                    assert!((a - c).abs() < 0.02, "part {b}: {:.3?}, not {:.3?}", kotak[b], u.kotak[b]);
+                }
+            }
+            let [w, l] = u.setengah;
+            assert!((hi[0] - w).abs() < 0.03 && (lo[0] + w).abs() < 0.03, "width {} {}", lo[0], hi[0]);
+            assert!(((hi[1] - lo[1]) / 2.0 - l).abs() < 0.03, "length {} {}", lo[1], hi[1]);
+            assert!((hi[2] - u.atap).abs() < 0.03, "roof {}", hi[2]);
+            for [a, b] in wheel {
+                assert!(((a + b) / 2.0 - u.jejak).abs() < 0.01, "track {a} {b}");
+            }
+            assert!(lo[2] > -0.005 && lo[2] < 0.02, "it stands on the road: {}", lo[2]);
+        }
+        assert!(bentuk[0][0].ni > 3 * bentuk[1][0].ni, "the plain form is plainer");
+    }
 }
 
 #[test]
@@ -177,4 +249,56 @@ fn the_roadside_has_valid_near_and_far_meshes_clear_shoulders_and_boats_in_water
     for key in ["tpi", "jukungD", "nelayan", "mbok", "pembeli", "cemara", "ilalang", "arahkota", "arahpantai", "tebing", "ronda", "warung"] {
         assert!(!groups[key].is_empty(), "{key}");
     }
+}
+
+/// How much of each version of a thing shows from a distance.
+fn tampak(j: &Jarak, d: f64, dice: f64, m: &Mutu) -> [f64; 4] {
+    let mut o = [0.0; 4];
+    for (v, f) in versi(j, d, dice, m).into_iter().flatten() {
+        // below zero it fills the pixels that the other version leaves
+        o[v] += if f < 0.0 { 1.0 + f as f64 } else { f as f64 };
+    }
+    o
+}
+#[test]
+fn nothing_changes_its_detail_or_goes_away_at_a_stroke() {
+    for q in daftar() {
+        let mut to = q.sifat.lod.to_vec();
+        to.push(q.sifat.jauh);
+        let last = to.len() - 1;
+        let j = Jarak { to, thin: 0.5 };
+        for (dice, m) in [0.0, 0.3, 1.0].into_iter().flat_map(|d| [PENUH, RINGAN, PONSEL].map(|m| (d, m))) {
+            let mut was = tampak(&j, 0.0, dice, &m);
+            assert_eq!(was[0], 1.0, "{} close by is not in its finest version", q.nama);
+            // at 40 m/s and 60 pictures a second a thing comes two thirds of a metre closer from one to the next
+            for i in 1..(j.to[last] * 1.6) as usize {
+                let d = i as f64 * 2.0 / 3.0;
+                let now = tampak(&j, d, dice, &m);
+                let step = now.iter().zip(&was).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+                assert!(step < 0.2, "{} jumps by {step:.2} at {d:.0} m", q.nama);
+                let all: f64 = now.iter().sum();
+                assert!(all > 0.995 || now[..last].iter().all(|&f| f < 1e-6), "{} has a hole at {d:.0} m: {now:?}", q.nama);
+                was = now;
+            }
+            assert_eq!(was, [0.0; 4]);
+        }
+    }
+}
+#[test]
+fn the_switches_that_the_renderer_sets_stand_in_the_shader() {
+    // layar.rs swaps these lines for others, and would not notice if they were gone
+    let common = include_str!("../shader/common.wgsl");
+    for line in ["const GLOOM=.084;", "const HEMAT=false;"] {
+        assert_eq!(common.matches(line).count(), 1, "{line}");
+    }
+}
+#[test]
+fn a_phone_and_a_weak_laptop_are_told_from_a_strong_one() {
+    assert_eq!(Mutu::pilih(None, false, "nvidia", "ampere"), PENUH);
+    assert_eq!(Mutu::pilih(None, false, "intel", "gen-12lp"), RINGAN);
+    assert_eq!(Mutu::pilih(None, false, "intel", "xe-hpg"), PENUH);
+    assert_eq!(Mutu::pilih(None, true, "qualcomm", "adreno-7xx"), PONSEL);
+    assert_eq!(Mutu::pilih(Some("penuh"), true, "arm", "valhall"), PENUH);
+    assert_eq!(PENUH.turun(), RINGAN);
+    assert_eq!(PONSEL.turun(), PONSEL);
 }

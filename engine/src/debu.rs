@@ -1,15 +1,17 @@
 //! What is thrown up: by the wheels, by cars, by stones where they strike, and by a car that tumbles.
-use crate::fx::{BATU, DEBU, Fx, RUMPUT, SERPIH, TANAH};
+use crate::chassis::xp;
+use crate::fx::{BATU, DEBU, Fx, KACA, RUMPUT, SERPIH, TANAH};
 use crate::game::{Lawan, Ride, View};
 use crate::math::*;
 use crate::rocks::Ketuk;
+use crate::rusak::Pecah;
 use crate::tumble::Benturan;
 use crate::world::Path;
 
 fn r(a: f64, b: f64) -> f64 {
     a + (b - a) * random()
 }
-/// The nodes of a tumbling car that leave marks on the asphalt: hips, shoulders, knees, wheels.
+/// The points of a tumbling car that leave marks on the asphalt: the ends of the bumpers and the roof, the bonnet, the front tyres.
 const GORES: [usize; 8] = [4, 5, 14, 15, 6, 7, 0, 1];
 
 #[derive(Default)]
@@ -18,6 +20,7 @@ pub struct Debu {
     /// How fast the dust in front of the camera seems to move.
     pub cam_v: V3,
     wake: f64,
+    uap: f64,
 }
 impl Debu {
     /// What stones throw up where they strike: earth on the slope, a pale puff and splinters on the road.
@@ -131,6 +134,44 @@ impl Debu {
             }
         }
     }
+    /// A side window bursts: a sheet of crumbs that keeps the shape of the pane for a moment and then rains down.
+    fn kaca(&mut self, q: &Pecah) {
+        for _ in 0..(90.0 * q.besar) as i32 {
+            let e = q.besar;
+            let x = [q.x[0] + r(-e, e) * 0.7, q.x[1] + r(-e, e) * 0.7, q.x[2] + r(-0.2, 0.2)];
+            let v = [q.v[0] * r(0.8, 1.05) + r(-1.6, 1.6), q.v[1] * r(0.8, 1.05) + r(-1.6, 1.6), q.v[2] + r(-0.4, 2.0)];
+            self.fx.puff(x, v, r(0.004, 0.010), r(0.7, 1.6), 1.0, 0.0, 0.0, KACA);
+        }
+    }
+    /// What a damaged car lets go of: windows that burst, and steam once its nose is pushed into the radiator.
+    fn bangkai(&mut self, g: &mut Ride, dt: f64) {
+        let l = g.half[1];
+        let (rusak, m, v) = match g.fall.as_mut().and_then(|f| f.sim.as_mut()) {
+            Some(s) => {
+                let q = (s.matrix(), s.v);
+                (&mut s.rusak, q.0, q.1)
+            }
+            None if g.rusak.ada => {
+                let r = g.root();
+                (&mut g.rusak, r.m, mul(r.f, g.v))
+            }
+            None => return,
+        };
+        for q in std::mem::take(&mut rusak.pecah) {
+            self.kaca(&q);
+        }
+        let hidung = -rusak.geser([0.0, l, 0.6]).0[1];
+        let banyak = sst(0.16, 0.5, hidung);
+        self.uap += dt * 26.0 * banyak;
+        while self.uap > 1.0 {
+            self.uap -= 1.0;
+            let q = xp(&m, [r(-0.35, 0.35), l - 0.35 - hidung, 0.85]);
+            let up = [m[8], m[9], m[10]];
+            let k = r(0.3, 1.0);
+            let w = [v[0] * 0.5 + up[0] * k + r(-0.25, 0.25), v[1] * 0.5 + up[1] * k + r(-0.25, 0.25), v[2] * 0.5 + 0.4 + up[2].abs() * k];
+            self.fx.puff(q, w, r(0.05, 0.11), r(1.2, 2.6), r(0.05, 0.13) * (0.4 + 0.6 * banyak), 0.0, r(0.35, 0.8), DEBU);
+        }
+    }
     /// A blow the tumbling car takes. m: more of everything once it goes over.
     fn blow(&mut self, q: &Benturan, m: f64) {
         let dust = &mut self.fx;
@@ -230,6 +271,15 @@ impl Debu {
         }
         if g.fall.is_none() {
             self.wake(cur, w[0], dt);
+        }
+        self.bangkai(g, dt);
+        if let Some(m) = &mut g.mate {
+            self.bangkai(&mut m.r, dt);
+            if let Some(s) = m.r.fall.as_mut().and_then(|f| f.sim.as_mut()) {
+                for q in std::mem::take(&mut s.hits) {
+                    self.blow(&q, 1.0);
+                }
+            }
         }
         let Some(sim) = g.fall.as_mut().and_then(|f| f.sim.as_mut()) else { return };
         for (i, n) in GORES.into_iter().enumerate() {

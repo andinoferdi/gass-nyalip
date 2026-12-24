@@ -1,20 +1,29 @@
-//! The ride: how the car moves, what else is on the road, how the rival rides, and where the camera flies. Knows nothing about the graphics card.
+//! The ride: how the car gets along the road, what else is on it, what it runs into, and where the camera flies. Knows nothing about the graphics card.
+//! How the car itself drives is in kendali.rs, who drives without hands in pengemudi.rs, the rival in saingan.rs.
 use crate::armada::{ARMADA, siapa};
-use crate::build::hero::SEAT;
-use crate::chassis::{Feel, Life, RIDER, SUPRI, drift};
+use crate::chassis::{Feel, Life, RIDER, SUPRI};
+pub use crate::kendali::Pedal as Masukan;
+use crate::kendali::{Alas, Badan, KELUARGA, Lembar};
 use crate::loose::Lepas;
 use crate::math::*;
+use crate::mobil::{MPV, Ukuran};
+use crate::pengemudi::{Lihat, pulang};
+use crate::rusak::{Rusak, remuk};
 use crate::rocks::{Batu, Cones, Ketuk, Rocks, Tempat, dice, rock_site};
-use crate::tumble::{Awal, Batang, Dinding, Tumble};
+use crate::saingan::Mate;
+use crate::tepi::{Tepi, batas};
+use crate::tumble::{Awal, Batang, Tumble};
+use crate::tumbuk::{Hasil, Kotak, pagar, pukul, sentuh, tiang};
 use crate::world::{Path, RHW, crown, place, profile, run};
-use std::cell::{Cell, OnceCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
-/// Half its width and length. LONG: how far apart the middles of the two that race are when their ends touch, SIDE: when their sides do.
-pub const HALF: [f64; 2] = [0.8, 2.03];
-pub const LONG: f64 = 4.1;
-pub const SIDE: f64 = 1.62;
 const G: f64 = 9.81;
+/// A blow that changes the speed by more than this, m/s, ends the ride: the car is thrown and nobody steers it any more. Anything less is a dent, and one drives on.
+pub const HANCUR: f64 = 9.0;
+/// How much a car springs back from another one and scrapes along it.
+const PANTUL: f64 = 0.18;
+const GESEK: f64 = 0.35;
 
 /// Sways without a beat. f: about how often a second.
 pub fn wob(t: f64, seed: f64, f: f64) -> f64 {
@@ -28,155 +37,6 @@ pub fn wob(t: f64, seed: f64, f: f64) -> f64 {
 }
 fn ease(x: f64, to: f64, rate: f64, dt: f64) -> f64 {
     to + (x - to) * exp(-rate * dt)
-}
-fn furthest(l: impl IntoIterator<Item = f64>) -> f64 {
-    l.into_iter().reduce(|a, b| if b.abs() > a.abs() { b } else { a }).unwrap_or(0.0)
-}
-
-// ---------- the slide. it runs like a clip: thrown out from T0 on, held between HOLD0 and HOLD1, let go from OFF, over by HOME
-const T0: f64 = 1.15;
-const HOLD0: f64 = 2.34;
-const HOLD1: f64 = 3.26;
-const OFF: f64 = 3.38;
-const HOME: f64 = 4.66;
-/// The same depth on the way out.
-fn out_of(t: f64) -> f64 {
-    if t < 1.62 {
-        mix(4.75, 4.12, (t - T0) / 0.47)
-    } else if t < 1.98 {
-        mix(4.12, 3.72, (t - 1.62) / 0.36)
-    } else {
-        mix(3.72, OFF, clamp((t - 1.98) / 0.36, 0.0, 1.0))
-    }
-}
-fn back_in(t: f64) -> f64 {
-    if t < 3.72 {
-        mix(HOLD0, 1.98, clamp((t - OFF) / 0.34, 0.0, 1.0))
-    } else if t < 4.12 {
-        mix(1.98, 1.62, (t - 3.72) / 0.4)
-    } else {
-        mix(1.62, T0, clamp((t - 4.12) / 0.63, 0.0, 1.0))
-    }
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Tahap {
-    Tuck,
-    In,
-    Hold,
-    Out,
-}
-#[derive(Clone, Debug)]
-pub struct Moves {
-    idle: f64,
-    t: f64,
-    /// Which way the car is thrown: 0 right, 1 left.
-    pub clip: usize,
-    w: f64,
-    state: Tahap,
-}
-impl Default for Moves {
-    fn default() -> Moves {
-        Moves { idle: 0.2, t: T0, clip: 0, w: 0.0, state: Tahap::Tuck }
-    }
-}
-impl Moves {
-    /// slide: 0 none, 1 right, -1 left.
-    fn step(&mut self, dt: f64, slide: f64) {
-        self.idle += dt;
-        let clip = if slide < 0.0 { 1 } else { 0 };
-        if slide != 0.0 {
-            if self.state == Tahap::Tuck || (self.clip != clip && self.w < 0.02) {
-                self.t = T0;
-                self.clip = clip;
-                self.state = Tahap::In;
-                self.w = 0.0;
-            } else if self.clip != clip {
-                match self.state {
-                    Tahap::In => self.t = out_of(self.t),
-                    Tahap::Hold => self.t = OFF,
-                    _ => {}
-                }
-                self.state = Tahap::Out;
-                self.t += dt * 0.9;
-            } else if self.state == Tahap::Out {
-                self.t = back_in(self.t);
-                self.state = Tahap::In;
-            }
-        } else if self.state == Tahap::In {
-            self.t = out_of(self.t);
-            self.state = Tahap::Out;
-        } else if self.state == Tahap::Hold {
-            self.t = OFF;
-            self.state = Tahap::Out;
-        }
-        match self.state {
-            Tahap::In => {
-                self.w = min(1.0, self.w + dt / 0.17);
-                self.t += dt * mix(1.4, 1.85, sst(1.3, 1.75, self.t));
-                if self.t >= HOLD0 {
-                    self.t = HOLD0;
-                    self.state = Tahap::Hold;
-                }
-            }
-            // deeper into it, and then to and fro without a beat
-            Tahap::Hold => {
-                self.w = 1.0;
-                let to = mix(HOLD0, HOLD1, 0.56 + 0.3 * drift(self.idle * 0.5, 60.0));
-                self.t = clamp(self.t + (to - self.t) * min(1.0, dt * 2.4), HOLD0, HOLD1);
-            }
-            Tahap::Out => {
-                self.t += dt * 1.45;
-                if self.t > HOME {
-                    self.w = max(0.0, self.w - dt / 0.34);
-                }
-                if self.t > 5.18 {
-                    self.t = 5.18;
-                }
-                if self.w <= 0.0 {
-                    self.state = Tahap::Tuck;
-                }
-            }
-            Tahap::Tuck => {}
-        }
-    }
-    /// 0 rolling, 1 fully sideways.
-    fn depth(&self) -> f64 {
-        if self.state == Tahap::Tuck {
-            return 0.0;
-        }
-        self.w
-            * if self.t < HOLD0 {
-                sst(1.35, 2.25, self.t)
-            } else if self.t <= OFF {
-                1.0
-            } else {
-                1.0 - sst(OFF, 4.1, self.t)
-            }
-    }
-}
-
-// ---------- how it handles
-/// A slide let go of within TAP seconds was a tap. TIGHT: how hard it pulls the car toward the side it is thrown to, m/s2.
-const TAP: f64 = 0.24;
-const TIGHT: f64 = 8.0;
-/// How much the wind holds him back, upright and in the tuck.
-const DRAG: [f64; 2] = [0.0068, 0.0028];
-/// Without a motor the slope drives alone, see Run::drive.
-const ROLL: [f64; 2] = [0.0, 2.9];
-// how hard the wheels hold before the car is carried outward, m/s2: upright, and folded up, where there is no room to lean. LETGO: folded up they let go when the bend asks for more than the first number, and from the second on they hold only the third. whoever stays folded up in such a bend is carried off the road
-/// How much more they hold close to the edge line, in a slide and carving upright. Small enough that the way through the inside of a bend is the faster one.
-const EDGE: [f64; 2] = [7.5, 3.75];
-const HOLDS: [f64; 2] = [9.0, 6.4];
-const LETGO: [f64; 3] = [5.0, 9.0, 3.2];
-/// Run::mild [from, to]: up to the first place a ride forgives staying folded up: the wheels shake but don't let go, and hold close to the edge as in a slide. From the second on all of the above holds. A run without it is never mild.
-fn mild(s: f64) -> f64 {
-    run().mild.map_or(0.0, |[a, b]| 1.0 - sst(a, b, s))
-}
-fn holds(tuck: f64, need: f64, s: f64) -> f64 {
-    mix(HOLDS[0], mix(HOLDS[1], LETGO[2], sst(LETGO[0], LETGO[1], need.abs()) * (1.0 - mild(s))), tuck)
-}
-fn bites(tuck: f64, s: f64) -> f64 {
-    mix(EDGE[1], EDGE[0] * mild(s), tuck)
 }
 /// Points for a metre of slide: none up to 48 km/h (13.4 m/s), then more the faster it is, fifteen at 101 km/h. need: how hard the bend pulls, m/s2. On a straight a slide is only a brake and pays nothing.
 pub fn worth(v: f64, need: f64) -> f64 {
@@ -254,6 +114,8 @@ pub struct Janji {
 /// Somebody on the road. w, l: how far from the player's its middle is when the sides touch and when the ends do.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Mobil {
+    /// Seconds since it joined the traffic.
+    pub umur: f64,
     pub id: i32,
     pub s: f64,
     pub v: f64,
@@ -268,15 +130,58 @@ pub struct Mobil {
     pub l: f64,
     set: f64,
     dip: f64,
+    /// Struck: nobody drives it any more. How it stands across the road, how it moves along and across, how it turns, and how far a two-wheeler has gone over.
+    pub lepas: bool,
+    pub psi: f64,
+    vs: f64,
+    vu: f64,
+    r: f64,
+    roboh: f64,
+}
+impl Mobil {
+    /// How fast it comes along the road.
+    pub fn laju_jalan(&self) -> f64 {
+        if self.lepas { self.vs } else { self.v * self.dir }
+    }
+    /// As a box, measured from metre s0 of the road.
+    fn kotak(&self, s0: f64) -> Kotak {
+        let a = &ARMADA[self.jenis];
+        let h = self.psi + if self.dir < 0.0 { PI } else { 0.0 };
+        Kotak::baru([self.u, self.s - s0], h, [self.vu, self.laju_jalan()], self.r, a.half, a.berat * KELUARGA.massa)
+    }
+    fn ambil(&mut self, a: &Kotak, s0: f64) {
+        self.lepas = true;
+        self.stop = true;
+        (self.u, self.s) = (a.p[0], s0 + a.p[1]);
+        (self.vu, self.vs, self.r) = (a.v[0], a.v[1], a.r);
+    }
+    /// It slides on its tyres until it stands. A motorbike falls over and slides on its side.
+    fn luncur(&mut self, dt: f64) {
+        self.s += self.vs * dt;
+        self.u += self.vu * dt;
+        self.psi += self.r * dt;
+        let v = hypot(&[self.vs, self.vu]);
+        let two = ARMADA[self.jenis].roda[3] == 0.0;
+        let hold = if two { 5.5 } else { mix(5.0, 8.0, sin(self.psi - atan2(self.vu, self.vs)).abs()) } + if self.u.abs() > RHW { 3.0 } else { 0.0 };
+        let k = max(0.0, 1.0 - hold * dt / max(v, 1e-6));
+        (self.vs, self.vu) = (self.vs * k, self.vu * k);
+        self.r -= clamp(self.r, -4.5 * dt, 4.5 * dt);
+        // nobody rolls down the bank or into a house
+        if self.u.abs() > 4.6 {
+            self.u = clamp(self.u, -4.6, 4.6);
+            self.vu *= -0.2;
+        }
+        self.v = max(0.0, self.vs * self.dir);
+        if two {
+            self.roboh = min(1.0, self.roboh + dt * 2.4);
+        }
+    }
 }
 /// Where one of them stands in the world.
 #[derive(Clone, Copy, Debug)]
 pub struct Lewat {
     pub id: i32,
     pub jenis: usize,
-    pub half: [f64; 2],
-    pub tinggi: f64,
-    pub berat: f64,
     pub spin: f64,
     pub lean: f64,
     pub s: f64,
@@ -286,6 +191,8 @@ pub struct Lewat {
     pub col: V3,
     pub stop: bool,
     pub v: f64,
+    /// How much of it shows: it comes out of the haze within a second.
+    pub muncul: f64,
 }
 #[derive(Default)]
 pub struct Traffic {
@@ -311,8 +218,8 @@ impl Traffic {
     fn join(&mut self, mut q: Mobil, c: &Janji) {
         q.jenis = siapa(c.kind, c.at, c.dir, c.slow);
         let a = &ARMADA[q.jenis];
-        q.w = HALF[0] + a.half[0];
-        q.l = HALF[1] + a.half[1];
+        q.w = MPV.setengah[0] + a.half[0];
+        q.l = MPV.setengah[1] + a.half[1];
         if !q.parked && !c.stand {
             q.u -= a.lane * q.dir;
         }
@@ -320,11 +227,17 @@ impl Traffic {
     }
     pub fn step(&mut self, dt: f64, g: &mut Ride) {
         let gap = g.mate.as_ref().map_or(0.0, |m| nz(m.r.s - g.s, 0.0));
+        let ada: Vec<(f64, f64, f64, f64, f64)> = [Some((g.s, g.u, g.vs, g.half)), g.mate.as_ref().map(|m| (m.r.s, m.r.u, m.r.vs, m.r.half))]
+            .into_iter()
+            .flatten()
+            .map(|(s, u, v, h)| (s, u, v, h[0], h[1]))
+            .chain(self.list.iter().map(|q| (q.s, q.u, q.laju_jalan(), ARMADA[q.jenis].half[0], ARMADA[q.jenis].half[1])))
+            .collect();
         for id in 0..self.cars.len() {
             let c = self.cars[id];
             let ahead = c.at - g.s;
             let found = self.list.iter().position(|x| x.id == id as i32);
-            let new = Mobil { id: id as i32, dir: c.dir, col: c.col, ..Mobil::default() };
+            let new = Mobil { umur: if g.time < 0.1 { 9.0 } else { 0.0 }, id: id as i32, dir: c.dir, col: c.col, ..Mobil::default() };
             // one that stands behind cones is there from afar
             if c.stand && found.is_none() {
                 if ahead < 900.0 && ahead > -20.0 && self.room(g) {
@@ -352,6 +265,7 @@ impl Traffic {
                 continue;
             };
             let q = &mut self.list[i];
+            q.umur += dt;
             // speed that brings both to the meeting place together, within what a car would do
             if c.lock.or(c.keep).is_some_and(|k| ahead < k) {
                 q.set = nz(q.set, q.v);
@@ -365,31 +279,41 @@ impl Traffic {
             } else {
                 c.v
             };
-            let b = q.s;
-            if !q.stop {
-                q.v += clamp(want - q.v, -6.0 * dt, 6.0 * dt);
+            // whoever is in front of it, it brakes for
+            let mut most = f64::INFINITY;
+            for &(s, u, v, w, l) in &ada {
+                let gap = (s - q.s) * q.dir - l - ARMADA[q.jenis].half[1];
+                if gap > -0.5 && gap < 45.0 && (u - q.u).abs() < w + ARMADA[q.jenis].half[0] - 0.1 {
+                    most = min(most, (sq(max(0.0, v * q.dir)) + 9.0 * max(0.0, gap - 2.5)).sqrt());
+                }
             }
-            q.s += q.v * q.dir * dt;
+            let b = q.s;
+            let v0 = q.v;
+            if q.lepas {
+                q.luncur(dt);
+            } else {
+                if !q.stop {
+                    q.v += clamp(min(want, most) - q.v, if most < q.v { -9.0 } else { -6.0 } * dt, 6.0 * dt);
+                }
+                q.s += q.v * q.dir * dt;
+            }
             let d0 = b - g.ps;
             let d1 = q.s - g.s;
             let du = (q.u - g.u).abs();
-            if g.crash == 0.0 && d1.abs() < q.l && du < q.w {
-                g.tumble(Some(*q));
+            g.kena(q);
+            if let Some(m) = &mut g.mate {
+                m.r.kena(q);
             }
             // a hard stop once somebody lies in the road ahead: the nose goes down, and comes back up as the car stands
-            let v0 = q.v;
             let far = (g.s - q.s) * q.dir;
-            if let Some(f) = &g.fall {
-                let me = f.by.is_some_and(|o| o.id == q.id);
-                if me || (far > -2.0 && far < 60.0) {
-                    q.v = max(0.0, q.v - if me { 11.0 } else { 8.0 } * dt);
-                    q.stop = true;
-                }
+            if g.fall.is_some() && !q.lepas && far > -2.0 && far < 60.0 {
+                q.v = max(0.0, q.v - 8.0 * dt);
+                q.stop = true;
             }
             q.dip = ease(q.dip, clamp((v0 - q.v) / dt, 0.0, 10.0) * 0.0036, if q.v > 0.0 { 9.0 } else { 6.0 }, dt);
             if !q.seen && d0 > 0.0 && d1 <= 0.0 {
                 q.seen = true;
-                if g.crash == 0.0 && du < q.w + 1.38 {
+                if g.crash == 0.0 && !q.lepas && du < q.w + 1.38 {
                     let pts = round(((q.w + 1.52 - du) * 400.0 * clamp(g.v / 27.0, 0.2, 1.3)) / 10.0) * 10.0 * g.link();
                     g.score += pts;
                     g.passes += pts;
@@ -420,29 +344,26 @@ impl Traffic {
                 Lewat {
                     id: q.id,
                     jenis: q.jenis,
-                    half: a.half,
-                    tinggi: max(a.a[4], a.b[4]),
-                    berat: a.berat,
                     spin: ((q.s * q.dir) / a.roda[2]) % (2.0 * PI),
                     // two wheels lean as far as the bend asks
-                    lean: if a.roda[3] != 0.0 { 0.0 } else { atan((q.v * q.v * p.k * q.dir) / G) },
+                    lean: if a.roda[3] != 0.0 { 0.0 } else { mix(atan((q.v * q.v * p.k * q.dir) / G), 1.42 * nz(sign(q.r * q.dir), 1.0), sq(q.roboh)) },
                     s: q.s,
-                    p: place(path, q.s, q.u, if q.parked { profile(q.s, q.u, None) } else { crown(q.u) }),
-                    h: p.h + if q.dir < 0.0 { PI } else { 0.0 } - if q.parked { 0.05 } else { 0.0 },
+                    p: place(path, q.s, q.u, tanah(q.s, q.u)),
+                    h: p.h + q.psi + if q.dir < 0.0 { PI } else { 0.0 } - if q.parked { 0.05 } else { 0.0 },
                     g: p.g * q.dir + q.dip,
                     col: q.col,
                     stop: q.stop,
                     v: q.v,
+                    muncul: min(1.0, 0.02 + q.umur / 1.2),
                 }
             })
             .collect()
     }
 }
-
 // ---------- the camera's flight while the rider is tucked, by place on the road: metres to the rider's right, height, metres behind. it glides from one to the next
 // from the right the whole car shows against the sun and the sea; from behind the road rushes at you, which is best with traffic
-const LIFT: f64 = 0.6;
-const BACK: f64 = 2.55;
+const LIFT: f64 = 0.95;
+const BACK: f64 = 3.1;
 fn fly(s: f64) -> V3 {
     let l = run().fly;
     let mut i = 0;
@@ -455,560 +376,6 @@ fn fly(s: f64) -> V3 {
     [o[0] * 0.8, o[1] + LIFT, o[2] + BACK]
 }
 
-// ---------- the other rider, Supri: rides by the same rules as whoever plays, sees the same traffic, and never falls. he is quick on the straights: folded up as soon as a bend lets go of him. into the bends he comes too fast, throws the car late and slides round their outer half,
-// which is the longer way. so the way past him is the inside of a bend, and on the straight he comes back
-// how he rides is one number, z: 0 takes it easy (stands up early, slides long), 1 is all he has. each z is a time for the road, see pace(). z follows a plan made before the start that brings him down in g.goal, see LEAD, and is picked again as he goes: what traffic cost him he makes up by riding harder, for everyone to see
-const AHEAD: f64 = 14.0;
-const WIDE: f64 = 1.65;
-/// He is held to this speed.
-const TOP: f64 = 41.5;
-const TOPS: [f64; 2] = [26.0, 42.0];
-/// How late he brakes. FEAR: how much faster than he is he takes himself to be, at z 0 and 1. BRAKE: how hard he would have to brake for the next bend before he slides, goes on sliding, gets up, m/s2 (the first two: never for the bend he is in). UP: how much too fast for carving he ends a slide.
-const FEAR: [f64; 2] = [0.85, -0.1];
-const BRAKE: [f64; 5] = [99.0, 99.0, 8.5, 5.0, 5.0];
-const UP: f64 = 1.15;
-/// On the first road, where nobody knows yet how fast the player is, he takes it easy when he is far in front and lets the other one come up. What he gives away so is gone for good. Over the stretch Supri::own he stops doing that. From how many metres on, seconds for each metre more, and how many at most.
-const WAIT: [f64; 3] = [105.0, 0.08, 1.5];
-/// His plan for the road, drawn from his goal time alone: he rides the first part harder than an even pace would ask, is LEAD seconds in front of it from the end of Supri::rise on, tires over the stretch Supri::tire and comes to the line at his goal time. So whoever ends level with him has him in sight for two thirds of the road and catches him in the last. LEAD: for a goal of the first time in Supri::tight, where he has next to nothing to spare, and for one of the second time and more.
-const LEAD: [f64; 2] = [0.4, 1.6];
-/// How many metres ahead he looks at the plan.
-const AIM: f64 = 200.0;
-/// How much wind he catches folded up, 1 is as much as the player: he folds up smaller, which is what makes him quick on the straights.
-const SMALL: f64 = 0.7;
-/// What he gets beyond slope, wind and wheels, m/s2, at most.
-const PUSH: f64 = 0.5;
-/// How long he stays folded up or upright at least, and how long a slide lasts, seconds.
-const HOLD: f64 = 0.5;
-const THROW: f64 = 0.36;
-const CLEAR: f64 = 2.05;
-const MORE: f64 = 0.45;
-const CARRY: f64 = 0.06;
-/// What becomes of him in the next bend if he doesn't slide: how far out he is carried, folded up or upright, leaning in for all he is worth. v: how fast he takes himself to be. left, right: how much of that half of the road is free, 1 is all of it.
-fn carried(r: &Ride, fold: bool, line: f64, mut v: f64, n: usize, left: f64, right: f64) -> f64 {
-    let (mut u, mut vu, mut s, mut tuck) = (r.u, r.vu, r.s, r.tuck);
-    let mut m = 0.0;
-    for _ in 0..n {
-        if m >= 4.0 {
-            break;
-        }
-        let k = r.path.at(s).k;
-        let o = sign(u);
-        let need = v * v * k;
-        let to = clamp((line - u) * 1.18 - vu * 0.43, -1.0, 1.0);
-        let g = holds(tuck, need, s);
-        tuck = ease(tuck, if fold { 1.0 } else { 0.0 }, if fold { 4.5 } else { 3.4 }, CARRY);
-        let mut a = clamp(need * mix(0.82, 0.7, tuck) + to * mix(9.4, 6.2, tuck) - vu * 1.5, -g, g);
-        if vu * o > -0.4 && to * o < -0.2 {
-            a -= o * bites(tuck, s) * sst(1.5, 3.3, u.abs());
-        }
-        vu += (a - need) * CARRY;
-        u += vu * CARRY;
-        v += if fold { 0.4 } else { -1.0 } * CARRY;
-        s += v * CARRY;
-        m = max(m, if u < 0.0 { -u / left } else { u / right });
-    }
-    m
-}
-/// What somebody at the keys asks for. steer -1..1 (right +), side: which way to throw it (+1 right), 0 leaves that to the road.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Masukan {
-    pub steer: f64,
-    pub slide: bool,
-    pub tuck: bool,
-    pub side: f64,
-    /// Where the autopilot is heading, and how hard it would steer there.
-    pub line: f64,
-    pub to: f64,
-    pub risk: bool,
-}
-impl Masukan {
-    /// As the keys have it.
-    pub fn keys(steer: f64, slide: bool, tuck: bool, side: f64) -> Masukan {
-        Masukan { steer, slide, tuck, side, ..Masukan::default() }
-    }
-}
-/// What a rider sees of the road.
-struct Lihat<'a> {
-    list: &'a [Mobil],
-    rocks: &'a Rocks,
-    cones: &'a Cones,
-}
-impl Lihat<'_> {
-    fn way(&self, s: f64, v: f64) -> V2 {
-        self.rocks.way(s, v).or_else(|| self.cones.way(s, v)).unwrap_or([-4.0, 4.0])
-    }
-}
-type Geser<'a> = Option<Box<dyn Fn(f64, f64) -> f64 + 'a>>;
-/// How an autopilot rides: how far out it swings, how much room it leaves cars, from what force in a bend it slides and down to what, and how hard it lets itself have to brake for the next one, before and during a slide, and folded up, m/s2. aside, keep: move its line.
-struct Gaya<'a> {
-    wide: f64,
-    room: f64,
-    brake: [f64; 5],
-    aside: Geser<'a>,
-    keep: Geser<'a>,
-}
-/// What he is up to: 0 folded up, 1 upright, 2 sliding, and for how long.
-#[derive(Clone, Copy, Debug)]
-struct Pose {
-    go: usize,
-    tuck: bool,
-    t: f64,
-    slide: bool,
-    side: f64,
-}
-const POSE: Pose = Pose { go: 2, tuck: false, t: 0.0, slide: true, side: 0.0 };
-
-fn supri(r: &Ride, q: &mut Pose, z: f64, dt: f64, see: &Lihat, aside: Geser, keep: Geser) -> Masukan {
-    let a = drive(r, see, &Gaya { wide: WIDE * (1.0 - 0.65 * z), room: 0.4, brake: BRAKE, aside, keep });
-    let top = mix(TOPS[0], TOPS[1], z);
-    let v = r.v;
-    q.t += dt;
-    // about to touch a car: he throws the car away from it, which pulls him over and brakes
-    let risk = see.list.iter().find(|c| {
-        let d = c.s - r.s - c.l;
-        let w = v - c.v * c.dir;
-        !c.parked
-            && d > -1.0
-            && w > 1.0
-            && d / w < 1.3
-            && (r.u + r.vu * min(d / w, 0.8) * 0.8 - c.u).abs() < c.w + 0.25
-            && (a.line - c.u).abs() > c.w + 0.1
-    });
-    if let Some(risk) = risk {
-        let o = sign(a.line - risk.u);
-        if !q.slide {
-            q.slide = true;
-            q.tuck = false;
-            q.t = 0.0;
-            q.side = o;
-        }
-        q.go = 2;
-        return Masukan { steer: max(o * a.to, -0.2) * o, slide: true, tuck: false, side: q.side, line: a.line, to: 0.0, risk: true };
-    }
-    // folded up if that holds him on the road, else upright, else a slide. the less he hurries, the faster he takes himself to be, and the sooner he brakes
-    let kn = furthest([3.0, 19.0, 38.0, 57.0].map(|b| r.path.at(r.s + b).k));
-    let fear = v * (1.0 + mix(FEAR[0], FEAR[1], z));
-    // folded up he can't lean much: with a car ahead and far from his line he gets up at once
-    let care = (a.line - r.u).abs() > if q.tuck { 1.2 } else { 0.7 }
-        && see.list.iter().any(|c| !c.parked && c.s - r.s > -3.0 && c.s - r.s < 120.0 && if c.dir < 0.0 { r.u > -0.1 } else { r.u < 0.3 });
-    let comes = |o: f64| see.list.iter().any(|c| !c.parked && sign(c.u) == o && c.s - r.s > -2.0 && (c.s - r.s) / max(2.0, v - c.v * c.dir) < 3.0);
-    let way = see.way(r.s, v);
-    let left = clamp(-way[0] / 3.68, 0.12, if comes(-1.0) { 0.24 } else { 1.0 });
-    let right = clamp((way[1] + 0.2) / 3.68, 0.12, if comes(1.0) { 0.24 } else { 1.0 });
-    let ok = |f: bool, x: f64| carried(r, f, a.line, fear * x, 21, left, right) < 3.68;
-    let folded = q.go == 0;
-    let go = if v < 11.0 {
-        0
-    } else if a.slide {
-        2
-    } else if !care && v < if folded { top + 0.8 } else { top - 1.2 } && ok(true, if folded { 1.1 } else { 1.14 }) {
-        0
-    } else if ok(false, if q.go == 2 { UP } else { 1.0 }) {
-        1
-    } else {
-        2
-    };
-    let ready = if go == 2 { q.t > if folded { 0.7 } else { 0.3 } } else { q.t > if q.go == 2 { THROW } else { HOLD } || (care && folded) };
-    if go != q.go && ready {
-        q.go = go;
-        q.t = 0.0;
-    }
-    q.slide = q.go == 2;
-    q.tuck = q.go == 0;
-    Masukan {
-        steer: if q.slide { clamp(a.to * 0.7, -1.0, 1.0) } else { clamp((a.line - r.u) * 1.18 - r.vu * 0.43, -1.0, 1.0) },
-        slide: q.slide,
-        tuck: q.tuck,
-        side: if kn.abs() > 0.004 { sign(kn) } else { nz(sign(a.to), 1.0) },
-        line: a.line,
-        to: 0.0,
-        risk: false,
-    }
-}
-/// How long he needs from each metre of the road to the line, for five values of z, on an empty road.
-const Z: [f64; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
-type Rencana = [Vec<f64>; 5];
-fn pace(path: &Rc<Path>) -> Rc<Rencana> {
-    thread_local!(static PLANS: OnceCell<Rc<Rencana>> = const { OnceCell::new() });
-    PLANS.with(|p| {
-        p.get_or_init(|| {
-            Rc::new(Z.map(|z| {
-                let start = run().start;
-                let mut r = Ride::stays(path.clone());
-                let mut t: Vec<f64> = vec![];
-                r.reset(start[0] + AHEAD, start[1] + 0.5, start[2] * 0.5, 0.0);
-                enter(&mut r);
-                let mut pose = POSE;
-                let (rocks, cones) = (Rocks::default(), Cones::default());
-                let see = Lihat { list: &[], rocks: &rocks, cones: &cones };
-                let dt = 1.0 / 120.0;
-                for _ in 0..(run().supri.most * 120.0) as usize {
-                    if r.done.is_some() {
-                        break;
-                    }
-                    let i = supri(&r, &mut pose, z, dt, &see, None, None);
-                    r.step(dt, i);
-                    while t.len() as f64 <= r.s {
-                        t.push(r.time);
-                    }
-                }
-                let end = r.done.unwrap_or(r.time);
-                t.into_iter().map(|x| end - x).collect()
-            }))
-        })
-        .clone()
-    })
-}
-fn enter(r: &mut Ride) {
-    r.moves.idle = 1.3;
-    if !run().tuck {
-        r.held = 1.0;
-        r.moves.state = Tahap::In;
-        r.moves.t = 1.3;
-        r.moves.w = 1.0;
-    }
-}
-/// How long it is from s to the line for each z.
-fn left(path: &Rc<Path>, s: f64) -> [f64; 5] {
-    let plans = pace(path);
-    std::array::from_fn(|k| {
-        let p = &plans[k];
-        let i = clamp(s.trunc(), 0.0, p.len() as f64 - 2.0);
-        mix(p[i as usize], p[i as usize + 1], clamp(s - i, 0.0, 1.0))
-    })
-}
-/// What he has to ride so that he gets from s to the place 'to' in t seconds, and by how much even that is too slow (+) or too fast (-).
-fn need(path: &Rc<Path>, s: f64, t: f64, to: f64) -> [f64; 2] {
-    let b = left(path, to);
-    let a = left(path, s);
-    let l: [f64; 5] = std::array::from_fn(|i| a[i] - b[i]);
-    let mut k = 0;
-    while k < Z.len() - 2 && l[k + 1] > t {
-        k += 1;
-    }
-    let z = clamp(mix(Z[k], Z[k + 1], (l[k] - t) / max(0.01, l[k] - l[k + 1])), 0.0, 1.0);
-    [
-        z,
-        if t > l[0] {
-            l[0] - t
-        } else if t < l[4] {
-            l[4] - t
-        } else {
-            0.0
-        },
-    ]
-}
-pub struct Mate {
-    pub r: Ride,
-    pose: Pose,
-    led: bool,
-    passed: bool,
-    z: Option<f64>,
-    given: f64,
-    by: f64,
-    o: f64,
-    rub: f64,
-    lane: f64,
-}
-impl Mate {
-    fn new(path: Rc<Path>) -> Mate {
-        Mate { r: Ride::stays(path), pose: POSE, led: true, passed: false, z: None, given: 0.0, by: 0.0, o: 0.0, rub: 0.0, lane: 0.0 }
-    }
-    fn reset(&mut self, g: &Ride) {
-        let r = &mut self.r;
-        r.reset(g.s + AHEAD, g.v + 0.5, g.u * 0.5, 0.0);
-        self.pose = POSE;
-        r.moves.idle = 1.3;
-        self.led = true;
-        self.passed = false;
-        self.z = None;
-        self.given = 0.0;
-        self.by = 0.0;
-        self.o = 0.0;
-        if g.s < run().start[0] + 15.0 {
-            enter(r);
-        }
-    }
-    fn step(&mut self, dt: f64, g: &mut Ride) {
-        let k = &run().supri;
-        let r = &self.r;
-        let d = r.s - g.s;
-        let list = &g.traffic.list;
-        let cars = || list.iter().filter(|q| !q.parked);
-        let see = Lihat { list, rocks: &g.rocks, cones: &g.cones };
-        let crash = g.crash != 0.0;
-        // in front, on a straight, he keeps out of the line from the camera through the rider, or he would be hidden behind him: his own line is moved to that side of it on which he already is. cars, stones and cones come first
-        let mut aside: Geser = None;
-        if d > 1.5 && d < 40.0 && !crash && !cars().any(|q| q.s - r.s > -4.0 && q.s - r.s < if q.dir < 0.0 { 95.0 } else { 55.0 }) {
-            let far = max(g.s - g.cam.s, 1.5);
-            let k = g.path.at((g.s + r.s) / 2.0).k;
-            let l = g.u + ((g.u - g.cam.u) / far - (k * far) / 2.0) * d - (k * d * d) / 2.0;
-            let ru = r.u;
-            aside = Some(Box::new(move |x, bend| {
-                let w = min(1.9, 0.4 + 0.13 * d) * (1.0 - bend);
-                if (x - l).abs() >= w {
-                    return x;
-                }
-                let o = if ru > l { 1.0 } else { -1.0 };
-                let a = l + o * w;
-                let b = l - o * w;
-                if a.abs() < 2.9 {
-                    a
-                } else if b.abs() < 2.9 {
-                    b
-                } else {
-                    x
-                }
-            }));
-        }
-        // beside the player he picks a line of his own, on the side where he is. the inside of a bend he gives up: he falls back there and goes round behind the other one
-        let (rs, rv) = (r.s, r.v);
-        let soon = |q: &Mobil| (q.s - rs) / max(3.0, rv - q.v * q.dir);
-        let met: Vec<Mobil> = cars().filter(|q| q.s - r.s > -2.0 && soon(q) < 4.0).copied().collect();
-        let onto = d < 1.0 && met.iter().any(|q| q.dir < 0.0);
-        let mut yields = false;
-        let kn = furthest([3.0, 12.0, 24.0].map(|a| g.path.at(r.s + a).k));
-        if !crash && d > -(if r.v > g.v + 2.0 { 10.0 } else { 6.0 }) && d < 6.5 {
-            let to = aside.take();
-            let o = if r.u == g.u { 1.0 } else { sign(r.u - g.u) };
-            let at = clamp(g.u + g.vu * 0.35, -3.0, 3.0);
-            yields = d < 1.5 && kn.abs() > 0.009 && o == sign(kn) && (r.u - g.u).abs() < 2.4;
-            aside = Some(Box::new(move |x, bend| {
-                let x = to.as_ref().map_or(x, |f| f(x, bend));
-                let y = at + o * 1.95;
-                if (o > 0.0 && onto) || (x - y) * o >= 0.0 || y.abs() >= 3.05 { x } else { y }
-            }));
-        }
-        // whoever is behind the player rides into the camera's view of him. so he keeps CLEAR of the line from the camera to the player, on the side where there is room, all the way from the camera to the player's shoulder. a stone, a cone or a car on that side leaves no room, then he waits behind the camera. being passed, he makes room before the player is there. he moves over calmly while he is ahead and firmly once they are close
-        let dv = g.v - r.v;
-        let b = max(2.0, g.s - g.cam.s);
-        let (gu, cu) = (g.u + g.vu * 0.25, g.cam.u);
-        let lat = |x: f64| mix(gu, cu, clamp(x / b, 0.0, 1.0));
-        let beyond = |o: f64, p: f64, q: f64| if o < 0.0 { min(lat(p), lat(q)) - CLEAR } else { max(lat(p), lat(q)) + CLEAR };
-        let t = min(
-            4.0,
-            0.9 + if dv > 0.8 && d > -(b + 1.8) {
-                (d + b + 1.8) / dv
-            } else if dv < -0.8 && d < 1.0 {
-                (1.0 - d) / -dv
-            } else {
-                4.0
-            },
-        );
-        let way = see.way(r.s, r.v);
-        let lane = |o: f64| {
-            min(if met.iter().any(|q| sign(q.u) == o && soon(q) < t) { 0.5 } else { 3.55 }, if o < 0.0 { -way[0] - 0.4 } else { way[1] - 0.35 })
-        };
-        let fits = |o: f64| beyond(o, 0.0, b) * o < lane(o);
-        let wake = !crash && g.done.is_none() && d > -(b + 14.0 + clamp(-dv * 1.6, 0.0, 16.0)) && d < max(3.5, dv * 2.4);
-        let inside = wake && d < 0.6 && d > -(b + 1.5);
-        let mut hold = false;
-        let mut room: Option<f64> = None;
-        if wake {
-            let mid = lat(clamp(-d, 0.0, b));
-            let here = if r.u < mid { -1.0 } else { 1.0 };
-            if self.by == 0.0
-                || (inside && here != self.by && (r.u - mid).abs() > 0.3)
-                || (!inside && (d < 0.0 || (!fits(self.by) && d > max(1.8, dv * 0.9))))
-            {
-                self.by = if fits(here) || !(fits(-here) && (d > 1.5 || !inside)) { here } else { -here };
-            }
-            let o = self.by;
-            if d > -0.2 {
-                if dv > -1.0 || d < 1.2 {
-                    room = Some(beyond(o, 0.0, clamp(dv * 0.6, 1.5, b)));
-                }
-            } else {
-                room = Some(if inside { beyond(o, -d - 1.0, -d + 1.6) } else { beyond(o, 0.0, b) });
-            }
-            // no room asked for counts as the middle of the road here
-            let far = (room.unwrap_or(0.0) - r.u) * o;
-            if !inside && d < 0.0 {
-                hold = !fits(o) || far > 0.3;
-            } else if inside {
-                hold = far > 0.08 || (d < 0.6 && dv > -1.5);
-            }
-            let shut = cars().any(|q| sign(q.u) == o && q.s - r.s > -5.0 && (soon(q) < 1.4 || q.s - r.s < 9.0));
-            if shut && room.is_some_and(|room| room * o > 0.55) {
-                room = None;
-                hold = d < 0.6;
-            }
-            if let Some(x) = room {
-                let x = if o < 0.0 { max(x - MORE, min(x, -2.9)) } else { min(x + MORE, max(x, 2.9)) };
-                let x = clamp(o * min(o * x, if shut { 0.5 } else { lane(o) }), way[0] + 0.4, way[1] - 0.35);
-                room = Some(x);
-                aside = Some(Box::new(move |y, _| if o < 0.0 { min(y, x) } else { max(y, x) }));
-            }
-            self.o = o;
-        } else {
-            self.by = 0.0;
-        }
-        let wait = if g.ride > 1 { 0.0 } else { 1.0 - sst(k.own[0], k.own[1], r.s) };
-        self.given = max(self.given, if crash { 0.0 } else { wait * clamp((d - WAIT[0]) * WAIT[1], 0.0, WAIT[2]) });
-        let goal = nz(g.goal.unwrap_or(0.0), k.demo) + self.given;
-        let to = r.s + AIM;
-        let even = need(&g.path, run().start[0] + AHEAD, goal, 1e4)[0] * (Z.len() - 1) as f64;
-        let i = (even as usize).min(Z.len() - 2);
-        let l = left(&g.path, to);
-        let lead = mix(LEAD[0], LEAD[1], sst(k.tight[0], k.tight[1], goal)) * sst(k.rise[0], k.rise[1], to) * (1.0 - sst(k.tire[0], k.tire[1], to));
-        let [z, over] =
-            if r.done.is_some() { [1.0, 0.0] } else { need(&g.path, r.s, max(goal - mix(l[i], l[i + 1], even - i as f64) - lead - g.time, 0.3), to) };
-        // When an overtake leaves him behind, attack the next opening now.
-        // The normal steering, traffic, braking and top speed limits still apply.
-        let chase = if crash || g.done.is_some() { 0.0 } else { sst(2.0, 42.0, -d) };
-        let z = ease(self.z.unwrap_or(z), mix(z, 1.0, chase), 1.5 + 2.5 * chase, dt);
-        self.z = Some(z);
-        // room for the player: beside each other they each keep to their own side. a car on his side and somebody beside him: he throws the car and lets that one go first. the same where two cars meet and leave room for one rider only
-        let du = r.u - g.u;
-        let near = |q: &Mobil, a: f64, b: f64| q.s - r.s > -3.0 && q.s - r.s < if q.dir > 0.0 { a } else { b };
-        let busy = cars().any(|q| near(q, 34.0, 60.0));
-        let tight = met.iter().any(|q| q.dir > 0.0 && met.iter().any(|o| o.dir < 0.0 && (soon(q) - soon(o)).abs() < 0.9));
-        let pinned = !crash
-            && d < if tight { 2.6 } else { 1.5 }
-            && d > if tight { -6.0 } else { -5.0 }
-            && (tight || if du < 0.0 { cars().any(|q| q.dir > 0.0 && near(q, 55.0, 0.0)) } else { met.iter().any(|q| q.dir < 0.0 && soon(q) < 3.0) });
-        let keep: Geser = (room.is_none() && pinned && !tight && d > -1.8).then(|| {
-            let most = max(g.u - 1.9, -2.95);
-            Box::new(move |x: f64, _: f64| if du < 0.0 { min(x, most) } else { x }) as Box<dyn Fn(f64, f64) -> f64>
-        });
-        let mut inp = supri(r, &mut self.pose, z, dt, &see, aside, keep);
-        let clash = !crash && d < 4.0 && d > -7.0 && du.abs() < 2.1 && (inp.line - g.u).abs() < 1.5;
-        if !crash && !pinned && !inp.risk && d.abs() < if busy { 4.6 } else { 9.0 } && du.abs() < 1.95 {
-            let o = if du.abs() > 0.1 {
-                sign(du)
-            } else if g.u > 0.0 {
-                -1.0
-            } else {
-                1.0
-            };
-            inp.steer = clamp(inp.steer + o * (1.95 - du.abs()) * 1.1 * (1.0 - d.abs() / 9.0), -1.0, 1.0);
-        }
-        let mut push = if r.done.is_some() { 0.0 } else { clamp(over * 0.6, -PUSH, PUSH) };
-        if r.v > TOP {
-            inp.tuck = false;
-            push = min(push, 0.0);
-        }
-        // right behind somebody he can't get past yet he gets up and waits for room
-        if !crash && d < 0.0 && d > -8.5 && du.abs() < 1.6 && r.v > g.v - 0.5 {
-            inp.tuck = false;
-            push = min(push, -PUSH * 0.8);
-        }
-        if yields && d > -3.0 && r.v > g.v - 3.0 {
-            inp.slide = r.v > 11.0;
-            inp.tuck = false;
-            push = min(push, -PUSH * 0.8);
-        }
-        if (pinned || (clash && busy)) && d > -5.0 && r.v > g.v - 6.0 {
-            inp.slide = true;
-            inp.tuck = false;
-            push = -PUSH;
-        }
-        if hold && r.v > g.v + clamp((-(b + 3.6) - d) * if inside { 3.0 } else { 0.6 }, -9.0, 6.0) {
-            inp.tuck = false;
-            inp.slide = r.v > 11.0;
-            push = min(push, -PUSH);
-        }
-        let mut vu = r.vu;
-        if let Some(room) = room
-            && !inp.risk
-            && (room - r.u) * self.o > 0.0
-            && d > -(b + 1.5)
-        {
-            let near = d < 1.0;
-            vu += clamp(
-                (room - r.u) * if near { 40.0 } else { 16.0 } - (r.vu - g.vu * 0.8) * if near { 10.0 } else { 8.0 },
-                if near { -30.0 } else { -14.0 },
-                if near { 30.0 } else { 14.0 },
-            ) * dt;
-        }
-        self.r.vu = vu;
-        self.r.push = push;
-        self.roll(dt, g);
-        let r = &mut self.r;
-        r.step(dt, inp);
-        r.events.clear();
-        // shoulder to shoulder: both are pushed apart, and it is felt. he braces himself where a car comes on the side he is pushed to
-        let e = r.s - g.s;
-        let f = r.u - g.u;
-        if !crash && g.done.is_none() && e.abs() < LONG && f.abs() < SIDE {
-            let o = if f < 0.0 { -1.0 } else { 1.0 };
-            if LONG - e.abs() < (SIDE - f.abs()) * 0.8 {
-                let (a, b) = if e > 0.0 { (&mut g.v, &mut r.v) } else { (&mut r.v, &mut g.v) };
-                if *a > *b - 0.4 {
-                    let m = (*a + *b) / 2.0;
-                    *a = max(3.0, m - 0.5);
-                    *b = m + 0.4;
-                    g.hit = max(g.hit, 0.5);
-                    g.events.push(Kejadian::Knock(0.35));
-                }
-                return self.after(d, g);
-            }
-            let k = min(0.34, SIDE - f.abs());
-            g.vu -= o * k * 26.0 * dt + o * 0.25 * dt * 20.0 * k;
-            // how soon they meet goes by where he is and how fast now that he has moved
-            let soon = |q: &Mobil| (q.s - r.s) / max(3.0, r.v - q.v * q.dir);
-            r.vu += o * k * if met.iter().any(|q| sign(q.u) == o && soon(q) < 2.5) { 30.0 } else { 110.0 } * dt;
-            g.hit = max(g.hit, 0.22);
-            self.rub += dt;
-            if self.rub > 0.35 {
-                self.rub = 0.0;
-                g.events.push(Kejadian::Knock(0.2));
-            }
-        }
-        self.after(d, g);
-    }
-    /// Over the line both slow down and roll on. Two cars cannot do that in one lane: Supri takes the lane beside, and whoever is behind brakes before he touches the other.
-    fn roll(&mut self, dt: f64, g: &mut Ride) {
-        let r = &mut self.r;
-        if (g.done.is_none() && r.done.is_none()) || g.crash != 0.0 {
-            self.lane = 0.0;
-            r.park = None;
-            g.park = None;
-            return;
-        }
-        let e = r.s - g.s;
-        let f = r.u - g.u;
-        if self.lane == 0.0 {
-            self.lane = if f.abs() > 0.3 {
-                sign(f)
-            } else if g.u > 0.2 {
-                -1.0
-            } else {
-                1.0
-            };
-        }
-        r.park = Some(if self.lane > 0.0 { 1.75 } else { -2.45 });
-        g.park = Some(if e.abs() < LONG + 1.0 { -0.4 - self.lane * 0.5 } else { -0.4 });
-        if f.abs() < SIDE + 0.1 && e.abs() > LONG * 0.6 {
-            let (a, b) = if e > 0.0 { (&mut g.v, r.v) } else { (&mut r.v, g.v) };
-            *a = min(*a, max(2.0, b + if e.abs() > LONG + 0.5 { (13.0 * (e.abs() - LONG - 0.5)).sqrt() } else { -3.0 }));
-        }
-        if e.abs() < LONG + 0.3 && f.abs() < SIDE + 0.25 {
-            let k = (SIDE + 0.25 - f.abs()) * 22.0 * dt * self.lane;
-            r.vu += k;
-            g.vu -= k * 0.6;
-        }
-    }
-    /// Who is in front has changed.
-    fn after(&mut self, d: f64, g: &mut Ride) {
-        if self.led && d < -3.0 {
-            self.led = false;
-            if g.crash == 0.0 && g.done.is_none() && !self.passed {
-                self.passed = true;
-                let pts = 300.0;
-                g.score += pts;
-                g.passes += pts;
-                g.events.push(Kejadian::Mate(pts));
-            }
-        } else if d > 3.0 {
-            self.led = true;
-        }
-    }
-    fn view(&self) -> Lawan {
-        let r = &self.r;
-        Lawan { t: r.time + 60.0, r: r.root(), life: r.life(), v: r.v, s: r.s, grit: sst(2.45, 2.95, r.u) * r.slide_w, depth: r.slide_w }
-    }
-}
 /// The rival as he is seen.
 #[derive(Clone, Debug)]
 pub struct Lawan {
@@ -1017,6 +384,7 @@ pub struct Lawan {
     pub life: Life,
     pub v: f64,
     pub s: f64,
+    /// How much of it drives in the dirt beside the asphalt.
     pub grit: f64,
     pub depth: f64,
 }
@@ -1055,6 +423,8 @@ pub enum Kejadian {
     /// What was got past, and what that paid.
     Clear(Acara, f64),
     Crash,
+    /// Supri has crashed.
+    Supri,
 }
 /// A close pass: what it paid.
 #[derive(Clone, Copy, Debug)]
@@ -1063,12 +433,14 @@ pub struct Nyaris {
 }
 /// What the ride left the road with.
 pub struct Fall {
+    /// What it ran into: mobil, supri, batu, tepi (a rail, a pole, a bank), or nothing.
+    pub apa: &'static str,
     pub by: Option<Mobil>,
     pub rock: Option<Batu>,
     pub s: f64,
     pub u: f64,
-    pub v: V3,
-    pub car: V3,
+    /// How hard it struck, m/s. Nothing if it only went over the edge.
+    pub pukul: f64,
     pub root: Root,
     pub life: Life,
     pub lean: f64,
@@ -1078,8 +450,16 @@ pub struct Fall {
     pub off: f64,
     pub still: f64,
     pub sim: Option<Tumble>,
-    /// When it was given a body.
-    pub t0: f64,
+}
+/// A dent: where it was struck, seen from the car (right, ahead), and how much its speed changed, m/s.
+#[derive(Clone, Copy, Debug)]
+pub struct Penyok {
+    pub di: V2,
+    pub k: f64,
+}
+/// How high the ground is over the middle of the road, u metres beside it.
+pub fn tanah(s: f64, u: f64) -> f64 {
+    if u.abs() < RHW { crown(u) } else { profile(s, u, None) }
 }
 /// A bird that stands on the road.
 #[derive(Clone, Debug)]
@@ -1171,6 +551,8 @@ pub struct Cam {
     z: Option<f64>,
     aim: f64,
     wide: f64,
+    /// How far it has walked round the wreck, 0 behind it, 1 before its nose.
+    keliling: f64,
     seen: Option<Pandang>,
 }
 /// A camera: place, right, up, ahead, and how many degrees wide.
@@ -1203,7 +585,7 @@ pub struct Ride {
     /// Rides without a rival and without anything on the road but traffic.
     alone: bool,
     /// Never leaves the road and meets nobody.
-    stay: bool,
+    pub stay: bool,
     pub traffic: Traffic,
     pub rocks: Rocks,
     pub cones: Cones,
@@ -1213,17 +595,28 @@ pub struct Ride {
     pub mate: Option<Box<Mate>>,
     pub s: f64,
     pub u: f64,
+    /// How fast it goes, and of that along the road and to the right across it.
     pub v: f64,
+    pub vs: f64,
     pub vu: f64,
+    /// Which way its nose points against the road, + to the right.
+    pub psi: f64,
+    /// The car: how big it is, what it can do and what it is doing.
+    pub ukuran: &'static Ukuran,
+    pub lembar: Lembar,
+    pub b: Badan,
+    pub half: [f64; 2],
     pub lean: f64,
+    /// How much it slides, 0 to 1, and to which side its nose points in that (1 right).
     pub slide_w: f64,
+    pub sisi: f64,
+    /// Which way it goes against the road.
     pub slip: f64,
-    pub tuck: f64,
-    flick: f64,
-    down: f64,
-    thrown: f64,
+    /// The throttle as the eye and the ear follow it, 0 to 1.
+    pub gas: f64,
+    /// How much of it drives beside the asphalt.
+    pub grit: f64,
     pub time: f64,
-    pub moves: Moves,
     pub score: f64,
     pub slide_m: f64,
     pub slide_run: f64,
@@ -1246,23 +639,35 @@ pub struct Ride {
     pub close: f64,
     pub top: f64,
     pub cam: Cam,
-    pub held: f64,
     pub birds: Option<Kawan>,
     /// What this ride holds.
     pub now: Option<(Acara, Tempat)>,
     pub parts: Vec<Bagian>,
     pub hit: f64,
     pub acc: f64,
-    park: Option<f64>,
-    push: f64,
-    /// How much wind he catches folded up.
-    small: f64,
+    /// What Supri gets beyond his engine, m/s2.
+    pub push: f64,
+    /// Which lane it rolls out in after the line.
+    lane: f64,
+    /// Where whoever drives without hands is heading.
+    pub mau: Cell<f64>,
+    /// How long he has been standing though he wants to go on. Over 1: he backs out.
+    pub macet: f64,
+    /// What stands beside the road. Nothing until the world is there.
+    pub tepi: Option<Rc<Tepi>>,
+    /// All dents so far.
+    pub penyok: Vec<Penyok>,
+    /// What the blows did to its body.
+    pub rusak: Rusak,
+    /// How fast it went in the world before the last blow.
+    lama: V3,
+    /// Seconds since the last knock that was heard.
+    ketuk: f64,
     /// The time Supri sets out to ride.
     pub goal: Option<f64>,
     /// Which side the rocks come from, thrown anew for each try.
     pub rock_roll: Option<f64>,
     pub coned: u32,
-    duck: Cell<bool>,
 }
 impl Ride {
     pub fn new(path: Rc<Path>) -> Ride {
@@ -1280,11 +685,6 @@ impl Ride {
         g.start(0.0);
         g
     }
-    fn stays(path: Rc<Path>) -> Ride {
-        let mut g = Ride::bare(path, true, true);
-        g.small = SMALL;
-        g
-    }
     fn bare(path: Rc<Path>, alone: bool, stay: bool) -> Ride {
         Ride {
             path,
@@ -1299,16 +699,20 @@ impl Ride {
             s: 0.0,
             u: 0.0,
             v: 0.0,
+            vs: 0.0,
             vu: 0.0,
+            psi: 0.0,
+            ukuran: &MPV,
+            lembar: MPV.lembar,
+            b: Badan::default(),
+            half: MPV.setengah,
             lean: 0.0,
             slide_w: 0.0,
+            sisi: 1.0,
             slip: 0.0,
-            tuck: 1.0,
-            flick: 0.0,
-            down: 0.0,
-            thrown: -9.0,
+            gas: 1.0,
+            grit: 0.0,
             time: 0.0,
-            moves: Moves::default(),
             score: 0.0,
             slide_m: 0.0,
             slide_run: 0.0,
@@ -1330,19 +734,23 @@ impl Ride {
             close: 9.0,
             top: 0.0,
             cam: Cam::default(),
-            held: 0.0,
             birds: None,
             now: None,
             parts: vec![],
             hit: 0.0,
             acc: 0.0,
-            park: None,
             push: 0.0,
-            small: 1.0,
+            lane: 0.0,
+            mau: Cell::new(0.0),
+            macet: 0.0,
+            tepi: None,
+            penyok: vec![],
+            rusak: Rusak::baru(&MPV),
+            lama: [0.0; 3],
+            ketuk: 9.0,
             goal: None,
             rock_roll: None,
             coned: 0,
-            duck: Cell::new(false),
         }
     }
     /// From where a ride begins. lead: how many seconds before the picture opens to stop.
@@ -1355,16 +763,23 @@ impl Ride {
         self.s = s;
         self.u = u;
         self.v = v;
+        self.vs = v;
         self.vu = 0.0;
+        self.psi = 0.0;
+        self.b = Badan::melaju(v, &self.lembar);
+        self.b.gas = 1.0;
+        self.b.r = v * self.path.at(s).k;
         self.lean = 0.0;
         self.slide_w = 0.0;
         self.slip = 0.0;
-        self.tuck = 1.0;
-        self.flick = 0.0;
-        self.down = 0.0;
-        self.thrown = -9.0;
+        self.gas = 1.0;
+        self.grit = 0.0;
+        self.lane = 0.0;
+        self.mau.set(u);
+        self.macet = 0.0;
+        self.penyok.clear();
+        self.rusak = Rusak::baru(self.ukuran);
         self.time = 0.0;
-        self.moves = Moves::default();
         self.score = 0.0;
         self.slide_m = 0.0;
         self.slide_run = 0.0;
@@ -1400,53 +815,28 @@ impl Ride {
             side: if first { 0.0 } else { fly(s)[0] },
             lv: if first { 0.0 } else { 1.0 },
             wide: 1.0,
+            keliling: 0.0,
             ..Cam::default()
         };
-        self.held = 0.0;
-        // a run may begin in the tuck, on a straight, instead of in the middle of a slide
-        if first && run().tuck {
+        if first {
             self.cam.lv = 1.0;
             self.cam.side = fly(s)[0];
-            self.mate_reset();
+        }
+        self.mate_reset();
+        if first {
             self.time = -lead;
             for _ in 0..30 {
                 self.camera(1.0 / 60.0);
             }
             self.events.clear();
-            return;
         }
-        if !first {
-            self.mate_reset();
-            return;
+    }
+    /// What stands beside the road is known once the world is built.
+    pub fn pasang(&mut self, tepi: Rc<Tepi>) {
+        if let Some(m) = &mut self.mate {
+            m.r.tepi = Some(tepi.clone());
         }
-        self.held = 1.0;
-        self.vu = -0.3;
-        self.moves = Moves { state: Tahap::In, t: 1.42, w: 1.0, ..Moves::default() };
-        self.mate_reset();
-        thread_local!(static PRE: Cell<Option<usize>> = const { Cell::new(None) });
-        let n = PRE.get().unwrap_or_else(|| {
-            PRE.set(Some(0));
-            let mut r = Ride::alone(self.path.clone(), true);
-            let mut n = 0;
-            while r.s < run().open {
-                let i = autopilot(&r);
-                r.step(1.0 / 60.0, i);
-                n += 1;
-            }
-            PRE.set(Some(n));
-            n
-        });
-        for _ in round(lead * 60.0) as usize..n {
-            let i = autopilot(self);
-            self.step(1.0 / 60.0, i);
-        }
-        self.time = -lead;
-        self.events.clear();
-        self.score = 0.0;
-        self.slide_m = 0.0;
-        self.slide_run = 0.0;
-        self.run_pts = 0.0;
-        self.slides = 0.0;
+        self.tepi = Some(tepi);
     }
     fn mate_reset(&mut self) {
         if let Some(mut m) = self.mate.take() {
@@ -1593,26 +983,13 @@ impl Ride {
         self.chain_t = self.time;
         self.chain
     }
-    /// How near the wheels are to letting go, 0 to 1: folded up a moment before they do, upright only when hardly anything is left. The bend is felt six tenths of a second ahead, so that whoever sees it can still get up or throw a slide. He shakes, the camera shivers and the wheels chatter by this number: it is the only warning.
+    /// How near the tyres are to letting go, 0 to 1. The camera shivers and the tyres chatter by this number: it is the warning before a slide.
     pub fn strain(&self) -> f64 {
-        if self.crash != 0.0 || self.done.is_some() || self.intro() {
+        if self.crash != 0.0 || self.done.is_some() {
             return 0.0;
         }
-        let x = self.v * self.v * max_of(&[0.0, 0.3, 0.6].map(|t| self.path.at(self.s + self.v * t).k.abs()));
-        // where the road forgives it he hardly shakes: a warning has to mean something
-        mix(
-            0.6 * sst(HOLDS[0] * 0.85, HOLDS[0] * 1.25, x),
-            sst(LETGO[0] * 0.8, LETGO[1] * 0.85, x) * (1.0 - 0.75 * mild(self.s + self.v * 0.6)),
-            self.tuck,
-        ) * (1.0 - self.slide_w)
-    }
-    /// The first bend steers and slides by itself, keys only nudge it: nobody falls in the first two seconds. Who has ridden before can take over at once (mine).
-    pub fn guided(&self) -> bool {
-        self.s < run().guided && !self.mine
-    }
-    /// The opening slide holds itself until the rider is steered.
-    pub fn intro(&self) -> bool {
-        !run().tuck && self.time < 1.5 && self.s < run().start[0] + 60.0
+        let x = max(self.b.pakai[0], max(self.b.pakai[1], self.b.selip[1].abs() / self.lembar.sudut[1]));
+        sst(0.8, 1.5, x) * sst(8.0, 16.0, self.v) * (1.0 - self.slide_w)
     }
     pub fn mate_gap(&self) -> Option<f64> {
         self.mate.as_ref().map(|m| m.r.s - self.s)
@@ -1637,13 +1014,195 @@ impl Ride {
             self.mate = Some(m);
         }
     }
+    /// The ground under each wheel, and which way it falls.
+    fn alas(&self) -> Alas {
+        let (sp, cp) = (sin(self.psi), cos(self.psi));
+        let l = &self.lembar;
+        let mut a = Alas { cengkeram: [1.0; 4], seret: [0.0; 4], tarik: [0.0; 2] };
+        for i in 0..4 {
+            let x = if i % 2 == 0 { -l.jejak } else { l.jejak };
+            let y = if i < 2 { l.depan } else { -l.belakang };
+            let off = (self.u + x * cp + y * sp).abs() - RHW;
+            if off > 0.05 {
+                // gravel beside the asphalt, then grass and earth
+                a.cengkeram[i] = mix(0.74, 0.6, sst(1.6, 3.0, off));
+                a.seret[i] = mix(1.0, 2.6, sst(1.6, 3.0, off));
+            }
+        }
+        let g = self.path.at(self.s).g;
+        let across = if self.u.abs() > RHW { -(tanah(self.s, self.u + 0.35) - tanah(self.s, self.u - 0.35)) / 0.7 * G } else { 0.0 };
+        a.tarik = [G * g * cp + across * sp, across * cp - G * g * sp];
+        a
+    }
+    fn bangkai(&self) -> Option<&Tumble> {
+        self.fall.as_ref()?.sim.as_ref()
+    }
+    /// This car as a box, measured from metre s0 of the road, whether it is driven or a wreck.
+    pub fn kotak(&self, s0: f64) -> Kotak {
+        let p = [self.u, self.s - s0];
+        let Some(w) = self.bangkai() else {
+            return Kotak::baru(p, self.psi, [self.vu, self.vs], self.b.r, self.half, self.lembar.massa);
+        };
+        Kotak::baru(p, atan2(w.f[0], w.f[1]) - self.path.at(self.s).h, self.datar(w.v), -w.w[2], [w.lebar(), self.half[1]], self.lembar.massa)
+    }
+    /// What part of a speed goes to the right of the road, and what part along it.
+    fn datar(&self, v: V3) -> V2 {
+        let h = self.path.at(self.s).h;
+        let (s, c) = (sin(h), cos(h));
+        [v[0] * c - v[1] * s, v[0] * s + v[1] * c]
+    }
+    /// A wreck that flies over the others touches none of them.
+    fn tinggi(&self) -> f64 {
+        self.bangkai().map_or(0.0, |w| w.x[2] - 0.6 - place(&self.path, self.s, self.u, tanah(self.s, self.u))[2])
+    }
+    pub fn ambil(&mut self, a: &Kotak, s0: f64) {
+        if self.crash != 0.0 {
+            let was = self.kotak(s0);
+            let h = self.path.at(self.s).h;
+            let (s, c) = (sin(h), cos(h));
+            let luar = |x: V2| [x[0] * c + x[1] * s, x[1] * c - x[0] * s, 0.0];
+            let (dx, dv) = (luar([a.p[0] - was.p[0], a.p[1] - was.p[1]]), luar([a.v[0] - was.v[0], a.v[1] - was.v[1]]));
+            if let Some(w) = self.fall.as_mut().and_then(|f| f.sim.as_mut()) {
+                w.x = add(w.x, dx);
+                w.v = add(w.v, dv);
+                w.w[2] -= a.r - was.r;
+                (self.u, self.s) = (a.p[0], s0 + a.p[1]);
+            }
+            return;
+        }
+        self.lama = self.arah();
+        (self.u, self.s) = (a.p[0], s0 + a.p[1]);
+        (self.vu, self.vs) = (a.v[0], a.v[1]);
+        let (sp, cp) = (sin(self.psi), cos(self.psi));
+        self.b.vx = self.vs * cp + self.vu * sp;
+        self.b.vy = self.vu * cp - self.vs * sp;
+        self.b.r = a.r;
+        self.v = self.b.laju();
+    }
+    /// How it moves in the world.
+    fn arah(&self) -> V3 {
+        let p = self.path.at(self.s);
+        let (s, c) = (sin(p.h), cos(p.h));
+        [s * self.vs + c * self.vu, c * self.vs - s * self.vu, -p.g * self.vs]
+    }
+    /// A blow of k m/s at the place di, from something r metres wide: as deep as that speed goes.
+    fn penyok(&mut self, di: V2, n: V2, k: f64, r: f64) {
+        self.penyok.push(Penyok { di, k });
+        let (p, n) = ([di[0], di[1], 0.55], [n[0], n[1], 0.0]);
+        self.rusak.tekan(p, n, remuk(k), r);
+        self.rusak.pukul(p, n, k);
+    }
+    /// What a blow does: a dent, a jolt, and past HANCUR the end of the ride.
+    fn terpukul(&mut self, a: &Kotak, h: &Hasil, by: Option<&Mobil>, apa: &'static str) {
+        let dv = h.dv[0];
+        if self.stay {
+            return;
+        }
+        if self.crash != 0.0 {
+            // h counts from where this car was: that far along the road from the middle of the box
+            let (at, p) = (place(&self.path, self.s + h.di[1] - a.p[1], h.di[0], 0.0), self.path.at(self.s));
+            let (s, c) = (sin(p.h), cos(p.h));
+            if let Some(w) = self.fall.as_mut().and_then(|f| f.sim.as_mut()).filter(|_| dv > 1.2) {
+                w.terpukul([at[0], at[1], w.x[2]], [h.n[0] * c + h.n[1] * s, h.n[1] * c - h.n[0] * s, 0.0], dv);
+            }
+            return;
+        }
+        if dv > 1.2 {
+            let o = a.dalam([a.p[0] + h.n[0], a.p[1] + h.n[1]]);
+            self.penyok(a.dalam(h.di), o, dv, if apa == "tiang" { 0.14 } else { 0.5 });
+        }
+        if dv > 0.25 {
+            self.hit = max(self.hit, clamp(dv / 7.0, 0.12, 1.0));
+        }
+        if dv > 0.5 && self.ketuk > 0.12 {
+            self.ketuk = 0.0;
+            self.events.push(Kejadian::Knock(clamp(dv / 8.0, 0.1, 1.0)));
+        }
+        if dv > HANCUR && self.done.is_none() {
+            self.tumble(by.copied(), None, if by.is_some() { "mobil" } else { apa });
+        }
+    }
+    /// Touches one of the others on the road.
+    fn kena(&mut self, q: &mut Mobil) {
+        if (q.s - self.s).abs() > q.l + 3.0 || self.tinggi() > 1.3 {
+            return;
+        }
+        let s0 = self.s;
+        let (mut a, mut b) = (self.kotak(s0), q.kotak(s0));
+        let Some(k) = sentuh(&a, &b) else { return };
+        let h = pukul(&mut a, &mut b, &k, PANTUL, GESEK);
+        self.ambil(&a, s0);
+        q.ambil(&b, s0);
+        if let Some(h) = h {
+            self.terpukul(&a, &h, Some(q), "mobil");
+        }
+    }
+    /// The two that race touch, driven or wrecked.
+    pub fn senggol(&mut self, r: &mut Ride) {
+        if (r.s - self.s).abs() > 6.0 || (self.tinggi() - r.tinggi()).abs() > 1.3 {
+            return;
+        }
+        let s0 = self.s;
+        let (mut a, mut b) = (self.kotak(s0), r.kotak(s0));
+        let Some(k) = sentuh(&a, &b) else { return };
+        let h = pukul(&mut a, &mut b, &k, PANTUL, GESEK);
+        self.ambil(&a, s0);
+        r.ambil(&b, s0);
+        if let Some(h) = h {
+            self.terpukul(&a, &h, None, "supri");
+            let n = [-h.n[0], -h.n[1]];
+            r.terpukul(&b, &Hasil { dv: [h.dv[1], h.dv[0]], n, ..h }, None, "supri");
+        }
+    }
+    /// The edge of the road: a rail, a house or a bank stops the car, a trunk or a pole strikes it, and where there is nothing it goes down.
+    fn pinggir(&mut self) {
+        let reach = self.u.abs() + self.half[0] * cos(self.psi).abs() + self.half[1] * sin(self.psi).abs();
+        if self.stay || reach < RHW + 0.6 {
+            if self.stay && self.u.abs() > RHW - 0.3 {
+                self.u = clamp(self.u, -RHW + 0.3, RHW - 0.3);
+            }
+            return;
+        }
+        let o = nz(sign(self.u), 1.0);
+        let s0 = self.s;
+        let tepi = self.tepi.clone();
+        if let Some(m) = batas(tepi.as_deref(), self.s, o, reach) {
+            let mut a = self.kotak(s0);
+            if let Some(h) = pagar(&mut a, o, m, 0.1, 0.3) {
+                self.ambil(&a, s0);
+                self.terpukul(&a, &h, None, "tepi");
+            }
+        }
+        if let Some(t) = &tepi {
+            for q in t.dekat(self.s) {
+                if self.crash != 0.0 || (q.s - self.s).abs() > 4.0 || (q.u - self.u).abs() > 4.0 {
+                    continue;
+                }
+                let mut a = self.kotak(s0);
+                if let Some(h) = tiang(&mut a, [q.u, q.s - s0], q.r, 0.1, 0.3) {
+                    // it stands still, so the car wraps itself round it by itself (tumble.rs)
+                    if h.dv[0] > HANCUR && self.done.is_none() {
+                        self.penyok.push(Penyok { di: a.dalam(h.di), k: h.dv[0] });
+                        self.tumble(None, None, "tiang");
+                        continue;
+                    }
+                    self.ambil(&a, s0);
+                    self.terpukul(&a, &h, None, "tiang");
+                }
+            }
+        }
+        // the ground gives way under it
+        if self.crash == 0.0 && tanah(self.s, self.u) < -0.5 {
+            self.tumble(None, None, "");
+        }
+    }
     pub fn step(&mut self, dt: f64, inp: Masukan) {
         let mut inp = inp;
         let path = self.path.clone();
         let p = path.at(self.s);
-        let v = self.v;
         let k = p.k;
         self.time += dt;
+        self.ketuk += dt;
         self.ps = self.s;
         if self.crash != 0.0 {
             self.crash += dt;
@@ -1659,100 +1218,75 @@ impl Ride {
         }
         // over the line: slowing down, on into the sun
         if self.done.is_none() && self.s > run().finish {
-            self.done = Some(self.time - (self.s - run().finish) / v);
+            self.done = Some(self.time - (self.s - run().finish) / max(self.v, 1.0));
             self.events.push(Kejadian::Finish);
         }
-        if self.done.is_some() {
-            let to = (self.park.unwrap_or(-0.4) - self.u) * 0.5 - self.vu * 0.5;
-            inp = Masukan { steer: clamp(to, -0.6, 0.6), ..Masukan::default() };
-        }
-        let steer = inp.steer;
-        let mut sl = inp.slide && v > 7.0;
-        // a tap throws the car out for a moment and pulls the line in, holding on is the long slide that burns speed. which of the two it was is known when the key comes up
-        if sl {
-            self.down = nz(self.down, self.time);
-        } else if self.down != 0.0 {
-            if self.time - self.down < TAP && self.held != 0.0 {
-                self.flick = 0.4 - (self.time - self.down);
+        if self.done.is_some() && !self.alone {
+            if self.lane == 0.0 {
+                self.lane = self.mate.as_ref().map_or(-1.6, |m| if m.r.u > self.u { -2.5 } else { 1.75 });
             }
-            self.down = 0.0;
+            let see = Lihat { list: &self.traffic.list, rocks: &self.rocks, cones: &self.cones, lain: self.mate.as_ref().map(|m| m.r.halang()) };
+            inp = pulang(self, &see, self.lane, run().stop);
         }
-        if self.flick > 0.0 {
-            self.flick -= dt;
-            sl = v > 7.0;
-        }
-        // upright the wind brakes and there is room to lean, folded up small it hardly does either
-        self.tuck = ease(self.tuck, if inp.tuck && !sl { 1.0 } else { 0.0 }, if inp.tuck { 4.5 } else { 3.4 }, dt);
-        // which way to throw it: where the rider steers, else where the road goes
-        let mut side = 0.0;
-        if sl {
-            if self.held == 0.0 {
-                self.thrown = self.time;
-            }
-            let ahead = path.at(self.s + 9.0).k;
-            side = nz(self.held, inp.side);
-            if side == 0.0 {
-                side = if steer.abs() > 0.35 {
-                    sign(steer)
-                } else if ahead.abs() > 0.004 {
-                    sign(ahead)
-                } else if steer < 0.0 {
-                    -1.0
-                } else {
-                    1.0
-                };
-            }
-            self.held = side;
+        // standing in front of something: after a second he backs out for as long
+        self.macet = if self.macet > 1.0 {
+            if self.macet > 2.3 { 0.0 } else { self.macet + dt }
+        } else if self.v < 0.7 && self.done.is_none() {
+            self.macet + dt
         } else {
-            self.held = 0.0;
-        }
-        self.moves.step(dt, side);
-        let d = self.moves.depth();
-        self.slide_w = d;
-        // turning force: carving holds a little under one g, less from a tuck, where there is no room to lean. a slide holds more and burns speed
-        let need = v * v * k;
-        let grip = mix(holds(self.tuck, need, self.s), 15.0, d);
-        let mut a = need * mix(mix(0.82, 0.7, self.tuck), 0.95, d) + steer * mix(mix(9.4, 6.2, self.tuck), 9.5, d) - self.vu * mix(1.5, 2.2, d);
-        a = clamp(a, -grip, grip);
-        // the first moment of any slide pulls the line in
-        let j = if self.held != 0.0 { self.time - self.thrown } else { 9.0 };
-        if j < TAP + 0.16 {
-            a += self.held * TIGHT * sst(0.0, 0.09, j) * (1.0 - sst(TAP, TAP + 0.16, j));
-        }
-        // close to the edge the tyres bite a little harder, but only for a rider who slides, or who is upright and steers back in. nobody else is saved
-        let o = sign(self.u);
-        if self.vu * o > -0.4 {
-            a -= o * sst(1.5, 3.3, self.u.abs()) * max(EDGE[0] * d, if steer * o < -0.2 { bites(self.tuck, self.s) } else { 0.0 });
-        }
-        self.acc = a;
-        self.vu += (a - need) * dt;
-        self.u += self.vu * dt;
-        let [push, slope] = run().drive.unwrap_or(ROLL);
-        let pull = push + G * p.g * slope;
-        let drag = mix(DRAG[0], DRAG[1] * self.small, self.tuck) * v * v;
-        let scrub = d * (1.2 + 0.3 * v);
-        self.v = if self.done.is_some() {
-            ease(v, 15.0, 0.9, dt)
-        } else {
-            max(3.0, v + (pull - drag - scrub - if a.abs() > 5.0 { 0.5 } else { 0.0 } + self.push) * dt)
+            0.0
         };
+        let alas = self.alas();
+        let car = self.lembar;
+        self.b.step(&car, &inp, &alas, dt);
+        if self.push != 0.0 {
+            self.b.vx += self.push * dt;
+        }
+        // from the seat of the car onto the road
+        let (sp, cp) = (sin(self.psi), cos(self.psi));
+        self.vs = self.b.vx * cp - self.b.vy * sp;
+        self.vu = self.b.vx * sp + self.b.vy * cp;
+        let ds = self.vs / max(0.4, 1.0 - k * self.u);
+        self.s = max(4.0, self.s + ds * dt);
+        self.u += self.vu * dt;
+        self.psi += (self.b.r - k * ds) * dt;
+        self.psi -= 2.0 * PI * round(self.psi / (2.0 * PI));
+        self.v = self.b.laju();
         if self.done.is_none() {
             self.top = max(self.top, self.v);
         }
-        self.s += (self.v * cos(atan2(self.vu, self.v)) * dt) / max(0.6, 1.0 - k * self.u);
-        self.lean = ease(self.lean, clamp(atan2(a, G) * (1.0 - sst(0.0, 0.85, d)), -0.52, 0.52), mix(7.0, 14.0, d), dt);
-        self.slip = atan2(self.vu, self.v);
-        self.gaze = ease(self.gaze, clamp((path.at(self.s + 24.0).h - p.h) * 0.55 - self.slip, -0.42, 0.42), 3.2, dt);
+        // what the eye, the ear and the score make of it
+        let out = self.b.miring();
+        let d = sst(0.11, 0.4, max(out.abs(), self.b.selip[1].abs() * 0.9)) * sst(4.0, 9.0, self.v);
+        self.slide_w = ease(self.slide_w, d, if d > self.slide_w { 14.0 } else { 7.0 }, dt);
+        if out.abs() > 0.03 {
+            self.sisi = -sign(out);
+        }
+        let d = self.slide_w;
+        self.gas = ease(self.gas, self.b.gas, 6.0, dt);
+        self.grit = ease(self.grit, alas.seret.iter().filter(|&&x| x > 0.0).count() as f64 / 4.0 * sst(3.0, 14.0, self.v), 12.0, dt);
+        if self.grit > 0.05 {
+            self.hit = max(self.hit, 0.16 * self.grit);
+        }
+        self.acc = self.b.ay;
+        self.lean = ease(self.lean, clamp(atan2(self.b.ay, G) * (1.0 - 0.6 * d), -0.52, 0.52), 7.0, dt);
+        self.slip = if self.v > 0.8 { atan2(self.vu, self.vs.abs()) } else { ease(self.slip, 0.0, 6.0, dt) };
+        self.gaze = ease(self.gaze, clamp((path.at(self.s + 24.0).h - p.h) * 0.55 - self.psi, -0.42, 0.42), 3.2, dt);
         let mut feel = self.feel.clone();
         feel.step(dt, self);
         self.feel = feel;
+        if self.rusak.ada {
+            let m = self.root().m;
+            let (v, w) = (self.arah(), [0.0, 0.0, -self.b.r]);
+            self.rusak.langkah(dt, &m, v, w, &path, self.s);
+        }
         if self.chain != 0.0 && self.time - self.chain_t > CHAIN {
             self.chain = 0.0;
         }
         if d > 0.5 {
             self.slide_m += self.v * dt;
             self.slide_run += self.v * dt;
-            let q = self.v * dt * worth(self.v, need);
+            let q = self.v * dt * worth(self.v, self.v * self.v * k);
             self.score += q;
             self.run_pts += q;
             self.slides += q;
@@ -1761,13 +1295,8 @@ impl Ride {
             self.slide_run = 0.0;
             self.run_pts = 0.0;
         }
-        // edges: nothing holds the rider in. a warning shiver on the white line, and the first wheel in the gravel ends the ride
-        let e = self.u.abs() - RHW;
-        if e > -0.28 {
-            self.hit = max(self.hit, 0.1 + 0.5 * (e + 0.28));
-        }
-        if e > 0.2 {
-            self.tumble(None);
+        self.pinggir();
+        if self.crash != 0.0 {
             return;
         }
         self.others(dt);
@@ -1803,23 +1332,33 @@ impl Ride {
                 }
             }
         }
-        // a pebble rattles the car and costs a little speed, anything the size of a fist stops it dead
+        // a pebble rattles the car, one the size of a head costs speed and dents it, a boulder stops it dead
         if self.crash != 0.0 {
             return;
         }
         let Some(i) = self.rocks.touch(&path, self.s, self.u) else { return };
+        let q = self.rocks.list[i].clone();
         self.rocks.list[i].met = true;
-        let r = self.rocks.list[i].r;
-        if r > 0.19 && self.done.is_none() {
-            self.tumble(None);
-            if let Some(f) = &mut self.fall {
-                f.rock = Some(self.rocks.list[i].clone());
-            }
-        } else {
-            self.v *= if r > 0.125 { 0.9 } else { 0.98 };
-            self.hit = max(self.hit, 0.5);
-            self.events.push(Kejadian::Knock(0.3));
+        if q.r > 0.3 && self.v > HANCUR && self.done.is_none() {
+            return self.tumble(None, Some(q), "batu");
         }
+        let keep = if q.r > 0.3 {
+            0.2
+        } else if q.r > 0.19 {
+            0.78
+        } else if q.r > 0.125 {
+            0.9
+        } else {
+            0.98
+        };
+        if q.r > 0.19 {
+            self.penyok([clamp(q.u - self.u, -0.7, 0.7), self.half[1]], [0.0, -1.0], self.v * (1.0 - keep), q.r);
+            self.b.r += clamp(self.u - q.u, -1.0, 1.0) * 0.5;
+        }
+        self.b.vx *= keep;
+        self.b.vy *= keep;
+        self.hit = max(self.hit, mix(1.0, 0.4, keep));
+        self.events.push(Kejadian::Knock(mix(0.9, 0.25, keep)));
     }
     fn flock(&mut self, dt: f64) {
         let Some(b) = &mut self.birds else { return };
@@ -1837,33 +1376,39 @@ impl Ride {
             self.birds = None;
         }
     }
-    /// Off the road: into the gravel, or into a car. The body then moves by itself (tumble.rs) and this place on the road follows it.
-    fn tumble(&mut self, by: Option<Mobil>) {
+    /// Nobody steers it any more: down the bank, or struck too hard. It goes on as a body by itself (tumble.rs) from exactly how it moves now, and this place on the road follows it.
+    fn tumble(&mut self, by: Option<Mobil>, rock: Option<Batu>, apa: &'static str) {
         if self.stay {
-            self.u = clamp(self.u, -RHW + 0.05, RHW - 0.05);
-            self.vu *= 0.3;
             return;
         }
-        let p = self.path.at(self.s);
-        let h = p.h + self.slip;
+        let v = self.arah();
         self.crash = 1e-3;
         self.hit = 1.0;
+        let root = self.root();
+        let lie: Vec<Batang> = self.rocks.view(&self.path).iter().filter(|q| q.r > 0.12).map(|q| [q.p[0], q.p[1], q.r * 0.85, q.p[2] + q.r * 0.75, q.r]).collect();
+        let things = match &self.tepi {
+            Some(t) if lie.is_empty() => t.things.clone(),
+            Some(t) => Rc::new([&t.things[..], &lie].concat()),
+            None => Rc::new(lie),
+        };
+        let pukul = if rock.is_some() { hypot(&v) } else { self.penyok.last().filter(|_| !apa.is_empty()).map_or(0.0, |q| q.k) };
+        let awal = Awal { s: self.s, u: self.u, v, putar: -self.b.r, guling: self.feel.lean(), rock: rock.as_ref().map(|q| q.u), kena: self.penyok.last().filter(|_| matches!(apa, "mobil" | "supri" | "tepi")).copied(), lama: if matches!(apa, "mobil" | "supri" | "tepi") { self.lama } else { v }, rusak: std::mem::replace(&mut self.rusak, Rusak::baru(self.ukuran)), tepi: self.tepi.clone(), setir: clamp(self.b.delta * 2.6, -1.25, 1.25) };
+        let sim = Tumble::new(&root, self.path.clone(), self.ukuran, awal, things, None);
         self.fall = Some(Box::new(Fall {
+            apa: if apa == "tiang" { "tepi" } else { apa },
             by,
-            rock: None,
+            rock,
             s: self.s,
             u: self.u,
-            v: [sin(h) * self.v, cos(h) * self.v, -p.g * self.v],
-            car: by.map_or([0.0; 3], |b| [sin(p.h) * b.v * b.dir, cos(p.h) * b.v * b.dir, 0.0]),
-            root: self.root(),
+            pukul,
+            root,
             life: self.life(),
             lean: self.feel.lean(),
-            p: None,
-            vel: [0.0; 3],
+            p: Some(sim.p),
+            vel: v,
             off: 0.0,
             still: 0.0,
-            sim: None,
-            t0: 0.0,
+            sim: Some(sim),
         }));
         self.events.push(Kejadian::Crash);
     }
@@ -1894,7 +1439,12 @@ impl Ride {
         self.u < -30.0 || self.u * self.path.at(self.s).k > 0.6
     }
     fn sprawl(&mut self, dt: f64) {
-        let Some(f) = &mut self.fall else { return };
+        let Some(mut f) = self.fall.take() else { return };
+        if let Some(sim) = &mut f.sim {
+            sim.to(sim.t + dt);
+            f.p = Some(sim.p);
+            f.vel = sim.v;
+        }
         if let Some(at) = f.p {
             for _ in 0..2 {
                 let q = self.path.at(self.s);
@@ -1904,6 +1454,7 @@ impl Ride {
                 self.u = x * cos(q.h) - y * sin(q.h);
             }
             self.v = hypot(&f.vel);
+            [self.vu, self.vs] = self.datar(f.vel);
             f.off = self.u.abs();
             // every hard knock shakes the camera and is heard. the fall is over once the body has lain still for a moment
             let j = f.sim.as_ref().map_or(0.0, |s| s.jolt);
@@ -1917,10 +1468,8 @@ impl Ride {
                 rest = s.rest;
             }
             f.still = if self.v < 0.9 && rest > 0.95 { f.still + dt } else { 0.0 };
-        } else {
-            self.v = max(0.0, self.v - (6.0 + if f.by.is_some() { 40.0 } else { 0.0 }) * dt);
-            self.s += self.v * dt;
         }
+        self.fall = Some(f);
         self.slide_w = ease(self.slide_w, 0.0, 3.0, dt);
         self.lean = ease(self.lean, 0.0, 3.0, dt);
     }
@@ -1936,6 +1485,7 @@ impl Ride {
     /// A fall is watched from the road beside it. The body slows and the camera does not at once, so it comes closer. When the body goes far down the bank the camera goes after it: never farther off than REACH,
     /// high enough to see it over the ground, and zoomed so that it stays about the same size.
     fn camera_fall(&mut self, dt: f64) {
+        let step_ = |b: bool| if b { 1.0 } else { 0.0 };
         let path = self.path.clone();
         let root = self.root();
         let Some(fall) = &self.fall else { return };
@@ -1956,7 +1506,25 @@ impl Ride {
         let q = path.at(self.s);
         let (s, k) = (sin(q.h), cos(q.h));
         let lat = clamp(self.u * 0.62, -RHW + 0.6, RHW - 0.6) - self.u;
-        let o = [-s * c.back + k * lat, -k * c.back - s * lat];
+        let mut o = [-s * c.back + k * lat, -k * c.back - s * lat];
+        // once the car hardly moves the camera walks round it, on the side of the road, until it sees its nose and who sits in it
+        if let Some(sim) = &fall.sim {
+            c.keliling = min(1.0, c.keliling + dt / 2.6 * sst(6.0, 1.5, hypot(&v)) * step_(sim.t > 0.2));
+            let sisi = if self.u > 0.0 { -1.0 } else { 1.0 };
+            // from behind by the road's side to 50 degrees off its nose
+            let depan = nz(hypot(&[sim.f[0], sim.f[1]]), 1.0);
+            let f = [sim.f[0] / depan, sim.f[1] / depan];
+            let a0 = atan2(o[0], o[1]);
+            let mut d = atan2(f[0], f[1]) + sisi * 0.85 - a0;
+            d -= 2.0 * PI * round(d / (2.0 * PI));
+            if d * sisi > 0.0 {
+                // the short way leads over the verge
+                d -= 2.0 * PI * sisi;
+            }
+            let t = sst(0.0, 1.0, c.keliling);
+            let (a, l) = (a0 + clamp(d, -2.9, 2.9) * t, mix(hypot(&o), 6.0, t));
+            o = [sin(a) * l, cos(a) * l];
+        }
         let far = hypot(&o);
         let k = if far > REACH { REACH / far } else { 1.0 };
         for i in 0..2 {
@@ -2074,7 +1642,7 @@ impl Ride {
         let d = self.slide_w;
         let k = self.path.at(self.s + 4.0).k;
         let [side, up, back] = fly(self.s);
-        let open = run().opening;
+        let room = run().opening.room;
         // how much of a bend is coming up in the next second and a half: the camera then moves in behind the rider and turns to where the road goes, before the rider gets there
         let mut b = 0.0;
         let mut a = -3.0;
@@ -2082,25 +1650,19 @@ impl Ride {
             b = max(b, self.path.at(self.s + a).k.abs() * if a > self.v { 1.5 - (a / self.v / 2.0) * 1.0 } else { 1.0 });
             a += 3.0;
         }
-        let o = if self.intro() { 1.0 } else { 0.0 };
         let gap = self.now.filter(|n| n.0 == Acara::Rocks).map_or(f64::INFINITY, |n| n.1.at - self.s);
         let c = &mut self.cam;
         c.bend = ease(c.bend, sst(1.0 / 150.0, 1.0 / 70.0, b), 3.2, dt);
-        c.lv = ease(c.lv, if o != 0.0 { 0.0 } else { 1.0 }, 1.6, dt);
-        c.back = ease(
-            c.back,
-            mix(mix(back + open.room + 0.022 * (self.v - 18.0) + 0.55 * (1.0 - self.tuck), 3.55 + BACK + open.room * 0.6, d), open.back + BACK, o),
-            2.6,
-            dt,
-        );
+        c.lv = ease(c.lv, 1.0, 1.6, dt);
+        c.back = ease(c.back, mix(back + room + 0.022 * (self.v - 18.0) + 0.55 * (1.0 - self.gas), 3.55 + BACK + room * 0.6, d), 2.6, dt);
         c.s = self.s - c.back;
         c.side = ease(c.side, side * (1.0 - d) * (1.0 - 0.62 * c.bend), 2.6, dt);
         // it keeps up with the rider: aimed a little ahead of the sideways move, so that nothing trails behind
-        c.u = ease(c.u, (self.u + self.vu * 0.13) * mix(0.94, 0.8, o) - k * 16.0 * 0.35 - 0.3 * d * sign(nz(k, 1.0)) + c.side, mix(8.0, 3.4, o), dt);
+        c.u = ease(c.u, (self.u + self.vu * 0.13) * 0.94 - k * 16.0 * 0.35 - 0.3 * d * sign(nz(k, 1.0)) + c.side, 8.0, dt);
         // See the fallen stones over the roof, on either side of the road.
         // Lift gradually before the fall and return once the car has cleared it.
         let rise = 1.15 * sst(190.0, 65.0, gap) * sst(-85.0, -12.0, gap);
-        c.up = ease(c.up, mix(mix(up + 0.12 * (1.0 - self.tuck), 0.94 + LIFT, d) + rise, open.up + LIFT, o), mix(1.7, 2.4, o), dt);
+        c.up = ease(c.up, mix(up + 0.12 * (1.0 - self.gas), 0.94 + LIFT, d) + rise, 1.7, dt);
         c.roll = ease(c.roll, -0.055 * k * 44.0 - 0.05 * self.lean, 3.0, dt);
         c.fov = ease(c.fov, mix(62.0, 72.0, sst(14.0, 34.0, self.v)) + 2.0 * d, 1.5, dt);
         c.look = ease(c.look, clamp(k * 30.0, -1.0, 1.0), 2.5, dt);
@@ -2108,7 +1670,7 @@ impl Ride {
         let a = place(&self.path, c.s, c.u, 0.0);
         let q = place(&self.path, self.s + clamp(self.v * 0.9, 12.0, 28.0), c.u * 0.5, 0.0);
         let t = atan2(q[0] - a[0], q[1] - a[1]) - self.path.at(self.s + 2.0).h;
-        c.turn = ease(c.turn, (1.0 - o) * c.bend * clamp((t - 2.0 * PI * round(t / 2.0 / PI)) * TURN, -0.36, 0.36), 5.0, dt);
+        c.turn = ease(c.turn, c.bend * clamp((t - 2.0 * PI * round(t / 2.0 / PI)) * TURN, -0.36, 0.36), 5.0, dt);
         let floor = 0.36 * self.strain();
         self.shake(floor, dt);
         self.hold(dt);
@@ -2220,10 +1782,10 @@ impl Ride {
     /// The three directions stand exactly at right angles. A fall keeps this frame while the body slides on, and half a degree off had put him 30 cm into the bank after 40 m.
     pub fn root(&self) -> Root {
         let q = self.path.at(self.s);
-        let p = place(&self.path, self.s, self.u, crown(self.u));
-        let h = q.h + self.slip;
-        let f = nrm([sin(h), cos(h), -q.g * cos(self.slip)]);
-        let up = nrm(cross(nrm([cos(h), -sin(h), q.g * sin(self.slip)]), f));
+        let p = place(&self.path, self.s, self.u, tanah(self.s, self.u));
+        let h = q.h + self.psi;
+        let f = nrm([sin(h), cos(h), -q.g * cos(self.psi)]);
+        let up = nrm(cross(nrm([cos(h), -sin(h), q.g * sin(self.psi)]), f));
         let r = cross(f, up);
         let m = self.fall.as_ref().map_or_else(
             || [r[0], r[1], r[2], 0.0, f[0], f[1], f[2], 0.0, up[0], up[1], up[2], 0.0, p[0], p[1], p[2], 1.0].map(|x| x as f32 as f64),
@@ -2242,12 +1804,9 @@ impl Ride {
     /// How far the picture has to turn to the right and down so that all of the car stays in it, with room to the edge (corners: to its right, ahead, up, in metres).
     /// It gives way softly and a little before it has to. t: half the picture's width at one metre. A narrower window shows as much to the sides and more above and below.
     fn fit(&self, root: &Root, at: V3, r: V3, u: V3, f: V3, t: f64) -> [f64; 2] {
-        let c = cos(self.feel.yaw);
-        let s = sin(self.feel.yaw);
         let (mut lo, mut hi, mut low) = (9.0, -9.0, 9.0);
-        for [x0, y0, z] in [[-HALF[0], -HALF[1], 0.12], [HALF[0], -HALF[1], 0.12], [-HALF[0], 1.6, 0.5], [HALF[0], 1.6, 0.5], [SEAT, -0.42, 1.27]] {
-            let x = x0 * c + y0 * s;
-            let y = y0 * c - x0 * s;
+        let [w, l] = self.half;
+        for [x, y, z] in [[-w, -l, 0.12], [w, -l, 0.12], [-w, 1.6, 0.5], [w, 1.6, 0.5]] {
             let q = sub(add(add(add(root.p, mul(root.r, x)), mul(root.f, y)), mul(root.up, z)), at);
             let n = dot(q, f);
             let a = dot(q, r) / n;
@@ -2257,33 +1816,6 @@ impl Ride {
         }
         let b = atan(SIDES * t);
         [soft(atan(hi) - b) - soft(-atan(lo) - b), soft(-atan(low) - atan(FOOT * t * 0.5625))]
-    }
-    /// The crashed car, thrown on until the moment of this view. things, wall: what stands beside the road; loose stones that lie there count as well.
-    pub fn topple(&mut self, v: &View, things: &Rc<Vec<Batang>>, wall: Option<&Rc<Dinding>>) {
-        let Some(f) = &mut self.fall else { return };
-        if f.sim.is_none() {
-            f.t0 = v.t;
-            let lie: Vec<Batang> =
-                v.loose.iter().filter(|q| q.r > 0.12 && !q.up).map(|q| [q.p[0], q.p[1], q.r * 0.85, q.p[2] + q.r * 0.75, q.r]).collect();
-            let things = if v.loose.is_empty() { things.clone() } else { Rc::new([&things[..], &lie].concat()) };
-            let awal = Awal {
-                s: f.s,
-                u: f.u,
-                v: f.v,
-                car: f.car,
-                by: f.by.map(|b| {
-                    let q = self.traffic.list.iter().find(|q| q.id == b.id).copied().unwrap_or(b);
-                    (q.s, q.u, q.w, q.jenis)
-                }),
-                rock: f.rock.as_ref().map(|r| self.rocks.list.iter().find(|q| q.id == r.id).map_or(r.u, |q| q.u)),
-            };
-            f.sim = Some(Tumble::new(&v.r, v.life.yaw, self.path.clone(), awal, things, wall.cloned()));
-        }
-        if let Some(s) = &mut f.sim {
-            s.to(v.t - f.t0, &v.cars);
-            f.p = Some(s.p);
-            f.vel = s.v;
-        }
     }
     pub fn view(&mut self) -> View {
         let r = self.root();
@@ -2319,7 +1851,7 @@ impl Ride {
         let w = mix(0.28, 0.23, sst(0.0, 1.6, c.side)) * if down { mix(1.0, 0.4, sst(0.15, 1.0, crash)) } else { 1.0 };
         let lift = self.level() * if down { mix(1.0, 0.42, sst(0.05, 0.5, crash)) } else { 1.0 };
         let body = fall.and_then(|f| f.p);
-        let above = if down { mix(0.56, 0.12, sst(0.0, 0.6, crash)) } else { 0.56 + 0.2 * (1.0 - self.tuck) * (1.0 - self.slide_w) };
+        let above = if down { mix(0.56, 0.12, sst(0.0, 0.6, crash)) } else { 0.56 + 0.2 * (1.0 - self.gas) * (1.0 - self.slide_w) };
         let mut l = add(mul(add(body.unwrap_or(r.p), mul(r.up, above)), 1.0 - w), mul(ah, w));
         l[2] += lift;
         // how far up or down it looks goes by the place on its path, not by where the hand is: the horizon holds still, and the rider sinks in the picture as he comes near
@@ -2417,7 +1949,7 @@ impl Ride {
             life: fall.map_or_else(|| self.life(), |f| f.life),
             lean: fall.map_or_else(|| self.feel.lean(), |f| f.lean),
             depth: self.slide_w,
-            side: if self.moves.clip != 0 { -1.0 } else { 1.0 },
+            side: self.sisi,
             v: self.v,
             rush: e * GRASP[hand()] * sst(12.0, 27.0, self.v),
             cars: self.traffic.view(p),
@@ -2441,134 +1973,4 @@ fn soft(o: f64) -> f64 {
 /// Who is on the road on the very first ride.
 fn guests() -> Vec<Janji> {
     run().cars.iter().map(|c| Janji { at: c.at, dir: c.dir, v: c.v, col: c.col, ..Janji::default() }).collect()
-}
-// ---------- a rider that plays by itself: used before anyone takes over, and for test pictures
-fn dodge(g: &Ride, see: &Lihat, room: f64, u: f64) -> f64 {
-    // After the initial flick, hold the opening slide just right of centre.
-    // This keeps the handoff to the player independent of the traffic draw.
-    if g.s > run().start[0] && g.s < run().open {
-        return max(0.05, u);
-    }
-    let (mut lo, mut hi) = (-9.0, 9.0);
-    for q in see.list {
-        let d = q.s - g.s;
-        if q.parked || d < -3.0 || d > if q.dir < 0.0 { 95.0 } else { 46.0 } + if room != 0.0 { 25.0 } else { 0.0 } {
-            continue;
-        }
-        if q.dir < 0.0 {
-            hi = -0.05 - room;
-        } else {
-            lo = 0.36 + room;
-        }
-    }
-    let u = if lo > hi { (lo + hi) / 2.0 - 0.15 } else { clamp(u, lo, hi) };
-    // stones or cones ahead leave one way past. with a car coming as well it goes between the two
-    g.duck.set(true);
-    if let Some(gap) = see.rocks.way(g.s, g.v) {
-        return clamp(u, gap[0] + 1.25, gap[1] - 1.25);
-    }
-    if let Some(w) = see.cones.way(g.s, g.v) {
-        return clamp(u, w[0] + if hi < 9.0 { 0.75 } else { 1.05 }, if hi < 9.0 && w[1] > 0.0 { 0.6 } else { w[1] - 1.05 });
-    }
-    g.duck.set(false);
-    u
-}
-pub fn autopilot(g: &Ride) -> Masukan {
-    let see = Lihat { list: &g.traffic.list, rocks: &g.rocks, cones: &g.cones };
-    drive(g, &see, &Gaya { wide: 0.0, room: 0.0, brake: [9.0, 6.4, 4.4, 3.0, 1.3], aside: None, keep: None })
-}
-fn drive(g: &Ride, see: &Lihat, way: &Gaya) -> Masukan {
-    let p = &g.path;
-    let v = g.v;
-    let b = way.brake;
-    let wide = way.wide != 0.0;
-    let mut kmax: f64 = 0.0;
-    let mut a = 2.0;
-    while a < 14.0 + v * if wide { 1.1 } else { 0.55 } {
-        let k = p.at(g.s + a).k;
-        if k.abs() > kmax.abs() {
-            kmax = k;
-        }
-        a += 3.0;
-    }
-    let now = p.at(g.s + 3.0).k;
-    let l = if wide { 2.6 } else { 2.5 };
-    // the bend it is in, or about to be in
-    let mut kk = now;
-    for a in [7.0, 12.0, 17.0] {
-        let k = p.at(g.s + (a * v) / 22.0).k;
-        if k.abs() > kk.abs() && (now.abs() < 0.004 || sign(k) == sign(now)) {
-            kk = k;
-        }
-    }
-    let out = -sign(kmax) * min(if wide { 3.0 } else { 1.8 }, kmax.abs() * if wide { 167.0 } else { 90.0 });
-    let apex = sign(now) * min(1.7, now.abs() * 70.0);
-    let bend = sst(0.004, 0.016, now.abs());
-    let mut line = clamp(mix(if kmax.abs() > 0.006 { out } else { 0.9 * sin(g.s * 0.021) }, apex, bend) - way.wide * sign(now) * bend, -l, l);
-    if let Some(f) = &way.aside {
-        line = f(line, bend);
-    }
-    line = dodge(g, see, way.room, line);
-    if let Some(f) = &way.keep {
-        line = f(line, bend);
-    }
-    let firm = way.aside.is_some();
-    let (kp, kd) = if g.duck.get() {
-        (0.95, 0.5)
-    } else if firm {
-        (1.1, 0.55)
-    } else {
-        (0.55, 0.38)
-    };
-    let steer = clamp((line - g.u) * kp - g.vu * kd, -1.0, 1.0);
-    // slide while a bend holds more than carving can take, or when there is only just room left to brake for the next one
-    let on = g.slide_w > 0.3 || g.held != 0.0;
-    let mut sl = v > 12.0 && v * v * kk.abs() > if on { b[1] } else { b[0] };
-    let mut a = 6.0;
-    while a < 62.0 && !sl {
-        let k = p.at(g.s + a).k;
-        let vm = (12.0 / max(1e-4, k.abs())).sqrt();
-        if v > vm && (v * v - vm * vm) / (2.0 * a) > if on { b[3] } else { b[2] } {
-            sl = true;
-            kk = k;
-        }
-        a += 4.0;
-    }
-    // folded up where the road runs free, upright before a bend and while there is much to steer
-    let mut soon = 0.0;
-    let mut a = 0.0;
-    while a < v * 1.1 {
-        soon = max(soon, p.at(g.s + a).k.abs());
-        a += 4.0;
-    }
-    let mut free = !sl;
-    let mut a = 4.0;
-    while a < v * 2.6 && free {
-        let vm = (13.0 / max(1e-4, p.at(g.s + a).k.abs())).sqrt();
-        if v > vm && (v * v - vm * vm) / (2.0 * a) > b[4] {
-            free = false;
-        }
-        a += 5.0;
-    }
-    let mut tuck = free && v * v * soon < 5.5 && steer.abs() < if g.tuck > 0.5 { 0.7 } else { 0.4 };
-    // carried toward a car although it leans all it can: the car is thrown out
-    if !sl
-        && v > 14.0
-        && steer.abs() > 0.85
-        && g.vu * steer < -0.3
-        && see.list.iter().any(|q| !q.parked && q.s - g.s > -3.0 && q.s - g.s < if q.dir > 0.0 { 34.0 } else { 60.0 })
-    {
-        sl = true;
-        tuck = false;
-        kk = steer;
-    }
-    Masukan {
-        steer: if sl { clamp(steer * 0.7 + sign(kk) * 0.12, -1.0, 1.0) } else { steer },
-        slide: sl,
-        tuck,
-        side: sign(kk),
-        line,
-        to: steer,
-        risk: false,
-    }
 }

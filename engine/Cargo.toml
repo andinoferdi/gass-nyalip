@@ -70,6 +70,8 @@ features = [
     "GpuCommandEncoder",
     "GpuComputePassDescriptor",
     "GpuComputePassEncoder",
+    "GpuComputePipeline",
+    "GpuComputePipelineDescriptor",
     "GpuCopyExternalImageDestInfo",
     "GpuCopyExternalImageSourceInfo",
     "GpuDevice",

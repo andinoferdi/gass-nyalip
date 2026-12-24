@@ -3,7 +3,7 @@
 use crate::build::glow::{Glow, soft};
 use crate::build::jalur::{DRAINS, jalur, rencana};
 use crate::build::jembatan::{bridges, water};
-use crate::build::kit::{Dadu, Letak, Mesh, Store, dice, e9, gf, gn, half};
+use crate::build::kit::{Dadu, Letak, Mesh, Peti, Store, dice, e9, gf, gn, half};
 use crate::build::land::{Land, SEA};
 use crate::build::plants::plants;
 use crate::build::stone::{Batu, cliff, stack, stone};
@@ -90,9 +90,9 @@ crate::bungkus! {
 /// What was raised: the world with its bytes, and the single stones with theirs.
 pub struct Hasil {
     pub W: Dunia,
-    pub WB: Vec<u8>,
+    pub WB: Vec<Peti>,
     pub P: Vec<(String, Letak)>,
-    pub PB: Vec<u8>,
+    pub PB: Vec<Peti>,
 }
 
 /// One thing set down in the world.
@@ -945,7 +945,7 @@ pub fn raise(sky: &[u8], mut say: impl FnMut(&str)) -> Hasil {
     G.rasters();
     say("Following the light");
     G.strip(&path, 5.0, &UL);
-    let mut W = Store::new(1 << 25);
+    let mut W = Store::berpeti(1 << 24);
     let mut P = Store::new(1 << 23);
     let WJ = Dunia {
         ns: (path.len / 20.0).ceil() as usize + 1,
@@ -1120,5 +1120,5 @@ pub fn raise(sky: &[u8], mut say: impl FnMut(&str)) -> Hasil {
     b.cahaya();
     b.pantai();
     say("Done");
-    Hasil { W: b.WJ, WB: b.W.b, P: PJ, PB: P.b }
+    Hasil { W: b.WJ, WB: b.W.selesai(), P: PJ, PB: P.selesai() }
 }

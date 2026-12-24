@@ -1,7 +1,6 @@
 pub mod alat;
 pub mod bentuk;
 pub mod glow;
-pub mod hero;
 pub mod jalur;
 pub mod jembatan;
 pub mod kebun;
@@ -10,7 +9,6 @@ pub mod kit;
 pub mod land;
 pub mod leaves;
 pub mod model;
-pub mod net;
 pub mod orang;
 pub mod perabot;
 pub mod plants;

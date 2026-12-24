@@ -361,22 +361,47 @@ macro_rules! bita {
     })*};
 }
 bita!(u8, i8, u16, i16, u32, i32, f32);
-#[derive(Default)]
+/// Bytes that are done. In a browser they lie outside the program's own memory, which can grow but never shrinks.
+#[cfg(target_arch = "wasm32")]
+pub type Peti = js_sys::Uint8Array;
+#[cfg(not(target_arch = "wasm32"))]
+pub type Peti = Vec<u8>;
 pub struct Store {
     pub b: Vec<u8>,
+    /// What is put aside already, and how many bytes that is.
+    peti: Vec<Peti>,
+    aside: usize,
+    /// So much is gathered before it is put aside.
+    most: usize,
 }
 impl Store {
     pub fn new(n: usize) -> Store {
-        Store { b: Vec::with_capacity(n) }
+        Store { b: Vec::with_capacity(n), peti: vec![], aside: 0, most: usize::MAX }
+    }
+    /// For a store that gets very large: it comes in boxes of about so many bytes.
+    pub fn berpeti(most: usize) -> Store {
+        Store { most, ..Store::new(most) }
+    }
+    fn sisihkan(&mut self) {
+        self.peti.push(Peti::from(&self.b[..]));
+        self.aside += self.b.len();
+        self.b.clear();
+    }
+    pub fn selesai(mut self) -> Vec<Peti> {
+        self.sisihkan();
+        self.peti
     }
     /// Every piece starts at a multiple of eight.
     pub fn put<T: Bita>(&mut self, a: &[T]) -> usize {
-        let o = self.b.len();
+        let o = self.aside + self.b.len();
         self.b.reserve(size_of_val(a) + 8);
         for &v in a {
             v.tulis(&mut self.b);
         }
         self.b.resize(self.b.len().div_ceil(8) * 8, 0);
+        if self.b.len() >= self.most {
+            self.sisihkan();
+        }
         o
     }
     pub fn mesh(&mut self, m: &Mesh) -> Letak {

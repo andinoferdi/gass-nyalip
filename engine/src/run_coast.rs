@@ -34,11 +34,10 @@ pub struct Events {
     /// Two cars going the rider's way: metre, length.
     pub queue: &'static [(f64, f64)],
 }
-/// How the camera stands while the first slide is held, and after it (back, level, room: always).
+/// How the camera stands while the first slide is held, and after it (level, room: always).
 #[derive(Clone, Copy, Debug)]
 pub struct Opening {
     pub up: f64,
-    pub back: f64,
     pub level: f64,
     pub room: f64,
 }
@@ -73,25 +72,16 @@ pub struct Run {
     pub par: f64,
     /// The places along the way, by their real names.
     pub stops: &'static [(&'static str, f64)],
-    /// The motor: how hard it pushes, m/s2, and how much of the slope is felt on top, 1 is all of it. Left out: no motor, the slope alone drives and is felt 2.9 times.
-    pub drive: Option<[f64; 2]>,
     /// Bends that a newcomer is warned of: at, end, v fast enough to fall.
     pub bends: &'static [[f64; 3]],
-    /// Where the hints for tucking and sliding come up.
+    /// Where the hints for the throttle and for the brakes come up.
     pub tips: [f64; 2],
-    /// From, to: up to the first place the wheels only shake under a rider who stays folded up in a bend, from the second on they let go. Left out: they let go everywhere.
-    pub mild: Option<[f64; 2]>,
     /// Land and rocks on other legs of the road, the road itself and the far hills throw shade on riders, cars and ground as well.
     pub shade: bool,
     /// Where along the road trees stand in front of much of the picture, so that cutting their leaves out first saves work.
     pub crowns: &'static [[f64; 2]],
-    /// Folded up, on a straight. False: dropping into the first slide.
-    pub tuck: bool,
-    pub guided: f64,
     /// Where a ride begins: metre, speed in m/s, metres right of the middle.
     pub start: [f64; 3],
-    /// Where the picture opens.
-    pub open: f64,
     pub opening: Opening,
     pub cars: &'static [Tamu],
     /// Places where one sees far enough. From the second ride on the cars are drawn anew from these, each a little earlier or later.
@@ -103,7 +93,7 @@ pub struct Run {
     pub flocks: &'static [f64],
     /// Where the road turns to face the sea: from which place on it the gulls over the water are looked at, then for each one compass direction, height and distance, and circle.
     pub gulls: &'static [(f64, &'static [[f64; 4]])],
-    /// Where the camera flies while the rider is tucked, by place on the road: metres to the rider's right, height, metres behind. It glides from one to the next.
+    /// Where the camera flies behind the car, by place on the road: metres to the rider's right, height, metres behind. It glides from one to the next.
     pub fly: &'static [(f64, V3)],
     /// The middle of the course. Far things are put in order as seen from there.
     pub middle: [f64; 2],
@@ -272,17 +262,12 @@ pub fn coast() -> Run {
         name: "jls-tulungagung",
         par: 260.0,
         stops: &[("Dlodo", 432.0), ("Tebing Sine", 2420.0), ("Kalibatur", 4040.0), ("Sine", 4690.0)],
-        drive: Some([4.15, 1.15]),
-        bends: &[],
-        tips: [190.0, 330.0],
-        mild: Some([560.0, 720.0]),
+        bends: &[[2530.0, 2700.0, 27.0], [5050.0, 5180.0, 28.0]],
+        tips: [115.0, 330.0],
         shade: true,
         crowns: &[[420.0, 1000.0], [2400.0, 2700.0], [4500.0, 4900.0]],
-        tuck: true,
-        guided: 150.0,
         start: [65.0, 24.0, -1.6],
-        open: 73.4,
-        opening: Opening { up: 0.4, back: 2.5, level: 0.6, room: 0.45 },
+        opening: Opening { up: 0.4, level: 0.6, room: 0.45 },
         cars: CARS,
         meet: MEET,
         pairs: PAIRS,

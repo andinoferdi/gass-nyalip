@@ -1,25 +1,20 @@
 //! Draws the still world into a picture or a shadow map, and keeps the two shadow maps that follow the ride.
+//! In a picture every thing gives way to its plainer copy where the difference is about a pixel, and it does so by thinning out, never at a stroke. The shadow maps draw one and the same copy at any distance, so that a shadow keeps its shape.
 use crate::gpu::*;
 use crate::math::*;
-use crate::panggung::{Benda, DISTANT_STRIDE, Kawan, Panggung, Potongan, Tebing};
-use crate::see::See;
+use crate::panggung::{Benda, DISTANT_STRIDE, Panggung, Potongan, Tebing};
+use crate::see::{Jarak, Mata, ROW, See, versi};
 use crate::world::{Path, place, run};
 use web_sys::{GpuBuffer, GpuIndexFormat, GpuRenderPassEncoder, GpuTextureView};
 
 /// Half the width and height of the wide shadow map, then of the fine one, in metres; how many pixels they have.
-pub const WH: f64 = 80.0;
+pub const WH: f64 = 96.0;
 pub const WV: f64 = 34.0;
 pub const NH: f64 = 19.0;
 pub const NV: f64 = 7.0;
-pub const SW: f64 = 2048.0;
+/// A shadow map moves by one of so many steps of its width, which are whole pixels in the smaller map and in the larger one.
+pub const LANGKAH: f64 = 1024.0;
 
-/// What is being drawn into.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Untuk {
-    Gambar,
-    Dekat,
-    Lebar,
-}
 /// Things of one mesh that were found to be in view, so that they need not be looked for again.
 #[derive(Clone, Copy)]
 pub struct Tumpuk<'a> {
@@ -35,15 +30,22 @@ pub struct Juru<'a> {
     /// Where the things that see picks are copied to.
     pub vb: &'a GpuBuffer,
     pub tris: f64,
-    /// Draw what is not in view as well: 1 things and cliffs, any number the ground.
-    pub all: f64,
-    /// Somebody is falling down the bank.
-    pub lee: bool,
+    /// Whose picture it is. None: a shadow map.
+    pub mata: Option<Mata>,
+    /// How far somebody has fallen down the bank, 0 to 1: what grows there shows by that much.
+    pub lee: f64,
     pub kept: Option<Vec<Tumpuk<'a>>>,
 }
+/// Up to here the near version of a big rock, and beyond it the far one.
+const TEBING: f64 = 62.0;
 pub fn mesh(k: &GpuRenderPassEncoder, g: &Geo) {
     k.set_vertex_buffer(0, Some(&g.vb));
     k.set_index_buffer(&g.ib, GpuIndexFormat::Uint32);
+}
+/// The same for a mesh whose triangles are numbered in 16 bits.
+pub fn mesh16(k: &GpuRenderPassEncoder, g: &Geo) {
+    k.set_vertex_buffer(0, Some(&g.vb));
+    k.set_index_buffer(&g.ib, GpuIndexFormat::Uint16);
 }
 pub fn banyak(k: &GpuRenderPassEncoder, n: u32, times: u32, from: u32, first: u32) {
     k.draw_indexed_with_instance_count_and_first_index_and_base_vertex_and_first_instance(n, times, from, 0, first);
@@ -55,120 +57,98 @@ impl<'a> Juru<'a> {
         banyak(self.k, d.geo.n, d.n, 0, d.at);
         self.tris += d.geo.n as f64 / 3.0 * d.n as f64;
     }
-    /// Of the things between two places on the road, only those that this picture or this map can show.
-    fn some(&mut self, w: &'a Kawan, geo: &'a Geo, i: usize, j: usize) {
-        if j <= i {
+    /// All there is of one thing in this picture or this map.
+    pub fn draw(&mut self, w: &'a Benda) {
+        let k = self.k;
+        let Some(q) = &w.inst else { return self.ground(w) };
+        if let Some(buf) = &q.buf {
+            mesh(k, &w.geo);
+            k.set_vertex_buffer(1, Some(buf));
+            let mut n = 0;
+            self.see.runs(&q.ball, q.ni, &mut |a, b| {
+                banyak(k, w.geo.n, b - a, 0, a);
+                n += b - a;
+            });
+            self.tris += w.geo.n as f64 / 3.0 * n as f64;
             return;
         }
-        let n = if self.all != 0.0 { None } else { self.see.pick(&w.raw, &w.ball, i, j) };
-        let d = match n {
-            Some(0) => return,
-            Some(n) => Tumpuk { geo, inst: self.vb, n: n as u32, at: self.see.at as u32 },
-            None => Tumpuk { geo, inst: &w.buf, n: (j - i) as u32, at: i as u32 },
-        };
-        self.batch(d);
-        if let Some(k) = &mut self.kept {
-            k.push(d);
+        // bushes stand out from the slope across a bend, so they are always there
+        let most = if w.lee && !w.leaf { self.lee } else { 1.0 };
+        if most <= 0.0 {
+            return;
+        }
+        let l = self.see.pilih(&q.raw, &q.ball, &q.grup, &w.jarak, self.mata.as_ref(), most as f32);
+        let one = 1.min(w.lod.len() - 1);
+        for (i, (at, n)) in l.into_iter().enumerate() {
+            if n > 0 {
+                let d = Tumpuk { geo: &w.lod[if self.mata.is_some() { i } else { one }], inst: self.vb, n: n as u32, at: at as u32 };
+                self.batch(d);
+                if let Some(k) = &mut self.kept {
+                    k.push(d);
+                }
+            }
         }
     }
-    /// mid is the position along the road. Select detail on both sides of it.
-    pub fn draw(&mut self, w: &'a Benda, s0: f64, s1: f64, to: Untuk, mid: f64) {
-        if w.lee && !self.lee && !w.leaf {
-            return;
-        }
+    fn ground(&mut self, w: &'a Benda) {
         let k = self.k;
-        if let Some(q) = &w.inst {
-            if q.all {
-                mesh(k, &w.geo);
-                k.set_vertex_buffer(1, Some(&q.buf));
-                let mut n = 0;
-                let mut go = |a: u32, b: u32| {
-                    banyak(k, w.geo.n, b - a, 0, a);
-                    n += b - a;
-                };
-                if self.all != 0.0 {
-                    go(0, q.ni as u32);
-                } else {
-                    self.see.runs(&q.ball, q.ni, &mut go);
-                }
-                self.tris += w.geo.n as f64 / 3.0 * n as f64;
-                return;
-            }
-            if w.lod.is_empty() {
-                return self.some(q, &w.geo, q.bin(s0), q.bin(s1 + 4.0));
-            }
-            if to != Untuk::Gambar {
-                let heavy = ["rock", "stone", "boul"].iter().any(|p| w.name.starts_with(p));
-                let level = if to == Untuk::Lebar && heavy { 2 } else { 1 };
-                let l = w.lod.get(level).or(w.lod.last());
-                return self.some(q, l.map_or(&w.geo, |l| &l.geo), q.bin(s0), q.bin(s1));
-            }
-            let mut p = 0.0;
-            for l in &w.lod {
-                let (a, b) = (max(s0, mid - l.to), min(s1, mid + l.to));
-                if p != 0.0 {
-                    self.some(q, &l.geo, q.bin(a), q.bin(max(s0, mid - p)));
-                    self.some(q, &l.geo, q.bin(min(s1, mid + p)), q.bin(b));
-                } else {
-                    self.some(q, &l.geo, q.bin(a), q.bin(b));
-                }
-                p = l.to;
-            }
-            return;
-        }
         mesh(k, &w.geo);
         let see = &*self.see;
         let ball = |x: f64, y: f64, z: f64, r: f64| see.ball(x, y, z, r);
         let mut go = |n: u32, from: u32| k.draw_indexed_with_instance_count_and_first_index(n, 1, from);
-        self.tris += match (&w.cut, &w.distant) {
-            _ if self.all != 0.0 => {
-                k.draw_indexed(w.geo.n);
-                w.geo.n as f64 / 3.0
-            }
-            (Some(Potongan::Sheet(cut)), Some((distant, ib))) if to == Untuk::Gambar => {
-                // The mountain mesh has a hole for the road corridor. Fill the entire
-                // visible corridor, including other legs across a bend or valley.
-                let stride = DISTANT_STRIDE as f64;
-                let ds = w.ds.unwrap_or(1.0);
-                let first = max(0.0, (s0 / (ds * stride)).floor());
-                let last = (s1 / (ds * stride)).ceil();
-                let mut n = cut.draw(ball, first * stride, last * stride, &mut go);
-                k.set_index_buffer(ib, GpuIndexFormat::Uint32);
-                n += distant.draw(ball, 0.0, first, &mut go);
-                n += distant.draw(ball, last, distant.rows as f64, &mut go);
+        self.tris += match (&w.cut, &w.distant, self.mata) {
+            // the same ground in fewer rows wherever that is less than a pixel off. both share the rows a block begins and ends with, so there is no gap between them
+            (Some(Potongan::Sheet(cut)), Some((distant, ib, off)), Some(m)) => {
+                let fine: Vec<bool> = off
+                    .iter()
+                    .enumerate()
+                    .map(|(b, off)| {
+                        let d = distant.dekat(b, m.c) / m.lens;
+                        d < 180.0 * m.mutu.halus || off * m.px * m.mutu.halus > 0.7 * d
+                    })
+                    .collect();
+                let mut n = 0;
+                for (yes, sheet, rows) in [(true, cut, ROW * DISTANT_STRIDE), (false, distant, ROW)] {
+                    if !yes {
+                        k.set_index_buffer(ib, GpuIndexFormat::Uint32);
+                    }
+                    for (b, _) in fine.iter().enumerate().filter(|f| *f.1 == yes) {
+                        n += sheet.draw(ball, b * rows, (b + 1) * rows, &mut go);
+                    }
+                }
                 n as f64
             }
-            (Some(Potongan::Sheet(cut)), _) => {
-                let ds = w.ds.unwrap_or(1.0);
-                cut.draw(ball, (max(0.0, s0) / ds).floor(), (s1 / ds).ceil(), &mut go) as f64
-            }
-            (Some(Potongan::Heap(cut)), _) => cut.draw(see, &mut go) as f64,
-            (None, _) => {
+            (Some(Potongan::Sheet(cut)), ..) => cut.draw(ball, 0, cut.rows, &mut go) as f64,
+            (Some(Potongan::Heap(cut)), ..) => cut.draw(see, &mut go) as f64,
+            (None, ..) => {
                 k.draw_indexed(w.geo.n);
                 w.geo.n as f64 / 3.0
             }
         };
     }
-    pub fn cliffs(&mut self, l: &'a [Tebing], s0: f64, s1: f64, near: f64) {
+    pub fn cliffs(&mut self, l: &'a [Tebing]) {
         let k = self.k;
-        let (mut c0, mut g0): (Option<&GpuBuffer>, Option<&Geo>) = (None, None);
+        let j = Jarak { to: vec![TEBING, 1e9], thin: 0.0 };
+        k.set_vertex_buffer(1, Some(self.vb));
+        let mut g0: Option<&Geo> = None;
         for c in l {
-            if c.s + c.w < s0 || c.s - c.w > s1 || (self.all < 1.0 && !self.see.ball(c.o[0], c.o[1], c.o[2], c.o[3])) {
+            if !self.see.ball(c.o[0], c.o[1], c.o[2], c.o[3]) {
                 continue;
             }
-            let v = if (c.s - near).abs() - c.w < 45.0 { 0 } else { 1 };
-            let g = &c.g[v];
-            if !g0.is_some_and(|q| std::ptr::eq(q, g)) {
-                mesh(k, g);
-                g0 = Some(g);
+            let v = match self.mata {
+                Some(m) => versi(&j, max(0.0, hypot(&[0, 1, 2].map(|i| c.o[i] - m.c[i])) - c.o[3]) / m.lens, 0.5, &m.mutu),
+                None => [Some((1, 1.0)), None],
+            };
+            for (v, f) in v.into_iter().flatten() {
+                let g = &c.g[v];
+                if !g0.is_some_and(|q| std::ptr::eq(q, g)) {
+                    mesh(k, g);
+                    g0 = Some(g);
+                }
+                let at = self.see.satu(&c.raw, f);
+                k.set_vertex_buffer_with_u32_and_u32(2, Some(&c.lb), c.at[v], c.nv[v]);
+                banyak(k, g.n, 1, 0, at as u32);
+                self.tris += g.n as f64 / 3.0;
             }
-            if !c0.is_some_and(|q| std::ptr::eq(q, &*c.inst)) {
-                k.set_vertex_buffer(1, Some(&c.inst));
-                c0 = Some(&c.inst);
-            }
-            k.set_vertex_buffer_with_u32_and_u32(2, Some(&c.lb), c.at[v], c.nv[v]);
-            banyak(k, g.n, 1, 0, c.i);
-            self.tris += g.n as f64 / 3.0;
         }
     }
 }
@@ -196,7 +176,7 @@ fn snap(sun: V3, c: V3, h: f64, v: f64) -> V3 {
     let y = cross(x, mul(sun, -1.0));
     let q = |a: V3, s: f64| {
         let d = dot(c, a);
-        let u = (2.0 * s) / SW;
+        let u = (2.0 * s) / LANGKAH;
         round(d / u) * u - d
     };
     add(c, add(mul(x, q(x, h)), mul(y, q(y, v))))
@@ -245,7 +225,7 @@ fn share(world: &[Benda], list: Vec<Isi>, n: usize) -> Vec<Vec<Isi>> {
         Isi::Tebing => 1e6,
         Isi::Benda(i) => {
             let w = &world[*i];
-            w.inst.as_ref().map_or(7e5, |q| w.lod.get(1).map_or(&w.geo, |l| &l.geo).n as f64 * q.ni as f64)
+            w.inst.as_ref().map_or(7e5, |q| w.lod.get(1).unwrap_or(&w.geo).n as f64 * q.ni as f64)
         }
     };
     let mut l: Vec<(f64, Isi)> = list.into_iter().map(|i| (cost(&i), i)).collect();
@@ -263,26 +243,6 @@ fn share(world: &[Benda], list: Vec<Isi>, n: usize) -> Vec<Vec<Isi>> {
     }
     p.into_iter().map(|q| q.1).collect()
 }
-/// Run::shade: what throws shade is not only what stands along this stretch. Every stretch of the road that lies in the map's light counts, whichever leg it is on, and so do the road and the far land.
-fn stretches(see: &See, path: &Path, s: f64) -> Vec<V2> {
-    const LEG: f64 = 20.0;
-    if !run().shade {
-        return vec![[s - 50.0, s + 215.0]];
-    }
-    let mut o: Vec<V2> = vec![];
-    let mut a = 0.0;
-    while a < path.len {
-        let p = path.at(a + LEG / 2.0);
-        if see.ball(p.x, p.y, p.z, 75.0) {
-            match o.last_mut() {
-                Some(q) if q[1] == a => q[1] = a + LEG,
-                _ => o.push([a, a + LEG]),
-            }
-        }
-        a += LEG;
-    }
-    o
-}
 impl Bayang {
     pub fn new(world: &[Benda], v: [GpuTextureView; 2], wide: bool) -> Bayang {
         let far = |w: &Benda| run().shade && matches!(w.name.as_str(), "far" | "road" | "tunnel");
@@ -291,15 +251,26 @@ impl Bayang {
         if wide {
             list.push(Isi::Tebing);
         }
-        let (step, lead, far, n) = if wide { (8.0, 26.0, 50.0, 12) } else { (2.4, 4.6, 10.0, 4) };
+        let (step, lead, far, n) = if wide { (6.0, 18.0, 50.0, 12) } else { (2.4, 4.6, 10.0, 4) };
         Bayang { v, wide, step, lead, far, parts: share(world, list, n), cur: 0, s: -1e9, m: [0.0; 16], next: None }
     }
+    /// The middle of what the map is for, on a ride that has come this far.
+    fn tengah(&self, path: &Path, s: f64) -> V3 {
+        let (on, up) = if self.wide { (46.0, 5.0) } else { (9.0, 2.5) };
+        place(path, min(s + on, path.len - 1.0), 0.0, up)
+    }
     fn at(&self, sun: V3, path: &Path, s: f64) -> M16 {
+        let c = self.tengah(path, s);
         if self.wide {
-            ortho(snap(sun, place(path, min(s + 46.0, path.len - 1.0), 0.0, 5.0), WH, WV), sun, WH, 150.0, 170.0, WV)
+            ortho(snap(sun, c, WH, WV), sun, WH, 150.0, 170.0, WV)
         } else {
-            ortho(snap(sun, place(path, min(s + 9.0, path.len - 1.0), 0.0, 2.5), NH, NV), sun, NH, 45.0, 45.0, NV)
+            ortho(snap(sun, c, NH, NV), sun, NH, 45.0, 45.0, NV)
         }
+    }
+    /// Where in the map in use that middle lies now, the ride having gone on since it was drawn. The shade fades out round this point: it glides, while the map itself is swapped for the next one every few metres.
+    pub fn geser(&self, path: &Path, s: f64) -> V2 {
+        let c = self.tengah(path, s);
+        [0, 1].map(|r| (0..3).map(|i| self.m[i * 4 + r] as f64 * c[i]).sum::<f64>() + self.m[12 + r] as f64)
     }
     pub fn steer(&mut self, sun: V3, path: &Path, s: f64, cut: bool) {
         if let Some(q) = self.next.take_if(|q| q.k >= self.parts.len()) {
@@ -321,10 +292,9 @@ impl Bayang {
         self.next.as_ref().map(|q| (&self.v[if q.now { self.cur } else { self.cur ^ 1 }], q.k == 0))
     }
     /// Draws the next part, or all of it where it is wanted at once.
-    pub fn shade<'a>(&mut self, j: &mut Juru<'a>, p: &'a Panggung, path: &Path, a: &AlatBayang<'a>) {
+    pub fn shade<'a>(&mut self, j: &mut Juru<'a>, p: &'a Panggung, a: &AlatBayang<'a>) {
         let Some(q) = &mut self.next else { return };
         j.see.light(&q.m.map(|x| x as f64));
-        let s = q.s;
         let parts = if q.now {
             &self.parts[..]
         } else {
@@ -332,29 +302,18 @@ impl Bayang {
             &self.parts[q.k - 1..q.k]
         };
         for l in parts {
-            let legs = if self.wide { stretches(j.see, path, s) } else { vec![] };
             for i in l {
                 match i {
                     Isi::Tebing => {
                         j.k.set_bind_group(0, Some(a.solid));
                         j.k.set_pipeline(&a.pipa[a.cliff]);
-                        for l in &legs {
-                            j.cliffs(&p.cliffs, l[0], l[1], 1e9);
-                        }
+                        j.cliffs(&p.cliffs);
                     }
                     Isi::Benda(i) => {
                         let w = &p.world[*i];
                         j.k.set_bind_group(0, Some(if w.leaf { a.leaf } else { a.solid }));
                         j.k.set_pipeline(&a.pipa[if self.wide { w.ps } else { w.pn }]);
-                        if !self.wide {
-                            j.draw(w, s - 10.0, s + 30.0, Untuk::Dekat, 0.0);
-                        } else if w.name == "far" {
-                            j.draw(w, 0.0, 0.0, Untuk::Lebar, 0.0);
-                        } else {
-                            for l in &legs {
-                                j.draw(w, l[0], l[1], Untuk::Lebar, 0.0);
-                            }
-                        }
+                        j.draw(w);
                     }
                 }
             }

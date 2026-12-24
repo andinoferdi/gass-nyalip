@@ -4,7 +4,8 @@ struct Frame{vp:mat4x4f,vpN:mat4x4f,vpP:mat4x4f,sunR:mat4x4f,sunW:mat4x4f,rm:mat
  sun:vec4f,sunE:vec4f,res:vec4f,t:vec4f,ex:vec4f,brd:vec4f,sunS:vec4f,dbg:vec4f,siz:vec4f,shw:vec4f,
  hurt:vec4f, // where a body has fallen onto a car: across and along it, how much of the dent is there by now, which car
  rush:vec4f, // blur toward the edges of the picture: how much more, from where, to where, and how much more everywhere
- free:array<vec4f,4>,
+ mid:vec4f, // the point each shadow map fades out round, in that map: the wide one, the fine one
+ free:array<vec4f,3>,
  sunN:mat4x4f,shn:vec4f, // the fine shadow map close to the camera: texel size x, y, bias, on
  bod:array<vec4f,6>, // a body that lies or rolls on the ground: hips, chest, head, a knee, feet as balls. radius 0: nobody has fallen
  sunR2:mat4x4f,who:vec4f,mate:array<vec4f,2>, // the other rider: the light's view of him, which half of the riders' shade map belongs to sunR (x) and whose clothes these are (y), where his board is and which way it points
@@ -32,7 +33,10 @@ const PI=3.14159265;
 fn sat(x:f32)->f32{return clamp(x,0.,1.);}
 fn h21(p:vec2f)->f32{var q=fract(p*vec2f(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}
 fn vn2(p:vec2f)->f32{let i=floor(p);var f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2f(1,0)),f.x),mix(h21(i+vec2f(0,1)),h21(i+vec2f(1,1)),f.x),f.y);}
-fn fb2(p0:vec2f)->f32{var p=p0;var s=0.;var a=.5;for(var i=0;i<4;i++){s+=a*vn2(p);p=p*2.03+17.;a*=.5;}return s;}
+// on a slow card: fewer looks into the shadow maps, and two layers of noise instead of four, just as bright. layar.rs sets it
+const HEMAT=false;
+const LAPIS=select(4,2,HEMAT);const CARI=select(4,2,HEMAT);const RSUN=select(12,5,HEMAT);const LANGKAH=select(1,2,HEMAT);
+fn fb2(p0:vec2f)->f32{var p=p0;var s=0.;var a=select(.5,.625,HEMAT);for(var i=0;i<LAPIS;i++){s+=a*vn2(p);p=p*2.03+17.;a*=.5;}return s;}
 fn ign(p:vec2f)->f32{return fract(52.9829189*fract(dot(p,vec2f(.06711056,.00583715))));}
 fn noiseT(p:vec2f)->f32{let q=vec2u(p)&vec2u(63u);let i=q.y*64u+q.x;let w=F.bn[i>>4u][(i>>2u)&3u];return fract((f32((w>>((i&3u)*8u))&255u)+.5)/256.+.61803399*f32(u32(F.t.w)%64u));} // each pixel walks evenly through its range, so a few frames together leave no pattern
 fn sph(d:vec3f)->vec2f{return vec2f(fract(atan2(d.x,d.y)/(2.*PI)),0);}
@@ -53,19 +57,21 @@ var<private> soft_:f32=.0021;
 fn shadowR(P:vec3f,N:vec3f,px:vec2f)->vec2f{let nl=dot(N,F.sun.xyz);let P1=vec4f(P+N*(.004+.010*(1.-sat(nl))),1.);
  // the map holds two views side by side, one round each rider
  for(var k=0;k<2;k++){var q:vec4f;if(k==0){q=F.sunR*P1;}else{q=F.sunR2*P1;}if(any(abs(q.xy)>vec2f(.99))||q.z>1.){continue;}let uv=vec2f((q.x*.5+.5+abs(F.who.x-f32(k)))*.5,q.y*-.5+.5);let R=rot2(noiseT(px)*6.283);let S=vec2f(.5,1.)/F.sunS.zw;var bz=0.;var bn=0.;let dim=vec2f(textureDimensions(shR));
-  for(var i=0;i<12;i++){let o=R*PD[i]*min(.035,.012+q.z*F.sunS.y*.004)*S;let z=textureLoad(shR,vec2i(clamp((uv+o)*dim,vec2f(0.),dim-1.)),0);if(z<q.z-.0002){bz+=z;bn+=1.;}}
-  if(bn<.5){continue;}bz/=bn;let dist=(q.z-bz)*F.sunS.y;let rad=clamp(dist*.0047,soft_,.09)*S;var s=0.;for(var i=0;i<12;i++){s+=textureSampleCompareLevel(shR,sC,uv+R*PD[i]*rad,q.z-.0002);}return vec2f(s/12.,dist);}
+  for(var i=0;i<RSUN;i++){let o=R*PD[i*LANGKAH]*min(.035,.012+q.z*F.sunS.y*.004)*S;let z=textureLoad(shR,vec2i(clamp((uv+o)*dim,vec2f(0.),dim-1.)),0);if(z<q.z-.0002){bz+=z;bn+=1.;}}
+  if(bn<.5){continue;}bz/=bn;let dist=(q.z-bz)*F.sunS.y;let rad=clamp(dist*.0047,soft_,.09)*S;var s=0.;for(var i=0;i<RSUN;i++){s+=textureSampleCompareLevel(shR,sC,uv+R*PD[i*LANGKAH]*rad,q.z-.0002);}return vec2f(s/f32(RSUN),dist);}
  return vec2f(1.,0.);}
 // sun on the still world: a fine shadow map close to the rider, a wide one round that, the traced value stored in the ground further off.
 // the sun is half a degree wide, so a tree forty metres away throws a soft shade and a stone beside the wheel a sharp one. edge*: x = how wide the soft edge is here, from how far off the thing is
 // that stands in the light. yz = how the ground runs on in the light's own frame, so that a wide look doesn't take the ground itself for something in the way
 fn tilt(M:mat4x4f,N:vec3f,deep:f32)->vec2f{return vec2f(dot(N,normalize(vec3f(M[0][0],M[1][0],M[2][0]))),-dot(N,normalize(vec3f(M[0][1],M[1][1],M[2][1]))))/(max(dot(N,F.sun.xyz),.11)*deep);}
+fn dalam(t:texture_depth_2d,uv:vec2f)->f32{let n=vec2f(textureDimensions(t));return textureLoad(t,vec2i(clamp(uv*n,vec2f(0.),n-1.)),0);}
 fn edgeF(P:vec3f,N:vec3f,j:f32)->vec3f{let v=P-F.cam.xyz;let q=F.sunW*vec4f(P+N*.05,1.);if(dot(v,v)>4900.||max(abs(q.x),abs(q.y))>.985||q.z>1.||q.z<0.){return vec3f(.1,0.,0.);}let g=tilt(F.sunW,N,320.);let uv=q.xy*vec2f(.5,-.5)+.5;let R=rot2(j*6.283);var b=vec2f(0.);
- for(var i=0;i<4;i++){let p=(R*PD[i*3])*.28;let z=textureLoad(shW,vec2i(clamp((uv+p*F.shw.xy/.11)*2048.,vec2f(0.),vec2f(2047.))),0);let f=q.z+dot(p,g)-F.shw.z;if(z<f){b+=vec2f(f-z,1.);}}return vec3f(select(.10,clamp(b.x/max(b.y,1.)*1.8,.05,.30),b.y>.5),g);}
+ for(var i=0;i<CARI;i++){let p=(R*PD[i*3])*.28;let z=dalam(shW,uv+p*F.shw.xy/.11);let f=q.z+dot(p,g)-F.shw.z;if(z<f){b+=vec2f(f-z,1.);}}return vec3f(select(.10,clamp(b.x/max(b.y,1.)*1.8,.05,.30),b.y>.5),g);}
 fn edgeN(P:vec3f,N:vec3f,j:f32)->vec3f{if(F.shn.w<.5){return vec3f(0.);}let q=F.sunN*vec4f(P+N*.010,1.);if(max(abs(q.x),abs(q.y))>.985||q.z>1.||q.z<0.){return vec3f(.024,0.,0.);}let g=tilt(F.sunN,N,90.);let uv=q.xy*vec2f(.5,-.5)+.5;let R=rot2(j*6.283);var b=vec2f(0.);
- for(var i=0;i<4;i++){let p=(R*PD[i*3])*.07;let z=textureLoad(shN,vec2i(clamp((uv+p*F.shn.xy/vec2f(.024,.020))*2048.,vec2f(0.),vec2f(2047.))),0);let f=q.z+dot(p,g)-F.shn.z;if(z<f){b+=vec2f(f-z,1.);}}return vec3f(select(.024,clamp(b.x/max(b.y,1.)*.5,.014,.085),b.y>.5),g);}
-fn shadowN(P:vec3f,N:vec3f,j:f32,n:i32,h:vec3f)->f32{if(F.shn.w<.5){return 1.;}let q=F.sunN*vec4f(P+N*.010,1.);let e=max(abs(q.x),abs(q.y));if(e>.985||q.z>1.||q.z<0.){return 1.;}let uv=q.xy*vec2f(.5,-.5)+.5;let R=rot2(j*6.283);var s=0.;for(var i=0;i<n;i++){let p=(R*PD[i*2])*h.x;s+=textureSampleCompareLevel(shN,sC,uv+p*F.shn.xy/vec2f(.024,.020),q.z+dot(p,h.yz)-F.shn.z);}return mix(s/f32(n),1.,smoothstep(.86,.985,e));}
-fn shadowF(P:vec3f,N:vec3f,j:f32,n:i32,far:f32,h:vec3f)->f32{let q=F.sunW*vec4f(P+N*.05,1.);let e=max(abs(q.x),abs(q.y));if(e>.985||q.z>1.||q.z<0.){return far;}let uv=q.xy*vec2f(.5,-.5)+.5;let R=rot2(j*6.283);var s=0.;for(var i=0;i<n;i++){let p=(R*PD[i])*h.x;s+=textureSampleCompareLevel(shW,sC,uv+p*F.shw.xy/.11,q.z+dot(p,h.yz)-F.shw.z);}return mix(s/f32(n),far,smoothstep(.90,.985,e));}
+ for(var i=0;i<CARI;i++){let p=(R*PD[i*3])*.07;let z=dalam(shN,uv+p*F.shn.xy/vec2f(.024,.020));let f=q.z+dot(p,g)-F.shn.z;if(z<f){b+=vec2f(f-z,1.);}}return vec3f(select(.024,clamp(b.x/max(b.y,1.)*.5,.014,.085),b.y>.5),g);}
+fn rim(q:vec2f)->f32{return max(abs(q.x),abs(q.y)*.8);}
+fn shadowN(P:vec3f,N:vec3f,j:f32,n_:i32,h:vec3f)->f32{let n=select(n_,3,HEMAT);if(F.shn.w<.5){return 1.;}let q=F.sunN*vec4f(P+N*.010,1.);let e=max(abs(q.x),abs(q.y));if(e>.985||q.z>1.||q.z<0.){return 1.;}let uv=q.xy*vec2f(.5,-.5)+.5;let R=rot2(j*6.283);var s=0.;for(var i=0;i<n;i++){let p=(R*PD[i*2])*h.x;s+=textureSampleCompareLevel(shN,sC,uv+p*F.shn.xy/vec2f(.024,.020),q.z+dot(p,h.yz)-F.shn.z);}return mix(s/f32(n),1.,smoothstep(.42,.64,rim(q.xy-F.mid.zw)));}
+fn shadowF(P:vec3f,N:vec3f,j:f32,n_:i32,far:f32,h:vec3f)->f32{let n=select(n_,3,HEMAT);let q=F.sunW*vec4f(P+N*.05,1.);let e=max(abs(q.x),abs(q.y));if(e>.985||q.z>1.||q.z<0.){return far;}let uv=q.xy*vec2f(.5,-.5)+.5;let R=rot2(j*6.283);var s=0.;for(var i=0;i<n;i++){let p=(R*PD[i])*h.x;s+=textureSampleCompareLevel(shW,sC,uv+p*F.shw.xy/.11,q.z+dot(p,h.yz)-F.shw.z);}return mix(s/f32(n),far,smoothstep(.58,.80,rim(q.xy-F.mid.xy)));}
 fn shadowW(P:vec3f,N:vec3f,j:f32,n:i32,far:f32)->f32{let s=shadowF(P,N,j,n,far,edgeF(P,N,j));if(s<.004){return s;}return s*shadowN(P,N,j,5,edgeN(P,N,j));}
 // ---------- traffic: a car as two boxes, for its shadow and for the dark ground under it
 fn carP(i:i32,d:vec3f)->vec3f{let a=F.carA[i].w;let s=sin(a);let c=cos(a);let y=d.x*s+d.y*c;return vec3f(d.x*c-d.y*s,y,d.z+F.carC[i].w*y);}
@@ -131,9 +137,9 @@ var<private> touch_:f32=1.;
 // what is left of the soft light on the ground under and beside a rider
 fn under(P:vec3f,N:vec3f)->f32{var o=1.;for(var k=0u;k<2u;k++){let c=F.rnd[k];let g=P-c.xyz;let gg=dot(g,g);if(c.w<=0.||gg>c.w*c.w){continue;}
   // a car's floor a hand's breadth above the ground, and the four places where its tyres stand
-  let D=F.dck[k*4u].xyz;let X=F.dck[k*4u+1u];let Y=F.dck[k*4u+2u];let Z=F.dck[k*4u+3u].xyz;let d=P-D;let x=dot(d,X.xyz);let y=dot(d,Y.xyz);let h=max(abs(dot(d,Z)),.05);let up=smoothstep(.5,.9,Z.z);
-  var s=(1.-.97*edge2(x,h,X.w)*edge2(y,h,Y.w));let q=vec2f(max(abs(abs(x)-.665)-.070,0.),max(abs(abs(y)-1.05)-.050,0.));let w=dot(q,q);let low=smoothstep(.30,.20,h)*up;s*=1.-.75*exp(-w/.006)*low;touch_*=mix(1.,(1.-.90*exp(-w/.00045))*(1.-.45*exp(-w/.0042)),low);
-  let u=length(max(abs(vec2f(x,y))-vec2f(.76,1.95),vec2f(0.)));s*=1.-.30*exp(-u*u/.45)*low;o*=mix(1.,s,smoothstep(c.w,c.w-.45,sqrt(gg)));}return o;}
+  let D=F.dck[k*4u].xyz;let X=F.dck[k*4u+1u];let Y=F.dck[k*4u+2u];let Z=F.dck[k*4u+3u].xyz;let ax=vec2f(F.dck[k*4u+3u].w,F.dck[k*4u].w);let d=P-D;let x=dot(d,X.xyz);let y=dot(d,Y.xyz);let h=max(abs(dot(d,Z)),.05);let up=smoothstep(.5,.9,Z.z);
+  var s=(1.-.97*edge2(x,h,X.w)*edge2(y,h,Y.w));let q=vec2f(max(abs(abs(x)-ax.x)-.070,0.),max(abs(abs(y)-ax.y)-.050,0.));let w=dot(q,q);let low=smoothstep(.30,.20,h)*up;s*=1.-.75*exp(-w/.006)*low;touch_*=mix(1.,(1.-.90*exp(-w/.00045))*(1.-.45*exp(-w/.0042)),low);
+  let u=length(max(abs(vec2f(x,y))-vec2f(X.w-.02,Y.w+.03),vec2f(0.)));s*=1.-.30*exp(-u*u/.45)*low;o*=mix(1.,s,smoothstep(c.w,c.w-.45,sqrt(gg)));}return o;}
 // how much sun still gets under someone who lies on the ground: where his soft shade is deepest, flesh and cloth press on it and close the gap that bones and mesh leave
 fn pressed(ao:f32)->f32{return select(1.,smoothstep(.06,.42,ao),F.bod[0].w>0.);}
 // the same between the parts of one body. own: the bars this place itself belongs to

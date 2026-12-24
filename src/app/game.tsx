@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
+
+// The band of the compass: a mark every 15 degrees with the eight winds by name, and half a turn more at either end, so that it never runs out.
+const MATA_ANGIN = ["U", "TL", "T", "TG", "S", "BD", "B", "BL"];
+const TANDA = Array.from({ length: 49 }, (_, i): [number, string] => {
+  const d = i * 15 - 180;
+  return [d, d % 45 ? "" : MATA_ANGIN[(d / 45 + 8) % 8]];
+});
 
 // The picture and everything on top of it. The engine (engine/, in Rust) finds the
 // elements by their ids and writes the numbers itself, sixty times a second,
@@ -20,6 +27,22 @@ export function Game() {
         aria-label="Gass Nyalip, balapan di Jalur Lintas Selatan Tulungono"
       />
       <div id="veil" />
+      <div id="arah" className="hud" aria-hidden="true">
+        <div id="kompas">
+          {TANDA.map(([d, nama]) => (
+            <i
+              key={d}
+              className={nama ? "nama" : undefined}
+              style={{ "--d": d } as CSSProperties}
+            >
+              {nama}
+            </i>
+          ))}
+          <i className="surya" />
+          <i className="surya lagi" />
+        </div>
+        <span id="derajat" />
+      </div>
       <div id="speed" className="hud">
         <span id="kmh">0</span>
         <small>km/h</small>
@@ -38,8 +61,10 @@ export function Game() {
       </div>
       {/* The letters stand here unseen from the start, or the first word of a race costs a frame while they are made. */}
       <div id="pop" className="hud" aria-live="polite">
-        <b>Tahan spasi, Tikungan tajam, +0123456789</b>
-        <span>untuk ngepot di tikungan, Nyalip tipis, Supri tersalip</span>
+        <b>Tahan ↑ ↓, Tikungan tajam, Supri celaka, +0123456789</b>
+        <span>
+          untuk mengerem, spasi rem tangan, Nyalip tipis, Supri tersalip
+        </span>
       </div>
       <div id="end" className="hud off">
         <b id="e_who" />
@@ -63,18 +88,29 @@ export function Game() {
           <span className="touch">Ketuk untuk </span> <span id="e_do" />
         </p>
       </div>
+      {/* What a thumb finds in each quarter of the screen (engine/src/jalan.rs, PEDAL_JARI). */}
+      <div id="pedals" className="hud touch" aria-hidden="true">
+        <i id="tl">◀</i>
+        <i id="tr">▶</i>
+        <i id="ts">
+          rem
+          <br />
+          tangan
+        </i>
+        <i id="tb">rem</i>
+      </div>
       <div id="tip" className="hud off">
-        <p className="route">JLS Tulungono · Jawa Timur · 17.10 WIB</p>
+        <p className="route">JLS Tulungono · Jawa Timur · 17.17 WIB</p>
         <h1>Gass Nyalip</h1>
         <p>Dlodo–Sine · 5,2 km. Salip Supri!</p>
         <p className="keys">
-          <kbd>←</kbd> <kbd>→</kbd> belok &nbsp; tahan <kbd>↑</kbd> gas penuh
-          &nbsp; <kbd>spasi</kbd> ketuk untuk ngepot, tahan untuk mengerem
+          <kbd>←</kbd> <kbd>→</kbd> belok &nbsp; <kbd>↑</kbd> gas &nbsp;{" "}
+          <kbd>↓</kbd> rem dan mundur &nbsp; <kbd>spasi</kbd> rem tangan
         </p>
         <p>
           <span className="touch">
-            Sentuh kiri atau kanan untuk belok, tengah untuk ngepot. Lepas untuk
-            gas penuh.
+            Jempol kiri untuk belok, jempol kanan untuk mengerem. Gas jalan
+            sendiri.
           </span>
         </p>
         <p className="more">

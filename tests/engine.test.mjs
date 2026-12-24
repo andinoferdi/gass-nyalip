@@ -27,7 +27,7 @@ test("the compiled engine builds the whole world, as the workers of the page do"
     let made;
     globalThis.postMessage = ({ say, hasil }, give) => {
       if (say) return void steps.push(say);
-      assert.deepEqual(give, hasil.map((b) => b.buffer), "the stores move, they are not copied");
+      assert.deepEqual(give, hasil.flat().map((b) => b.buffer), "the stores move, they are not copied");
       made = hasil;
     };
     try {
@@ -35,18 +35,17 @@ test("the compiled engine builds the whole world, as the workers of the page do"
     } finally {
       globalThis.postMessage = real;
     }
-    assert.ok(made[0].length > 0, `${job}: no table`);
-    return { steps, sizes: made.slice(1).map((b) => b.length) };
+    assert.ok(made[0][0].length > 0, `${job}: no table`);
+    return { steps, sizes: made.slice(1).map((l) => l.reduce((n, b) => n + b.length, 0)) };
   };
   const world = build("world");
   assert.deepEqual(world.sizes, [137939176, 5703560]);
   assert.ok(world.steps.length > 5, "the loading line has something to say");
   assert.deepEqual(build("mirrors").sizes, [13762560]);
-  assert.deepEqual(build("hero").sizes, [25145152]);
   for (const [part, size] of [18919408, 21485952, 23445632, 31845016].entries()) assert.deepEqual(build("models", part).sizes, [size], `models ${part}`);
 });
 
-test("no model files are shipped and every asset is on the source list", () => {
+test("the only model files are those of our own cars and drivers, and every asset is on the source list", () => {
   const dir = new URL("public/drive/", root);
   const files = readdirSync(dir).filter((f) => f !== "credits.json");
   const { assets } = JSON.parse(
@@ -54,7 +53,7 @@ test("no model files are shipped and every asset is on the source list", () => {
   );
   assert.deepEqual(
     files.filter((f) => /\.(glb|gltf|fbx|obj|mesh|blend|bin)$/i.test(f)),
-    ["sky.bin"],
+    ["mobil.bin", "orang.bin", "sky.bin"],
   );
   assert.deepEqual(assets.map((a) => a.file).sort(), files.sort());
   for (const a of assets) {
