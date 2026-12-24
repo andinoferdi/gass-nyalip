@@ -1,4 +1,4 @@
-// The only script between the page and the engine: it fetches the compiled Rust (engine/) and hands it the canvas.
+// Load the WebGL implementation only when the engine needs it.
 import init, { start as go } from "./pkg/mesin.js";
 
 let running: Promise<unknown> | null = null;
@@ -14,6 +14,7 @@ export function start(canvas: HTMLCanvasElement): Promise<unknown> {
           new Worker(new URL("./worker.ts", import.meta.url), {
             type: "module",
           }),
+        async (cv: HTMLCanvasElement) => (await import("./webgl")).createContext(cv),
       ),
     (e: unknown) => {
       console.error(e);

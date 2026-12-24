@@ -353,15 +353,16 @@ impl Perender {
         let sh_r = t(mutu.peta * 2, mutu.peta, DEPTH)?;
         let maps = |_| t(mutu.peta, mutu.peta, DEPTH);
         let (sh_w, sh_n) = (dua(maps)?, dua(maps)?);
-        let gpu = crate::web::window().navigator().gpu();
-        let mut fmt = JsValue::from(gpu.get_preferred_canvas_format()).as_string().unwrap_or_default();
-        let ctx = if q.off {
-            fmt = "rgba8unorm".into();
-            None
+        let (ctx, fmt) = if q.off {
+            (None, "rgba8unorm".to_string())
+        } else if let Some(gl) = &k.gl {
+            (Some(gl.clone()), "rgba8unorm".to_string())
         } else {
+            let gpu = crate::web::window().navigator().gpu();
+            let fmt = JsValue::from(gpu.get_preferred_canvas_format()).as_string().unwrap_or_default();
             let c: GpuCanvasContext = cv.get_context("webgpu")?.ok_or_else(|| salah("no webgpu canvas"))?.unchecked_into();
             c.configure(&sebagai(js!(device: &k.d, format: &fmt)))?;
-            Some(c)
+            (Some(c), fmt)
         };
         // ---------- pipelines
         let uni = || k.kosong(FN, BU::UNIFORM | BU::COPY_DST);
@@ -531,7 +532,7 @@ impl Perender {
         let marks = air("vsM", "fsM", &lapis(MS * 4, true, &[f4(0, 0), f4(1, 16)]), "greater", times());
         let wires = air("vsW", "fsW", &ib0, "always", times());
         let pp = |fs: &str, f: &str, vs: &str, d: Option<Object>| o.buat(k, &l_p, &post_m, vs, Some(fs), &[], d, &[warna(f)]);
-        let bright = bright(q.off, tanya);
+        let bright = k.gl.is_none() && bright(q.off, tanya);
         let post = ["taa", "tile", "near", "blur", "blur2", "low"].map(|fs| pp(fs, HDR, "vs", None));
         let both = pp("both", HDR, "vs", Some(uji_dalam("always", true)));
         let (down, up) = (pp("down", glow, "vs", None), pp("up", glow, "vs", None));
@@ -690,7 +691,7 @@ impl Perender {
         self.kartu.tekstur(self.size[2], self.size[3], if hdr { HDR } else { &self.fmt }, TU::RENDER_ATTACHMENT | TU::COPY_SRC)
     }
     pub fn bright(&self, tanya: &Tanya) -> bool {
-        bright(self.q.off, tanya)
+        self.kartu.gl.is_none() && bright(self.q.off, tanya)
     }
     /// On a screen that can go brighter than white, the sun, its path on the sea and the shine on the road do. Everything below white stays as it is.
     pub fn light(&mut self, on: bool, tanya: &Tanya) -> bool {
