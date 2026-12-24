@@ -471,8 +471,17 @@ impl Perender {
         let warna = |f: &str| js!(format: f);
         let campur = |f: &str, color: Object, alpha: Object| js!(format: f, blend: js!(color: color, alpha: alpha));
         let tg = [warna(HDR), warna(HDR)];
-        let (l_b, l_br, l_bo, l_s, l_sr, l_so, l_l, l_f, l_p) =
-            (k.pl(&[&bgl]), k.pl(&[&bgl, &rbgl]), k.pl(&[&bgl, &ogl]), k.pl(&[&sbgl]), k.pl(&[&sbgl, &rbgl]), k.pl(&[&sbgl, &ogl]), k.pl(&[&lgl]), k.pl(&[&fgl, &dgl]), k.pl(&[&pbgl]));
+        let (l_b, l_br, l_bo, l_s, l_sr, l_so, l_l, l_f, l_p) = (
+            k.pl(&[&bgl]),
+            k.pl(&[&bgl, &rbgl]),
+            k.pl(&[&bgl, &ogl]),
+            k.pl(&[&sbgl]),
+            k.pl(&[&sbgl, &rbgl]),
+            k.pl(&[&sbgl, &ogl]),
+            k.pl(&[&lgl]),
+            k.pl(&[&fgl, &dgl]),
+            k.pl(&[&pbgl]),
+        );
         let o = Pesanan::default();
         let keep = || faktor("zero", "one");
         let over = || faktor("one", "one-minus-src-alpha");
@@ -1132,13 +1141,15 @@ impl Perender {
                 k.set_bind_group(1, Some(&self.rbg[i]));
                 for (l, f) in rupa[i].into_iter().flatten() {
                     let what = &self.mobil[i][l][part];
-                    k.set_pipeline(&self.pipa[if part == 1 {
-                        self.x.kaca
-                    } else if f < 1.0 {
-                        self.x.pudar
-                    } else {
-                        self.x.mobil
-                    }]);
+                    k.set_pipeline(
+                        &self.pipa[if part == 1 {
+                            self.x.kaca
+                        } else if f < 1.0 {
+                            self.x.pudar
+                        } else {
+                            self.x.mobil
+                        }],
+                    );
                     mesh16(&k, what);
                     banyak(&k, what.n, 1, 0, bagian(f));
                     j.tris += what.n as f64 / 3.0;

@@ -394,7 +394,11 @@ impl Muat {
                     Some(Err(salah(&pesan(&get(&q, "bad")))))
                 } else {
                     took.set(get(&q, "took").as_f64().unwrap_or(0.0) / 1048576.0);
-                    Some(Ok(get(&q, "hasil").unchecked_into::<Array>().iter().map(|q| satukan(q.unchecked_into::<Array>().iter().map(JsCast::unchecked_into).collect())).collect()))
+                    Some(Ok(get(&q, "hasil")
+                        .unchecked_into::<Array>()
+                        .iter()
+                        .map(|q| satukan(q.unchecked_into::<Array>().iter().map(JsCast::unchecked_into).collect()))
+                        .collect()))
                 });
             })
         };

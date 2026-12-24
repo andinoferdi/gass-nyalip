@@ -11,8 +11,8 @@ use crate::lukis::lukis;
 use crate::math::*;
 use crate::mutu::Mutu;
 use crate::panggung::Bahan;
-use crate::web::*;
 use crate::tepi::Tepi;
+use crate::web::*;
 use crate::world::{Path, place, run};
 use js_sys::{Array, Function, JsString, Object, Promise, RegExp, Uint8Array};
 use std::cell::{Cell, RefCell};
@@ -167,8 +167,12 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function) -> Hasil<()> {
             Datang::Langit => {}
         }
     }
-    let Some((mobil, mb)) = mobil.and_then(|b| Some((crate::mobil::kepala(&b.to_vec())?, Gudang(b)))) else { return Err(salah("the cars are not there")) };
-    let Some((orang, ob)) = orang.and_then(|b| Some((crate::orang::kepala(&b.to_vec())?, Gudang(b)))) else { return Err(salah("the drivers are not there")) };
+    let Some((mobil, mb)) = mobil.and_then(|b| Some((crate::mobil::kepala(&b.to_vec())?, Gudang(b)))) else {
+        return Err(salah("the cars are not there"));
+    };
+    let Some((orang, ob)) = orang.and_then(|b| Some((crate::orang::kepala(&b.to_vec())?, Gudang(b)))) else {
+        return Err(salah("the drivers are not there"));
+    };
     let [world, env, parts @ ..] = &made[..] else { return Err(salah("the world is not there")) };
     let Ok([tree, tree_n, ground, ground_n, sky, cliff, cliff_n, prop, prop_n, art, kulit]) = <[GpuTexture; 11]>::try_from(pic) else {
         return Err(salah("the pictures are not there"));

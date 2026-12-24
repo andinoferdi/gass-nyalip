@@ -128,10 +128,36 @@ fn race(number: usize) {
         g.step(1.0 / 120.0, a);
         if std::env::var("CERITA").is_ok() && (g.time * 120.0).round() as i64 % 600 == 0 {
             let r = &g.mate.as_ref().unwrap().r;
-            println!("{:5.0} s  s {:5.0} u {:5.2} v {:5.1} psi {:5.2} dents {}   Supri s {:5.0} u {:5.2} v {:5.1} psi {:5.2} dents {}  {:?}", g.time, g.s, g.u, g.v, g.psi, g.penyok.len(), r.s, r.u, r.v, r.psi, r.penyok.len(), g.traffic.list.iter().filter(|q| (q.s - g.s).abs() < 50.0).map(|q| format!("{:.0},{:.1} v{:.0}", q.s - g.s, q.u, q.laju_jalan())).collect::<Vec<_>>());
+            println!(
+                "{:5.0} s  s {:5.0} u {:5.2} v {:5.1} psi {:5.2} dents {}   Supri s {:5.0} u {:5.2} v {:5.1} psi {:5.2} dents {}  {:?}",
+                g.time,
+                g.s,
+                g.u,
+                g.v,
+                g.psi,
+                g.penyok.len(),
+                r.s,
+                r.u,
+                r.v,
+                r.psi,
+                r.penyok.len(),
+                g.traffic
+                    .list
+                    .iter()
+                    .filter(|q| (q.s - g.s).abs() < 50.0)
+                    .map(|q| format!("{:.0},{:.1} v{:.0}", q.s - g.s, q.u, q.laju_jalan()))
+                    .collect::<Vec<_>>()
+            );
         }
     }
-    println!("race {number}: {:?} s, Supri {:?} s, goal {:?}, dents {} and {}", g.done, g.mate.as_ref().unwrap().r.done, g.goal, g.penyok.len(), g.mate.as_ref().unwrap().r.penyok.len());
+    println!(
+        "race {number}: {:?} s, Supri {:?} s, goal {:?}, dents {} and {}",
+        g.done,
+        g.mate.as_ref().unwrap().r.done,
+        g.goal,
+        g.penyok.len(),
+        g.mate.as_ref().unwrap().r.penyok.len()
+    );
     let Some(t) = g.done else { panic!("race {number} stopped at {:.0} m", g.s) };
     if number == 1 {
         assert!(g.mate.as_ref().and_then(|m| m.r.done).is_some_and(|his| his < t), "Supri should beat a clean autopilot lap");
@@ -323,12 +349,42 @@ fn supri_comes_home_in_nearly_every_race() {
                     }
                     if r.penyok.len() > was {
                         was = r.penyok.len();
-                        let near: Vec<_> = g.traffic.list.iter().filter(|q| (q.s - r.s).abs() < 12.0).map(|q| format!("{}@{:.1},{:.1} v{:.0}{}", q.jenis, q.s - r.s, q.u, q.laju_jalan(), if q.lepas { "!" } else { "" })).collect();
-                        told.push(format!("{:.0} m u {:.1} v {:.0} k {:.1} me {:.1},{:.1} {near:?} rocks {:?}", r.s, r.u, r.v, r.penyok[was - 1].k, g.s - r.s, g.u, r.rocks.list.len()));
+                        let near: Vec<_> = g
+                            .traffic
+                            .list
+                            .iter()
+                            .filter(|q| (q.s - r.s).abs() < 12.0)
+                            .map(|q| format!("{}@{:.1},{:.1} v{:.0}{}", q.jenis, q.s - r.s, q.u, q.laju_jalan(), if q.lepas { "!" } else { "" }))
+                            .collect();
+                        told.push(format!(
+                            "{:.0} m u {:.1} v {:.0} k {:.1} me {:.1},{:.1} {near:?} rocks {:?}",
+                            r.s,
+                            r.u,
+                            r.v,
+                            r.penyok[was - 1].k,
+                            g.s - r.s,
+                            g.u,
+                            r.rocks.list.len()
+                        ));
                     }
                     if (g.time * 120.0) as i64 % 24 == 0 {
-                        let l: Vec<_> = g.traffic.list.iter().filter(|q| (q.s - r.s).abs() < 90.0).map(|q| format!("{:.0},{:.1} v{:.0}", q.s - r.s, q.u, q.laju_jalan())).collect();
-                        trail.push_back(format!("{:.0} m u {:.2} vu {:.1} v {:.0} to {:.2} psi {:.2} me {:.0} {l:?}", r.s, r.u, r.vu, r.v, r.mau.get(), r.psi, g.s - r.s));
+                        let l: Vec<_> = g
+                            .traffic
+                            .list
+                            .iter()
+                            .filter(|q| (q.s - r.s).abs() < 90.0)
+                            .map(|q| format!("{:.0},{:.1} v{:.0}", q.s - r.s, q.u, q.laju_jalan()))
+                            .collect();
+                        trail.push_back(format!(
+                            "{:.0} m u {:.2} vu {:.1} v {:.0} to {:.2} psi {:.2} me {:.0} {l:?}",
+                            r.s,
+                            r.u,
+                            r.vu,
+                            r.v,
+                            r.mau.get(),
+                            r.psi,
+                            g.s - r.s
+                        ));
                         if trail.len() > 14 {
                             trail.pop_front();
                         }
@@ -366,7 +422,10 @@ fn supri_has_a_pace_for_every_goal() {
     let t: Vec<f64> = p.iter().map(|l| l[(run().start[0] + crate::saingan::AHEAD) as usize]).collect();
     println!("Supri on an empty road: {t:.1?}, metres driven {:?}", p.iter().map(|l| l.len()).collect::<Vec<_>>());
     for l in [&p[3], &p[4]] {
-        println!("{:?}", (0..52).map(|i| format!("{:.0}", 100.0 / (l[90 + i * 100] - l[(190 + i * 100).min(l.len() - 1)]))).collect::<Vec<_>>().join(" "));
+        println!(
+            "{:?}",
+            (0..52).map(|i| format!("{:.0}", 100.0 / (l[90 + i * 100] - l[(190 + i * 100).min(l.len() - 1)]))).collect::<Vec<_>>().join(" ")
+        );
     }
     assert!(p.iter().all(|l| l.len() as f64 >= run().finish - 2.0), "he comes to the line at every pace");
     assert!(t.windows(2).all(|q| q[0] > q[1]));

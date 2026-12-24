@@ -125,7 +125,14 @@ pub struct Awal {
     pub setir: f64,
 }
 impl Tumble {
-    pub fn new(root: &crate::game::Root, path: Rc<Path>, ukuran: &'static Ukuran, f: Awal, things: Rc<Vec<Batang>>, wall: Option<Rc<Dinding>>) -> Tumble {
+    pub fn new(
+        root: &crate::game::Root,
+        path: Rc<Path>,
+        ukuran: &'static Ukuran,
+        f: Awal,
+        things: Rc<Vec<Batang>>,
+        wall: Option<Rc<Dinding>>,
+    ) -> Tumble {
         let fwd = root.f;
         // leaning out of the bend, as it did on its springs
         let u = nrm(add(root.up, mul(root.r, -sin(f.guling))));
@@ -454,10 +461,11 @@ impl Tumble {
             }
             // which side it came in through: the one it stands least deep in
             let (px, py) = (clamp(x, -w, w), clamp(y, -l, l));
-            let sisi = [([px, l], [0.0, -1.0], l - y), ([px, -l], [0.0, 1.0], l + y), ([w, py], [-1.0, 0.0], w - x), ([-w, py], [1.0, 0.0], w + x)].map(|(p, n, d)| {
-                let g = self.rusak.geser([p[0], p[1], TINGGI]).0;
-                (p, n, d + t[2] - max(0.0, g[0] * n[0] + g[1] * n[1]))
-            });
+            let sisi = [([px, l], [0.0, -1.0], l - y), ([px, -l], [0.0, 1.0], l + y), ([w, py], [-1.0, 0.0], w - x), ([-w, py], [1.0, 0.0], w + x)]
+                .map(|(p, n, d)| {
+                    let g = self.rusak.geser([p[0], p[1], TINGGI]).0;
+                    (p, n, d + t[2] - max(0.0, g[0] * n[0] + g[1] * n[1]))
+                });
             let Some((p, n, o)) = sisi.into_iter().min_by(|a, b| a.2.total_cmp(&b.2)).filter(|q| q.2 > 0.0) else { continue };
             let at = add(self.x, self.out([p[0], p[1], TINGGI - self.com]));
             let n = add(mul(r, n[0]), mul(f, n[1]));

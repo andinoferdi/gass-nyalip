@@ -2,9 +2,7 @@
 use super::rekaman::Kaset;
 use crate::math::*;
 use std::cell::Cell;
-use web_sys::{
-    AudioBufferSourceNode, AudioContext, AudioNode, AudioParam, BiquadFilterNode, BiquadFilterType, GainNode, StereoPannerNode,
-};
+use web_sys::{AudioBufferSourceNode, AudioContext, AudioNode, AudioParam, BiquadFilterNode, BiquadFilterType, GainNode, StereoPannerNode};
 
 const ADA: &str = "a sound node";
 #[derive(Clone)]

@@ -8,11 +8,11 @@ use crate::build::raise::{Lain, Titik};
 use crate::car::wagon;
 use crate::math::*;
 use crate::mobil::{BAGIAN, HATCH, MPV, SKALA, SUDUT, bagian, kepala};
-use crate::run_coast::coast;
-use crate::orang;
-use crate::tubuh;
 use crate::mutu::{Mutu, PENUH, PONSEL, RINGAN};
+use crate::orang;
+use crate::run_coast::coast;
 use crate::see::{Jarak, See, Sheet, versi};
+use crate::tubuh;
 use crate::world::{Path, RHW, profile, use_run};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -100,7 +100,9 @@ fn the_two_cars_are_as_big_as_the_ride_believes() {
             for q in [body, glass] {
                 let index: Vec<usize> = b[q.ioff..q.ioff + q.ni * 2].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]) as usize).collect();
                 assert!(index.iter().all(|&k| k < q.n) && q.ni % 3 == 0);
-                let place = |k: usize| [0, 1, 2].map(|i| i16::from_le_bytes([b[q.off + k * SUDUT + i * 2], b[q.off + k * SUDUT + i * 2 + 1]]) as f64 / 32767.0 * SKALA);
+                let place = |k: usize| {
+                    [0, 1, 2].map(|i| i16::from_le_bytes([b[q.off + k * SUDUT + i * 2], b[q.off + k * SUDUT + i * 2 + 1]]) as f64 / 32767.0 * SKALA)
+                };
                 for k in 0..q.n {
                     let p = place(k);
                     let [kind, part] = [12, 13].map(|i| b[q.off + k * SUDUT + i] as usize);

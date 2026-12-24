@@ -228,7 +228,19 @@ pub struct Motor {
 }
 impl Motor {
     pub fn new(path: Rc<Path>, ukuran: &'static Ukuran, who: usize, mata: V3) -> Motor {
-        Motor { path, ukuran, data: vec![0.0; FLOATS], orang: vec![0.0; orang::FLOATS], who: who as f64, mata, fresh: true, z: [0.0; 4], spots: [[0.0; 3]; 6], car: ID, base: ID }
+        Motor {
+            path,
+            ukuran,
+            data: vec![0.0; FLOATS],
+            orang: vec![0.0; orang::FLOATS],
+            who: who as f64,
+            mata,
+            fresh: true,
+            z: [0.0; 4],
+            spots: [[0.0; 3]; 6],
+            car: ID,
+            base: ID,
+        }
     }
     /// The ground under a wheel, measured from the plane the car stands on.
     fn low(&self, r: &Root, x: f64, y: f64) -> f64 {
@@ -264,7 +276,8 @@ impl Motor {
             let roll = atan2(z[0] + z[2] - z[1] - z[3], 4.0 * k.jejak) * 0.8;
             let pitch = atan2(z[2] + z[3] - z[0] - z[1], 4.0 * k.sumbu) * 0.9;
             // the body leans out of the bend, dives under the brakes
-            let mut b = mm(&about([0.0, 0.0, k.roda], [0.0, 1.0, 0.0], -l.roll + roll), &about([0.0, -0.1, k.roda], [1.0, 0.0, 0.0], -(l.pitch + pitch)));
+            let mut b =
+                mm(&about([0.0, 0.0, k.roda], [0.0, 1.0, 0.0], -l.roll + roll), &about([0.0, -0.1, k.roda], [1.0, 0.0, 0.0], -(l.pitch + pitch)));
             b[14] += h + l.heave;
             self.base = r.m;
             car = mm(&self.base, &b);
@@ -282,7 +295,8 @@ impl Motor {
             let w = mm(&tr(0.0, 0.0, wz[i]), &mm(&cam, &mm(&t, &q)));
             // a blow bends what carries the wheel: it is pushed along and stands askew
             let g = mul(rusak.geser([x, y, k.roda]).0, 0.7);
-            let bengkok = mm(&about(p, [0.0, 1.0, 0.0], clamp(g[0] * 1.1, -0.35, 0.35)), &about(p, [0.0, 0.0, 1.0], clamp(g[1] * -0.8 * sign(x), -0.4, 0.4)));
+            let bengkok =
+                mm(&about(p, [0.0, 1.0, 0.0], clamp(g[0] * 1.1, -0.35, 0.35)), &about(p, [0.0, 0.0, 1.0], clamp(g[1] * -0.8 * sign(x), -0.4, 0.4)));
             m[bagian::FL + i] = mm(&base, &mm(&tr(g[0], g[1], 0.0), &mm(&bengkok, &w)));
         }
         for b in 1..BAGIAN {

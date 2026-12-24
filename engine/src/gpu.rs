@@ -266,7 +266,11 @@ impl Pabrik {
                     c.dispatch_workgroups_with_workgroup_count_y(w.div_ceil(4).div_ceil(8), h.div_ceil(4).div_ceil(8));
                     c.end();
                     let from = js!(buffer: b, bytesPerRow: baris(w));
-                    e.copy_buffer_to_texture_with_u32_sequence(&sebagai(from), &sebagai(to), &ukuran([w.next_multiple_of(4), h.next_multiple_of(4)]))?;
+                    e.copy_buffer_to_texture_with_u32_sequence(
+                        &sebagai(from),
+                        &sebagai(to),
+                        &ukuran([w.next_multiple_of(4), h.next_multiple_of(4)]),
+                    )?;
                 }
                 _ => {
                     let from = js!(texture: &o.meja, mipLevel: i);

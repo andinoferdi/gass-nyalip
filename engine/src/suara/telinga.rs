@@ -1,7 +1,7 @@
 //! What of a car can be heard: its tyres, what strikes it, what it drags, and what its wheels pass over. Knows nothing of the browser.
 use crate::game::{Fall, Ride};
 use crate::math::*;
-use crate::mobil::{bagian as B};
+use crate::mobil::bagian as B;
 use crate::rusak::KACA;
 use crate::world::run;
 

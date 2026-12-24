@@ -45,9 +45,23 @@ fn utuh(q: &[V3; TITIK], kata: &str) {
     let q0 = tubuh::duduk(&MPV, 0.0);
     for (i, p) in q.iter().enumerate() {
         assert!(p.iter().all(|x| x.is_finite()), "{kata}: point {i} is lost");
-        assert!(p[0].abs() < MPV.setengah[0] + 0.06 && p[1] < MPV.kaca[0] + 0.25 && p[1] > -1.2 && p[2] > 0.1 && p[2] < MPV.atap + 0.06, "{kata}: point {i} is out of the car, {p:.2?}");
+        assert!(
+            p[0].abs() < MPV.setengah[0] + 0.06 && p[1] < MPV.kaca[0] + 0.25 && p[1] > -1.2 && p[2] > 0.1 && p[2] < MPV.atap + 0.06,
+            "{kata}: point {i} is out of the car, {p:.2?}"
+        );
     }
-    for (a, b) in [(HL, HR), (SL, SR), (N, D), (HL, tubuh::K), (HR, tubuh::K + 1), (tubuh::K, tubuh::A), (SL, tubuh::E), (SR, tubuh::E + 1), (tubuh::E, tubuh::W), (tubuh::E + 1, tubuh::W + 1)] {
+    for (a, b) in [
+        (HL, HR),
+        (SL, SR),
+        (N, D),
+        (HL, tubuh::K),
+        (HR, tubuh::K + 1),
+        (tubuh::K, tubuh::A),
+        (SL, tubuh::E),
+        (SR, tubuh::E + 1),
+        (tubuh::E, tubuh::W),
+        (tubuh::E + 1, tubuh::W + 1),
+    ] {
         let (l0, l) = (hypot(&sub(q0[a], q0[b])), hypot(&sub(q[a], q[b])));
         assert!((l / l0 - 1.0).abs() < 0.22, "{kata}: the bone {a}-{b} is {l:.3} m long, not {l0:.3}");
     }
@@ -72,7 +86,12 @@ fn a_pole_goes_as_deep_as_the_speed_and_the_belts_hold_him() {
         let r = g.fall.as_ref().and_then(|f| f.sim.as_ref()).map_or(&g.rusak, |s| &s.rusak);
         let dalam = -r.geser([0.1, MPV.setengah[1], 0.55]).0[1];
         let lepas: Vec<usize> = (1..16).filter(|&b| r.pegang[b] != Pegang::Rapat).collect();
-        println!("{:3.0} km/h: pushed in {dalam:.2} m, head {maju:.2} m and chest {dada:.2} m forward, stands after {lama:.1} s ({laju:.2} m/s), loose {lepas:?}, glass {:.1?}, crash {:.1}", v * 3.6, r.kaca, g.crash);
+        println!(
+            "{:3.0} km/h: pushed in {dalam:.2} m, head {maju:.2} m and chest {dada:.2} m forward, stands after {lama:.1} s ({laju:.2} m/s), loose {lepas:?}, glass {:.1?}, crash {:.1}",
+            v * 3.6,
+            r.kaca,
+            g.crash
+        );
         assert!(dalam > was, "a faster blow goes deeper");
         assert!(dalam < 1.0);
         was = dalam;
@@ -102,7 +121,12 @@ fn he_stays_in_his_seat_when_the_car_goes_over() {
             }
         }
         let r = &g.fall.as_ref().and_then(|f| f.sim.as_ref()).expect("it left the road").rusak;
-        println!("{s} m: lowest roof {balik:.2}, still after {diam:?} s, off {:?}, glass {:.1?}, roof {:.2} m", r.benda.iter().map(|q| q.b).collect::<Vec<_>>(), r.kaca, [-0.6, 0.6].map(|x| r.geser([x, 0.3, MPV.atap]).0[2]).into_iter().fold(0.0, min));
+        println!(
+            "{s} m: lowest roof {balik:.2}, still after {diam:?} s, off {:?}, glass {:.1?}, roof {:.2} m",
+            r.benda.iter().map(|q| q.b).collect::<Vec<_>>(),
+            r.kaca,
+            [-0.6, 0.6].map(|x| r.geser([x, 0.3, MPV.atap]).0[2]).into_iter().fold(0.0, min)
+        );
     }
 }
 #[test]
@@ -114,7 +138,13 @@ fn a_part_that_comes_off_falls_and_lies_still() {
     for q in &r.benda {
         let mut s = g.s;
         let z = crate::rusak::tanah_di(&path, &mut s, q.x[0], q.x[1]).0;
-        println!("part {} lies {:.2} m over the ground, {:.2} m/s, {:.1} m away", q.b, q.x[2] - z, hypot(&q.v), hypot(&sub(q.x, g.fall.as_ref().unwrap().p.unwrap())));
+        println!(
+            "part {} lies {:.2} m over the ground, {:.2} m/s, {:.1} m away",
+            q.b,
+            q.x[2] - z,
+            hypot(&q.v),
+            hypot(&sub(q.x, g.fall.as_ref().unwrap().p.unwrap()))
+        );
         assert!(q.x[2] - z > -0.15 && q.x[2] - z < 0.8 && hypot(&q.v) < 1.5);
     }
 }
@@ -135,7 +165,11 @@ fn supri_and_his_car_take_the_same_blows() {
     let q = r.fall.as_ref().and_then(|f| f.sim.as_ref()).expect("he is thrown off his wheels");
     let penyok = -r.half[1];
     let dalam = q.rusak.geser([0.0, penyok, 0.55]).0[1];
-    println!("his tail is pushed in {dalam:.2} m, bumper {:?}, my front {:.2} m", q.rusak.pegang[B::BUMPER_B], -g.rusak.geser([0.0, g.half[1], 0.55]).0[1]);
+    println!(
+        "his tail is pushed in {dalam:.2} m, bumper {:?}, my front {:.2} m",
+        q.rusak.pegang[B::BUMPER_B],
+        -g.rusak.geser([0.0, g.half[1], 0.55]).0[1]
+    );
     assert!(dalam > 0.1 && q.rusak.pegang[B::BUMPER_B] != Pegang::Rapat);
     assert!(q.tubuh.q.iter().flatten().all(|x| x.is_finite()));
 }
@@ -155,7 +189,13 @@ fn head_on_the_belts_hold_him_and_the_bonnet_folds() {
         tenaga = min(tenaga, e);
     }
     let r = &g.fall.as_ref().and_then(|f| f.sim.as_ref()).unwrap().rusak;
-    println!("{:?} head {maju:.2} m forward, front {:.2} m, bonnet {:?}, awake {:.2}", (&g.penyok, g.traffic.list.first().map(|q| q.jenis)), r.geser([0.0, MPV.setengah[1], 0.55]).0[1], r.pegang[B::KAP], g.fall.as_ref().unwrap().sim.as_ref().unwrap().tubuh.sadar);
+    println!(
+        "{:?} head {maju:.2} m forward, front {:.2} m, bonnet {:?}, awake {:.2}",
+        (&g.penyok, g.traffic.list.first().map(|q| q.jenis)),
+        r.geser([0.0, MPV.setengah[1], 0.55]).0[1],
+        r.pegang[B::KAP],
+        g.fall.as_ref().unwrap().sim.as_ref().unwrap().tubuh.sadar
+    );
     assert!(maju > 0.12 && r.pegang[B::KAP] != Pegang::Rapat);
 }
 #[test]
@@ -212,7 +252,13 @@ fn a_wreck_stops_whoever_runs_into_it() {
         let r = &g.mate.as_ref().unwrap().r;
         let q = &r.fall.as_ref().and_then(|f| f.sim.as_ref()).expect("he hit the pole").rusak;
         let remuk = q.kisi.iter().filter(|c| c[3] > 0.9).count() as f64 / q.kisi.len() as f64;
-        println!("{:.0} km/h: touches after {kena:?} s, {dalam:.2} m into him at most, my crash {:.1}, dents {}, {:.0}% of his body crumpled", v * 3.6, g.crash, g.penyok.len(), remuk * 100.0);
+        println!(
+            "{:.0} km/h: touches after {kena:?} s, {dalam:.2} m into him at most, my crash {:.1}, dents {}, {:.0}% of his body crumpled",
+            v * 3.6,
+            g.crash,
+            g.penyok.len(),
+            remuk * 100.0
+        );
         assert!(kena.is_some() && dalam < 0.6, "{v}: goes {dalam:.2} m into the wreck");
         assert_eq!(g.crash > 0.0, v > 20.0, "{v}: the blow decides");
         assert!(g.crash > 0.0 || !g.penyok.is_empty());

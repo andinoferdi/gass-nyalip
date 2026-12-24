@@ -23,9 +23,22 @@ pub struct Mutu {
     /// So many builders at work besides the one that makes the world.
     pub tukang: usize,
 }
-pub const PENUH: Mutu = Mutu { nama: "penuh", paruh: 0, halus: 1.0, jauh: 1.0, rapat: 1.0, hemat: false, sudut: true, peta: 2048, luas: 2560.0 * 1440.0, mobil: 0, tukang: 2 };
+pub const PENUH: Mutu = Mutu {
+    nama: "penuh",
+    paruh: 0,
+    halus: 1.0,
+    jauh: 1.0,
+    rapat: 1.0,
+    hemat: false,
+    sudut: true,
+    peta: 2048,
+    luas: 2560.0 * 1440.0,
+    mobil: 0,
+    tukang: 2,
+};
 /// For a card that is built into the processor.
-pub const RINGAN: Mutu = Mutu { nama: "ringan", halus: 0.5, jauh: 0.7, rapat: 0.5, hemat: true, sudut: false, luas: 1280.0 * 720.0, mobil: 1, ..PENUH };
+pub const RINGAN: Mutu =
+    Mutu { nama: "ringan", halus: 0.5, jauh: 0.7, rapat: 0.5, hemat: true, sudut: false, luas: 1280.0 * 720.0, mobil: 1, ..PENUH };
 pub const PONSEL: Mutu = Mutu { nama: "ponsel", paruh: 1, peta: 1024, tukang: 1, luas: 1.0e6, halus: 0.35, ..RINGAN };
 
 impl Mutu {

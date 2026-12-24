@@ -98,11 +98,8 @@ fn cabin(p:vec3f,l:vec3f,e:f32)->f32{var a=-99.;var b=99.;let N=array<vec4f,6>(v
 fn carS(P:vec3f)->f32{var v=1.;for(var i=0;i<6;i++){if(!carWay(i,P)){continue;}let p=carP(i,P-F.carA[i].xyz);let l=carP(i,F.sun.xyz);let e=.0065*max(dot(vec3f(0.,0.,.65)-p,l),0.)+.002;if(isRig(i)){v*=1.-smoothstep(0.,e*6.,rigS(i,p,l,e));continue;}
   var q=chordR(p,l,vec3f(-.85,-2.29,.15),vec3f(.85,2.31,.92),e)+cabin(p,l,e);for(var k=0;k<4;k++){let s=select(-1.,1.,(k&1)==1);let y=select(-1.32,1.36,k>1);q+=chord(p,l,vec3f(s*.735-.085,y-.27,-.05),vec3f(s*.735+.085,y+.27,.55),e);}
   v*=1.-smoothstep(0.,e*7.,q);let t=(1.52-p.z)/l.z;let h=length((p.xy+l.xy*t-vec2f(0.,-.62))/vec2f(.262,1.24));let w=e*5.+.03;v*=1.-smoothstep(1.+w,1.-w,h)*step(0.,t)*min(1.,.05/e);}return v;}
-// how much of the sky a fallen body takes from the ground beneath it, ball by ball
 // the fallen rider's trunk as one round bar from hips to shoulders: under the hollow of the waist a sun this low would shine through, where cloth and flesh in truth close the gap
 fn bodS(P:vec3f)->f32{if(F.bod[0].w<=0.){return 1.;}let a=F.bod[0].xyz;let w=P-a;if(dot(w,w)>16.){return 1.;}let v=F.bod[1].xyz-a;let L=F.sun.xyz;let B=dot(L,v);let C=dot(v,v);let D=dot(L,w);let E=dot(v,w);let k=clamp((E-B*D)/max(C-B*B,1e-4),-.45,1.);let q=a+v*k-P;let t=dot(q,L);return mix(1.,smoothstep(.10,.15,length(q-L*t)),step(0.,t));}
-fn bodAO(P:vec3f,N:vec3f)->f32{if(F.bod[0].w<=0.){return 1.;}let q=P-F.bod[0].xyz;if(dot(q,q)>9.){return 1.;}var v=1.;for(var i=0;i<6;i++){let b=F.bod[i];let d=b.xyz-P;let l=dot(d,d)+1e-4;let r2=b.w*b.w;v*=1.-.92*sat(dot(N,d)/sqrt(l)*.75+.25)*min(r2*1.7/l,1.);}
- for(var i=0;i<8;i++){let b=F.bdy[i];let d=b.xyz-P;let l=dot(d,d)+1e-4;v*=1.-.86*sat(dot(N,d)/sqrt(l)*.75+.25)*min(b.w*b.w*1.7/l,1.);}return v;}
 // how much sun and sky the stones and cones on the road take from the ground
 fn looS(P:vec3f)->f32{let R=F.loo.w;if(R<=0.){return 1.;}let L=F.sun.xyz;let g=F.loo.xyz-P;let t0=dot(g,L);if(t0<-R||length(g-L*t0)>R){return 1.;}var v=1.;
  for(var i=0;i<12;i++){let b=F.lo[i];if(b.w==0.){break;}let w=b.xyz-P;if(b.w<0.){let t=dot(w.xy,L.xy)/dot(L.xy,L.xy);let h=(P.z+L.z*t-b.z)/.72+.5;let d=abs(w.x*L.y-w.y*L.x)/length(L.xy);let e=.006+max(t,0.)*.0055;let r=select(mix(.150,.028,h),.19,h<.045);v*=1.-(1.-smoothstep(r-e,r+e,d))*step(.02,t)*(1.-smoothstep(.98-e,1.+e,h));continue;}

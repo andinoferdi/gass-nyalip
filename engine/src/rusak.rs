@@ -216,7 +216,16 @@ impl Rusak {
         }
         // glass: the doors' when their side is struck, the tailgate's from behind, all of them when the roof comes down
         let atap = sst(0.4, 0.9, -n[2]);
-        let bingkai = [[0.0, u.kaca[0] - 0.35, 1.25], [-w, 0.3, 1.2], [w, 0.3, 1.2], [-w, -0.6, 1.2], [w, -0.6, 1.2], [0.0, -l + 0.15, 1.3], [-w, -1.45, 1.25], [w, -1.45, 1.25]];
+        let bingkai = [
+            [0.0, u.kaca[0] - 0.35, 1.25],
+            [-w, 0.3, 1.2],
+            [w, 0.3, 1.2],
+            [-w, -0.6, 1.2],
+            [w, -0.6, 1.2],
+            [0.0, -l + 0.15, 1.3],
+            [-w, -1.45, 1.25],
+            [w, -1.45, 1.25],
+        ];
         for (i, q) in bingkai.into_iter().enumerate() {
             let far = hypot(&sub(p, q));
             let k = match i {
@@ -325,7 +334,19 @@ impl Rusak {
                 let spin = [0, 1, 2].map(|_| (random() - 0.5) * 7.0);
                 let half = [0, 1, 2].map(|i| max(0.03, (hi[i] - lo[i]) / 2.0));
                 let ax = |i: usize| [m[i], m[i + 1], m[i + 2]];
-                self.benda.push(Benda { b, c, half, x: xp(&m, c), r: ax(0), f: ax(4), u: ax(8), v: add(mul(kini(c), 0.94), mul(out, k)), w: add(w, spin), s, diam: 0.0 });
+                self.benda.push(Benda {
+                    b,
+                    c,
+                    half,
+                    x: xp(&m, c),
+                    r: ax(0),
+                    f: ax(4),
+                    u: ax(8),
+                    v: add(mul(kini(c), 0.94), mul(out, k)),
+                    w: add(w, spin),
+                    s,
+                    diam: 0.0,
+                });
             }
         }
         for q in &mut self.benda {
@@ -358,13 +379,19 @@ impl Benda {
         self.v[2] -= 9.81 * h;
         let e = self.half;
         let roda = (B::FL..=B::RR).contains(&self.b);
-        let i = [e[1] * e[1] + e[2] * e[2], e[0] * e[0] + e[2] * e[2], e[0] * e[0] + e[1] * e[1]].map(|q| max(0.004, q / if roda { 2.4 } else { 3.0 }));
+        let i =
+            [e[1] * e[1] + e[2] * e[2], e[0] * e[0] + e[2] * e[2], e[0] * e[0] + e[1] * e[1]].map(|q| max(0.004, q / if roda { 2.4 } else { 3.0 }));
         let putar = |s: &Benda, t: V3| {
             let a = [dot(t, s.r) / i[0], dot(t, s.f) / i[1], dot(t, s.u) / i[2]];
             [0, 1, 2].map(|k| s.r[k] * a[0] + s.f[k] * a[1] + s.u[k] * a[2])
         };
         let sudut: Vec<V3> = if roda {
-            (0..16).map(|k| { let a = (k / 2) as f64 * PI / 4.0; [if k % 2 == 0 { -e[0] } else { e[0] } * 0.8, cos(a) * e[1], sin(a) * e[2]] }).collect()
+            (0..16)
+                .map(|k| {
+                    let a = (k / 2) as f64 * PI / 4.0;
+                    [if k % 2 == 0 { -e[0] } else { e[0] } * 0.8, cos(a) * e[1], sin(a) * e[2]]
+                })
+                .collect()
         } else {
             (0..8).map(|k| [0, 1, 2].map(|j| if k >> j & 1 == 1 { e[j] } else { -e[j] })).collect()
         };

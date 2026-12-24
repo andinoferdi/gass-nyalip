@@ -8,8 +8,8 @@ use crate::loose::Lepas;
 use crate::math::*;
 use crate::mobil::{MPV, Ukuran};
 use crate::pengemudi::{Lihat, pulang};
-use crate::rusak::{Rusak, remuk};
 use crate::rocks::{Batu, Cones, Ketuk, Rocks, Tempat, dice, rock_site};
+use crate::rusak::{Rusak, remuk};
 use crate::saingan::Mate;
 use crate::tepi::{Tepi, batas};
 use crate::tumble::{Awal, Batang, Tumble};
@@ -346,7 +346,11 @@ impl Traffic {
                     jenis: q.jenis,
                     spin: ((q.s * q.dir) / a.roda[2]) % (2.0 * PI),
                     // two wheels lean as far as the bend asks
-                    lean: if a.roda[3] != 0.0 { 0.0 } else { mix(atan((q.v * q.v * p.k * q.dir) / G), 1.42 * nz(sign(q.r * q.dir), 1.0), sq(q.roboh)) },
+                    lean: if a.roda[3] != 0.0 {
+                        0.0
+                    } else {
+                        mix(atan((q.v * q.v * p.k * q.dir) / G), 1.42 * nz(sign(q.r * q.dir), 1.0), sq(q.roboh))
+                    },
                     s: q.s,
                     p: place(path, q.s, q.u, tanah(q.s, q.u)),
                     h: p.h + q.psi + if q.dir < 0.0 { PI } else { 0.0 } - if q.parked { 0.05 } else { 0.0 },
@@ -1385,14 +1389,27 @@ impl Ride {
         self.crash = 1e-3;
         self.hit = 1.0;
         let root = self.root();
-        let lie: Vec<Batang> = self.rocks.view(&self.path).iter().filter(|q| q.r > 0.12).map(|q| [q.p[0], q.p[1], q.r * 0.85, q.p[2] + q.r * 0.75, q.r]).collect();
+        let lie: Vec<Batang> =
+            self.rocks.view(&self.path).iter().filter(|q| q.r > 0.12).map(|q| [q.p[0], q.p[1], q.r * 0.85, q.p[2] + q.r * 0.75, q.r]).collect();
         let things = match &self.tepi {
             Some(t) if lie.is_empty() => t.things.clone(),
             Some(t) => Rc::new([&t.things[..], &lie].concat()),
             None => Rc::new(lie),
         };
         let pukul = if rock.is_some() { hypot(&v) } else { self.penyok.last().filter(|_| !apa.is_empty()).map_or(0.0, |q| q.k) };
-        let awal = Awal { s: self.s, u: self.u, v, putar: -self.b.r, guling: self.feel.lean(), rock: rock.as_ref().map(|q| q.u), kena: self.penyok.last().filter(|_| matches!(apa, "mobil" | "supri" | "tepi")).copied(), lama: if matches!(apa, "mobil" | "supri" | "tepi") { self.lama } else { v }, rusak: std::mem::replace(&mut self.rusak, Rusak::baru(self.ukuran)), tepi: self.tepi.clone(), setir: clamp(self.b.delta * 2.6, -1.25, 1.25) };
+        let awal = Awal {
+            s: self.s,
+            u: self.u,
+            v,
+            putar: -self.b.r,
+            guling: self.feel.lean(),
+            rock: rock.as_ref().map(|q| q.u),
+            kena: self.penyok.last().filter(|_| matches!(apa, "mobil" | "supri" | "tepi")).copied(),
+            lama: if matches!(apa, "mobil" | "supri" | "tepi") { self.lama } else { v },
+            rusak: std::mem::replace(&mut self.rusak, Rusak::baru(self.ukuran)),
+            tepi: self.tepi.clone(),
+            setir: clamp(self.b.delta * 2.6, -1.25, 1.25),
+        };
         let sim = Tumble::new(&root, self.path.clone(), self.ukuran, awal, things, None);
         self.fall = Some(Box::new(Fall {
             apa: if apa == "tiang" { "tepi" } else { apa },

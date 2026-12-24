@@ -3,9 +3,9 @@
 use crate::game::{Kejadian, Lawan, Mobil, Ride};
 use crate::math::*;
 use crate::mobil::{HATCH, MPV};
-use crate::rusak::Rusak;
 use crate::pengemudi::{Gaya, Halang, Lihat, kemudikan, pulang};
 use crate::rocks::{Cones, Rocks};
+use crate::rusak::Rusak;
 use crate::world::{Path, run};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -144,7 +144,8 @@ impl Mate {
             let even = need(&g.path, run().start[0] + AHEAD, goal, 1e4)[0] * (Z.len() - 1) as f64;
             let i = (even as usize).min(Z.len() - 2);
             let l = left(&g.path, to);
-            let lead = mix(LEAD[0], LEAD[1], sst(k.tight[0], k.tight[1], goal)) * sst(k.rise[0], k.rise[1], to) * (1.0 - sst(k.tire[0], k.tire[1], to));
+            let lead =
+                mix(LEAD[0], LEAD[1], sst(k.tight[0], k.tight[1], goal)) * sst(k.rise[0], k.rise[1], to) * (1.0 - sst(k.tire[0], k.tire[1], to));
             let [z, over] = need(&g.path, r.s, max(goal - mix(l[i], l[i + 1], even - i as f64) - lead - g.time, 0.3), to);
             // left behind he goes after whoever passed him at once
             let chase = if crash { 0.0 } else { sst(2.0, 42.0, -d) };

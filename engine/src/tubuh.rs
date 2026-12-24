@@ -205,15 +205,34 @@ impl Tubuh {
         let mut batang = vec![(HL, HR, 1.0), (SL, SR, 1.0), (N, SL, 1.0), (N, SR, 1.0), (N, D, 1.0), (N, HL, 0.10), (N, HR, 0.10)];
         let mut jarak = vec![(K, K + 1, 0.13), (A, A + 1, 0.11), (W, W + 1, 0.09), (E, E + 1, 0.28), (B, B + 1, 0.09)];
         for k in 0..2 {
-            batang.extend([(SL + k, E + k, 1.0), (E + k, W + k, 1.0), (W + k, T + k, 1.0), (HL + k, K + k, 1.0), (K + k, A + k, 1.0), (A + k, B + k, 1.0)]);
+            batang.extend([
+                (SL + k, E + k, 1.0),
+                (E + k, W + k, 1.0),
+                (W + k, T + k, 1.0),
+                (HL + k, K + k, 1.0),
+                (K + k, A + k, 1.0),
+                (A + k, B + k, 1.0),
+            ]);
             batang.extend([(HL + k, SL, 0.08), (HL + k, SR, 0.08), (E + k, T + k, 0.12), (K + k, B + k, 0.15)]);
-            jarak.extend([(SL + k, W + k, 0.20), (HL + k, A + k, 0.24), (SL + k, K + k, 0.20), (D, HL + k, 0.42), (D, K + k, 0.20), (D, W + k, 0.15)]);
+            jarak.extend([
+                (SL + k, W + k, 0.20),
+                (HL + k, A + k, 0.24),
+                (SL + k, K + k, 0.20),
+                (D, HL + k, 0.42),
+                (D, K + k, 0.20),
+                (D, W + k, 0.15),
+            ]);
         }
         Tubuh {
             u,
             x: q.map(|p| xp(car, p)),
             v: [v; TITIK],
-            niat: [[see(&p, HL, K), see(&p, K, A)], [see(&p, HR, K + 1), see(&p, K + 1, A + 1)], [see(&d, SL, E), see(&d, E, W)], [see(&d, SR, E + 1), see(&d, E + 1, W + 1)]],
+            niat: [
+                [see(&p, HL, K), see(&p, K, A)],
+                [see(&p, HR, K + 1), see(&p, K + 1, A + 1)],
+                [see(&d, SL, E), see(&d, E, W)],
+                [see(&d, SR, E + 1), see(&d, E + 1, W + 1)],
+            ],
             kepala: see(&d, N, D),
             batang: batang.into_iter().map(|(a, b, k)| (a, b, panjang(a, b), k)).collect(),
             jarak,

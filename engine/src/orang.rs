@@ -158,10 +158,8 @@ pub fn pose(u: &Ukuran, mata: V3, g: &Gaya, jatuh: Option<(&[V3; TITIK], f64)>) 
         };
     }
     let l = diam[N];
-    let toleh = mm(
-        &about(l, [0.0, 0.0, 1.0], -g.toleh * f),
-        &mm(&about(l, [0.0, 1.0, 0.0], -g.teleng * f), &about(l, [1.0, 0.0, 0.0], -g.angguk * f)),
-    );
+    let toleh =
+        mm(&about(l, [0.0, 0.0, 1.0], -g.toleh * f), &mm(&about(l, [0.0, 1.0, 0.0], -g.teleng * f), &about(l, [1.0, 0.0, 0.0], -g.angguk * f)));
     m[KEPALA] = mm(&m[KEPALA], &toleh);
     m[KELOPAK] = mm(&m[KEPALA], &about(mata, [1.0, 0.0, 0.0], -0.62 * clamp(g.pejam, 0.0, 1.0)));
     m[KURSI] = ID;

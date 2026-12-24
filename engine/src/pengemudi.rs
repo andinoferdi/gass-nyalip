@@ -45,7 +45,9 @@ impl Garis {
             }
         }
         let raw: Vec<f64> = (0..n).map(|i| if i == 0 || i + 1 == n { road[i] } else { road[i] + (u[i + 1] - 2.0 * u[i] + u[i - 1]) * hh }).collect();
-        let k = (0..n).map(|i| if i < 2 || i + 2 >= n { raw[i] } else { (raw[i - 2] + 2.0 * raw[i - 1] + 3.0 * raw[i] + 2.0 * raw[i + 1] + raw[i + 2]) / 9.0 }).collect();
+        let k = (0..n)
+            .map(|i| if i < 2 || i + 2 >= n { raw[i] } else { (raw[i - 2] + 2.0 * raw[i - 1] + 3.0 * raw[i] + 2.0 * raw[i + 1] + raw[i + 2]) / 9.0 })
+            .collect();
         Garis { u, k }
     }
     fn at(l: &[f64], s: f64) -> f64 {
@@ -111,9 +113,7 @@ fn rencana(r: &Ride, see: &Lihat, g: &Gaya, line: f64) -> [f64; 2] {
         hi = min(hi, w[1] - half - 0.1);
         shut = u < lo - 0.15 || u > hi + 0.15;
     }
-    let cars = || {
-        see.list.iter().map(|q| Halang { s: q.s, u: q.u, v: q.laju_jalan(), w: q.w, l: q.l }).chain(see.lain)
-    };
+    let cars = || see.list.iter().map(|q| Halang { s: q.s, u: q.u, v: q.laju_jalan(), w: q.w, l: q.l }).chain(see.lain);
     let prev = r.mau.get();
     let mut best = (f64::MAX, line);
     for i in -1..12 {

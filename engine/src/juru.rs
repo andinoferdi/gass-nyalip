@@ -261,11 +261,7 @@ impl Bayang {
     }
     fn at(&self, sun: V3, path: &Path, s: f64) -> M16 {
         let c = self.tengah(path, s);
-        if self.wide {
-            ortho(snap(sun, c, WH, WV), sun, WH, 150.0, 170.0, WV)
-        } else {
-            ortho(snap(sun, c, NH, NV), sun, NH, 45.0, 45.0, NV)
-        }
+        if self.wide { ortho(snap(sun, c, WH, WV), sun, WH, 150.0, 170.0, WV) } else { ortho(snap(sun, c, NH, NV), sun, NH, 45.0, 45.0, NV) }
     }
     /// Where in the map in use that middle lies now, the ride having gone on since it was drawn. The shade fades out round this point: it glides, while the map itself is swapped for the next one every few metres.
     pub fn geser(&self, path: &Path, s: f64) -> V2 {

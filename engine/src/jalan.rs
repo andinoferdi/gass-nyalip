@@ -917,7 +917,12 @@ impl Main {
             if self.own.rem > 0.5 || self.own.tangan > 0.5 {
                 self.braked = true;
             } else if self.past(run().tips[1]) {
-                self.pop(if f { "Rem di kanan" } else { "Tahan panah bawah" }, if f { "gas jalan sendiri" } else { "untuk mengerem, spasi untuk rem tangan" }, 1600.0, 0.0);
+                self.pop(
+                    if f { "Rem di kanan" } else { "Tahan panah bawah" },
+                    if f { "gas jalan sendiri" } else { "untuk mengerem, spasi untuk rem tangan" },
+                    1600.0,
+                    0.0,
+                );
             }
         }
         // sharp bends, until they are round them, and too fast for them

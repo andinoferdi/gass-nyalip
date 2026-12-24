@@ -14,7 +14,14 @@ fn gap(u: &Ukuran, m: &[M4; TULANG]) -> f64 {
     let p = duduk(u, 0.0);
     let mut worst = 0.0f64;
     for k in 0..2 {
-        for (a, b, j) in [(DADA, LENGAN + k, SL + k), (LENGAN + k, HASTA + k, E + k), (HASTA + k, TANGAN + k, W + k), (PINGGUL, PAHA + k, HL + k), (PAHA + k, BETIS + k, K + k), (BETIS + k, KAKI + k, A + k)] {
+        for (a, b, j) in [
+            (DADA, LENGAN + k, SL + k),
+            (LENGAN + k, HASTA + k, E + k),
+            (HASTA + k, TANGAN + k, W + k),
+            (PINGGUL, PAHA + k, HL + k),
+            (PAHA + k, BETIS + k, K + k),
+            (BETIS + k, KAKI + k, A + k),
+        ] {
             // the shoulder rides on the chest and gives a little
             let give = if a == DADA { 0.07 } else { 0.0 };
             worst = max(worst, apart(xp(&m[a], p[j]), xp(&m[b], p[j])) - give);
@@ -59,7 +66,18 @@ fn a_crash_takes_over_from_where_he_was() {
         let p = duduk(u, 0.0);
         let before = pose(u, MATA, &gaya, None);
         let after = pose(u, MATA, &gaya, Some((&q, 0.0)));
-        for (b, j) in [(DADA, N), (KEPALA, D), (LENGAN, E), (LENGAN + 1, E + 1), (HASTA, W), (HASTA + 1, W + 1), (TANGAN, T), (TANGAN + 1, T + 1), (KAKI, B), (KAKI + 1, B + 1)] {
+        for (b, j) in [
+            (DADA, N),
+            (KEPALA, D),
+            (LENGAN, E),
+            (LENGAN + 1, E + 1),
+            (HASTA, W),
+            (HASTA + 1, W + 1),
+            (TANGAN, T),
+            (TANGAN + 1, T + 1),
+            (KAKI, B),
+            (KAKI + 1, B + 1),
+        ] {
             let far = apart(xp(&before[b], p[j]), xp(&after[b], p[j]));
             assert!(far < 0.02, "bone {b} jumps {:.0} mm", far * 1000.0);
         }

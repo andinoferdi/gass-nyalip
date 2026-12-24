@@ -11,7 +11,10 @@ use crate::world::run;
 #[test]
 fn every_sound_is_there_and_none_is_left_over() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../public/drive");
-    let mut ada: Vec<String> = std::fs::read_dir(dir).unwrap().filter_map(|f| f.unwrap().file_name().into_string().unwrap().strip_suffix(".mp3").map(String::from)).collect();
+    let mut ada: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|f| f.unwrap().file_name().into_string().unwrap().strip_suffix(".mp3").map(String::from))
+        .collect();
     let mut perlu: Vec<String> = BERKAS.iter().map(|b| b.0.into()).collect();
     ada.sort();
     perlu.sort();
@@ -106,7 +109,9 @@ fn a_crash_is_a_few_blows_and_not_a_rattle() {
             assert!(l.iter().any(|q| q.1.apa == Apa::Kaca) && l.iter().any(|q| q.1.apa == Apa::Orang) && l.iter().any(|q| q.1.apa == Apa::Lepas));
         }
         // all that was struck has been taken
-        assert!(g.fall.as_ref().and_then(|f| f.sim.as_ref()).is_none_or(|s| s.blows.is_empty() && s.tubuh.ketuk.is_empty() && s.rusak.lepas.is_empty()));
+        assert!(
+            g.fall.as_ref().and_then(|f| f.sim.as_ref()).is_none_or(|s| s.blows.is_empty() && s.tubuh.ketuk.is_empty() && s.rusak.lepas.is_empty())
+        );
     }
 }
 #[test]

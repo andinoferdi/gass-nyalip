@@ -257,7 +257,8 @@ impl Badan {
             let stop = if f { k.rem_depan } else { 1.0 - k.rem_depan } / 2.0;
             let still = clamp(wl / 0.6, -1.0, 1.0);
             let coast = 0.9 * (1.0 - self.gas) * sst(1.0, 6.0, v);
-            let want = push * share * if f { 1.0 } else { 1.0 - self.kunci } - still * (self.rem * k.rem * stop + coast * share + (k.seret + alas.seret[i]) / 4.0);
+            let want = push * share * if f { 1.0 } else { 1.0 - self.kunci }
+                - still * (self.rem * k.rem * stop + coast * share + (k.seret + alas.seret[i]) / 4.0);
             // the brakes let go a little before the tyres do, and so does the engine: something is always left for turning
             let fl = clamp(want, -most * mix(0.93, 0.74, min(1.0, self.st.abs() * 1.4)), most * 0.88);
             let slip = atan2(wt, max(wl.abs(), 3.0));

@@ -59,7 +59,13 @@ fn a_key_turns_it_at_once_at_every_speed_and_it_does_not_spin() {
                 out = max(out, b.miring().abs());
                 Pedal { steer: 1.0, gas: 0.6, ..Pedal::default() }
             });
-            println!("{nama} {kmh} km/h: 6 m/s2 after {react:.2} s, most {:.2} g, slides {:.1} deg, {:.1} m aside, turned {:.0} deg", most / G, out.to_degrees(), o[0], o[2].to_degrees());
+            println!(
+                "{nama} {kmh} km/h: 6 m/s2 after {react:.2} s, most {:.2} g, slides {:.1} deg, {:.1} m aside, turned {:.0} deg",
+                most / G,
+                out.to_degrees(),
+                o[0],
+                o[2].to_degrees()
+            );
             assert!(react < 0.32, "{nama} at {kmh} km/h answers after {react:.2} s");
             assert!(out < 0.2, "{nama} at {kmh} km/h slides {:.0} degrees", out.to_degrees());
             if kmh >= 60.0 {

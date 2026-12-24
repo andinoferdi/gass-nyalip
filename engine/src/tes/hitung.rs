@@ -12,9 +12,7 @@ fn table() {
     let (wb, pb) = (h.WB.concat(), h.PB.concat());
     let f = |b: &[u8], o: usize| f32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as f64;
     let mut m: HashMap<String, (usize, usize, f64)> = HashMap::new();
-    let rad = |b: &[u8], off: usize, n: usize, st: usize| {
-        (0..n).map(|i| hypot(&[0, 1, 2].map(|k| f(b, off + i * st + k * 4)))).fold(0.0, f64::max)
-    };
+    let rad = |b: &[u8], off: usize, n: usize, st: usize| (0..n).map(|i| hypot(&[0, 1, 2].map(|k| f(b, off + i * st + k * 4)))).fold(0.0, f64::max);
     let mut parts = vec![];
     std::thread::scope(|s| {
         let l: Vec<_> = (0..4).map(|p| s.spawn(move || models(p, |_| {}))).collect();
@@ -39,7 +37,10 @@ fn table() {
         let r = m.get(k).map_or(0.0, |q| q.2);
         let size: f64 = (0..q.n).map(|i| f(&wb, q.off + i * 28 + 12)).sum::<f64>() / q.n.max(1) as f64;
         let s = sifat.get(k).map(|s| format!("{:?} {}", s.lod, s.jauh)).unwrap_or_default();
-        rows.push((q.n as f64 * t.last().copied().unwrap_or(0) as f64, format!("{k:10} n {:6} all {:5} tris {t:?} r {r:.2} size {size:.2} {s}", q.n, q.all)));
+        rows.push((
+            q.n as f64 * t.last().copied().unwrap_or(0) as f64,
+            format!("{k:10} n {:6} all {:5} tris {t:?} r {r:.2} size {size:.2} {s}", q.n, q.all),
+        ));
     }
     rows.sort_by(|a, b| b.0.total_cmp(&a.0));
     for (c, r) in rows {
