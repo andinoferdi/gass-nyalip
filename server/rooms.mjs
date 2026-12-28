@@ -4,7 +4,8 @@ import { WebSocket, WebSocketServer } from "ws";
 import { initSync, RoomRace } from "../src/engine/pkg/mesin.js";
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const code = () => Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join("");
+export const newRoomCode = () => Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join("");
+export const missingRoom = "Kode ruang nggak ditemukan. Cek lagi, ya.";
 const neutral = [128, 0, 0, 0];
 const limit = 10 * 60 * 60;
 const send = (ws, data) => {
@@ -136,33 +137,27 @@ class Room {
   }
 }
 
-export function attachRooms(server) {
-  initSync({ module: readFileSync(new URL("../src/engine/pkg/mesin_bg.wasm", import.meta.url)) });
-  const rooms = new Map();
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 256 });
-  server.on("upgrade", (req, socket, head) => {
-    if (req.url !== "/race") return;
-    sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit("connection", ws));
-  });
+export const maxPayload = 256;
+
+export function watchSocket(ws, connected) {
+  let alive = true;
   const heartbeat = setInterval(() => {
-    for (const ws of sockets.clients) {
-      if (!ws.alive || (!ws.room && performance.now() - ws.connectedAt > 12000)) ws.terminate();
-      else {
-        ws.alive = false;
-        ws.ping();
-      }
-    }
+    if (!alive || !connected()) return ws.terminate();
+    alive = false;
+    ws.ping();
   }, 20000);
   heartbeat.unref();
-  server.on("close", () => {
-    clearInterval(heartbeat);
-    sockets.close();
-  });
-  sockets.on("connection", (ws) => {
-    ws.connectedAt = performance.now();
-    ws.alive = true;
-    ws.on("pong", () => { ws.alive = true; });
-    ws.on("error", () => ws.terminate());
+  ws.on("pong", () => { alive = true; });
+  ws.on("error", () => ws.terminate());
+  ws.on("close", () => clearInterval(heartbeat));
+}
+
+// One registry per server or warm function instance, shared across upgrades.
+export function createRoomHandler() {
+  initSync({ module: readFileSync(new URL("../src/engine/pkg/mesin_bg.wasm", import.meta.url)) });
+  const rooms = new Map();
+  return (ws, assignedCode = "") => {
+    watchSocket(ws, () => ws.room);
     ws.on("close", () => {
       const room = ws.room;
       if (!room) return;
@@ -197,18 +192,31 @@ export function attachRooms(server) {
         ws.close();
       };
       if (msg?.type === "create") {
-        let id = code();
-        while (rooms.has(id)) id = code();
+        // A routed connection must stay on its affinity key, even on collision.
+        if (assignedCode && rooms.has(assignedCode)) return fail("Kode ruang sudah dipakai. Coba buat ruang lagi.");
+        let id = assignedCode || newRoomCode();
+        while (rooms.has(id)) id = newRoomCode();
         rooms.set(id, new Room(id));
         rooms.get(id).join(ws);
       } else if (msg?.type === "join") {
-        const room = typeof msg.code === "string" && rooms.get(msg.code.trim().toUpperCase());
-        if (!room) return fail("Kode ruang nggak ditemukan. Cek lagi, ya.");
+        const id = typeof msg.code === "string" && msg.code.trim().toUpperCase();
+        const room = rooms.get(id);
+        if (!room || (assignedCode && id !== assignedCode)) return fail(missingRoom);
         if (room.players.size >= 3) return fail("Ruang penuh. Maksimal 3 pemain.");
         if (room.phase !== "lobby") return fail("Balapan sudah mulai. Tunggu putaran berikutnya.");
         room.join(ws);
       } else ws.close(1008);
     });
+  };
+}
+
+export function attachRooms(server) {
+  const sockets = new WebSocketServer({ noServer: true, maxPayload });
+  sockets.on("connection", createRoomHandler());
+  server.on("upgrade", (req, socket, head) => {
+    if (req.url !== "/race") return;
+    sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit("connection", ws));
   });
+  server.on("close", () => sockets.close());
   return sockets;
 }
