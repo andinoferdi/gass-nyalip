@@ -311,7 +311,7 @@ pub fn coast() -> Run {
 // ---------- the run in use
 thread_local! {
     static RUN: Cell<Option<&'static Run>> = const { Cell::new(None) };
-    static TANAH: OnceCell<&'static Tanah> = const { OnceCell::new() };
+    static TANAH: [OnceCell<&'static Tanah>; 2] = const { [OnceCell::new(), OnceCell::new()] };
 }
 /// The run that is being ridden.
 pub fn run() -> &'static Run {
@@ -334,7 +334,7 @@ struct Tanah {
 }
 fn tanah() -> &'static Tanah {
     TANAH.with(|t| {
-        *t.get_or_init(|| {
+        *t[synced_math() as usize].get_or_init(|| {
             let c = coast();
             let mut bins = [vec![vec![]; 400], vec![vec![]; 400]];
             let mut enter = |s: f64, side: f64, w: f64, half: f64| {

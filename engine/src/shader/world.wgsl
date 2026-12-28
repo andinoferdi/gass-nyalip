@@ -110,7 +110,7 @@ fn prop(o:VO,ff:bool,plant:bool)->FO{let V=normalize(F.cam.xyz-o.w);let L=F.sun.
  let nl=dot(N,L);let sh=shadowW(o.w,G,noiseT(o.p.xy),6,o.sd.y)*shadowR(o.w,G,o.p.xy).x;let nv=clamp(dot(N,V),.03,1.);let rg=select(select(.82,.62,ly==5),.7,plant);let f0=vec3f(.035);
  let op=clamp(lum3(o.l.rgb)/up0(),.30,1.25);let cav=.55+.45*tn.z*sat(lum3(tx)*4.+.35);
  // a stone that rolls over the road takes the light traced there, as the riders do
- var en=env(N,0);if(ly<4){en=calm(en,.35);}let am=select(alb*en*op*cav*(1.+.45*(1.-sh))*mix(vec3f(1.),vec3f(1.16,1.,.82),(1.-sh)*.8),alb*calm(soft(0u,o.w,N),.45)*cav*mix(.22,1.35,smoothstep(-.85,.25,N.z)),lo);// a low sun just grazes the flat top of a small stone: lit in full it would shine out of shaded ground like a disc in the air
+ var en=env(N,0);if(ly<4){en=calm(en,.35);}let am=select(alb*en*op*cav*(1.+.45*(1.-sh))*mix(vec3f(1.),vec3f(1.16,1.,.82),(1.-sh)*.8),alb*calm(soft(u32(F.who.w),o.w,N),.45)*cav*mix(.22,1.35,smoothstep(-.85,.25,N.z)),lo);// a low sun just grazes the flat top of a small stone: lit in full it would shine out of shaded ground like a disc in the air
  let flat_=select(smoothstep(.55,.85,G.z)*step(o.sd.z,.9),0.,plant||lo);var c=(alb/PI*sat(nl)*(1.-.55*flat_)+sunSpec(N,V,L,rg,f0)*(1.-.85*flat_))*E*sh+am;if(plant){c+=alb*vec3f(1.1,1.2,.6)/PI*E*sat(-nl)*.6*sh;}
  c+=envR(reflect(-V,N),rg)*envB(f0,rg,nv)*op*cav*.8;var fo:FO;fo.v=vel(o,1.,shr(am,c));fo.c=vec4f(fog(c,o.w),1.);return fo;}
 // space broken into blocks: xyz how the nearest block's face leans, w how far its edge is
@@ -505,7 +505,7 @@ fn bahan(k:i32,o:VO,w_:vec3f,N0:vec3f,dx:vec2f,dy:vec2f)->Bahan{
  var sh=0.;if(dot(N,L)>0.||max(m.tr.r,max(m.tr.g,m.tr.b))>0.){sh=shadowW(o.w,N0,noiseT(o.p.xy),6,1.)*shadowR(o.w,N0,o.p.xy).x;if(rig&&bahan_){sh*=smoothstep(.10,.42,ao);}}
  let nv=clamp(dot(N,V),.02,1.);// sunny ground all round throws warm light on the side of a post that lies in its own shade
  // what drives carries the light of the place it is at with it, as the family cars do
- var en=env(N,0)*.8;if(rig){en=soft(ci+2u,o.w,N);}
+ var en=env(N,0)*.8;if(rig){en=soft(ci+3u,o.w,N);}
  let am=m.alb*(en*glow*mix(vec3f(1.,.86,.70)*ao,vec3f(1.),ao)+wd*vec3f(1.25,1.,.66)*up0()*1.35*sat(.6-.5*N.z)*clamp(lum3(o.l.rgb)/up0(),.15,1.))+em;var c=(m.alb/PI*E*sat(dot(N,L))+m.tr/PI*E*sat(-dot(N,L))+sunSpec(N,V,L,m.rough,m.f0)*E)*sh+am+envR(reflect(-V,N),m.rough)*envB(m.f0,m.rough,nv)*.8*(.25+.75*ao);
  if(kd==60||kd==38){
    let gloss=select(.043,.085,kd==38);
@@ -626,7 +626,7 @@ fn hollow(p:vec2f)->vec3f{let D=.046*F.hurt.z;let q=p-F.hurt.xy+(vec2f(vn2(p*4.3
  let so=mix(.004,.030,smoothstep(-.12,.16,q.x*.8-q.y*.6));let f=vec2f(dot(q,vec2f(.86,.51)),dot(q,vec2f(-.51,.86))+.03);let r=smoothstep(-.005,.005,f.y)*2.-1.;
  return vec3f(g/k*smoothstep(0.,so,D-m)-vec2f(-.51,.86)*r*exp(-abs(f.y)*24.)*smoothstep(.16,.26,f.x)*smoothstep(.62,.30,f.x)*F.hurt.z*.075,max(D-m,0.));}
 @fragment fn fsCar(o:CV,@builtin(front_facing) ff_:bool)->FO{let r=o.r;let ax=abs(r.x);var rn=normalize(o.rn);let kd=i32(o.k.x+.5);let ff=ff_;let ci=i32(o.k.y+.5);let yw=select(-1.32,1.36,r.y>0.);let wd=length(vec2f(r.y-yw,r.z-.318));
- let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;var N=normalize(o.n);if(!ff){N=-N;}let e=distance(F.cam.xyz,o.w)*F.cR.w+.0004;near_(F.prb[ci*12+26].w,.5);if(kd==0&&ax>.50&&r.z<.72&&wd<.366&&ff){discard;} // the far side stays whole seen from within, or one looks through both wheel arches at the road beyond
+ let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;var N=normalize(o.n);if(!ff){N=-N;}let e=distance(F.cam.xyz,o.w)*F.cR.w+.0004;near_(F.prb[ci*12+38].w,.5);if(kd==0&&ax>.50&&r.z<.72&&wd<.366&&ff){discard;} // the far side stays whole seen from within, or one looks through both wheel arches at the road beyond
  let stp=step(1.5,F.carC[ci].r);var alb=F.carC[ci].rgb-vec3f(2.*stp,0.,0.);var rg=.40;var film=0.;var f0=vec3f(.04);var coat=1.;var emi=vec3f(0.);var occ=mix(.62,1.,smoothstep(.10,.80,r.z));var flat_=vec4f(0.);var thru=vec3f(0.);var gl=0.;
  if(kd==0){let side=smoothstep(.45,.65,abs(rn.x));let spl=smoothstep(.80,.25,wd)*step(r.y,yw+.1)+smoothstep(.55,.20,abs(r.z-.36))*.4;let dn=fb2(r.yz*vec2f(2.2,8.)+vec2f(r.x,f32(ci)*7.));alb*=.78;let dirt=sat(smoothstep(.80,.22,r.z)*(.25+.95*dn)*.85+spl*side*(.35+.6*fb2(r.yz*vec2f(6.,17.)+3.))*.55+.16*fb2(r.yx*5.)*(1.-side)+.10*vn2(r.yz*90.)*side);alb=mix(alb,vec3f(.27,.215,.150),dirt*.52);rg=mix(.38,.78,sat(dirt));coat=1.-.8*sat(dirt);
   var k=max(max(ln(r.y-.72,.0032,e),ln(r.y+.44,.0032,e)),ln(r.y+1.16,.0032,e))*side*step(.30,r.z);k=max(k,ln(r.z-.305,.0030,e)*side*step(.41,wd)*step(abs(r.y),2.12));k=max(k,ln(r.y-1.13,.0032,e)*step(.6,rn.z));
@@ -721,7 +721,7 @@ fn hollow(p:vec2f)->vec3f{let D=.046*F.hurt.z;let q=p-F.hurt.xy+(vec2f(vn2(p*4.3
  let away=1.+.95*smoothstep(.25,.75,abs(rn.y))*smoothstep(.1,-.5,dot(N,L))*(1.-gl);
  let nl=dot(N,L);let nv=clamp(dot(N,V),.02,1.);var sh=shadowW(o.w,N,noiseT(o.p.xy),4,1.);if(kd==1||(kd==3&&r.z<.5)||(!ff&&kd==0)){let l=carP(ci,L);let t=(.86*sign(l.x)-r.x)/(l.x+1e-5*sign(l.x));let h=r+l*t;sh*=max(1.-smoothstep(.340,.366,length(h.yz-vec2f(yw,.318))),1.-smoothstep(.24,.30,h.z));} // what lies inside an arch sees the sun only through its opening or under the sill
  var R=reflect(-V,N);if(flat_.w>0.){R=normalize(R+flat_.xyz*max(.06-dot(R,flat_.xyz),0.)*flat_.w);} // a dent mirrors the metal round it and the sky, never the road below
- let dl_=carP(ci,R);let mR=vec3f(dl_.xy,dl_.z);var c=(alb/PI*sat(nl)+sunSpec(N,V,L,rg,f0))*E*sh+away*alb*soft(u32(ci)+2u,o.w,N)*occ+mix(mirror(ci,r,mR,R,rg),envR(R,rg),smoothstep(.3,.6,rg))*envB(f0,rg,nv)*occ*away+thru*gl;c+=film*gl*vec3f(.34,.29,.22)*E*.35*pow(sat(dot(-V,L)),3.)*sh;
+ let dl_=carP(ci,R);let mR=vec3f(dl_.xy,dl_.z);var c=(alb/PI*sat(nl)+sunSpec(N,V,L,rg,f0))*E*sh+away*alb*soft(u32(ci)+3u,o.w,N)*occ+mix(mirror(ci,r,mR,R,rg),envR(R,rg),smoothstep(.3,.6,rg))*envB(f0,rg,nv)*occ*away+thru*gl;c+=film*gl*vec3f(.34,.29,.22)*E*.35*pow(sat(dot(-V,L)),3.)*sh;
  if(gl>.5&&rn.y>.18){ // the windscreen leans back and mirrors what is overhead: evening sky, and the crowns of the trees he drives under
   let q=F.carA[ci].xy+r.xy+dl_.xy*(5.5/max(dl_.z,.25));let br=smoothstep(.50,.57,fb2(q*.42+3.)+.34*(fb2(q*2.3)-.5));let up=env(vec3f(0.,0.,1.),0);let sk_=envR(R,.05)*(.75+.7*smoothstep(.35,.75,fb2(q*.16+40.)));let f=.13+.87*pow(1.-nv,5.);c=c*(1.-f)+mix(sk_,vec3f(.050,.052,.030)*up,br*.85)*f+sunSpec(N,V,L,.12,vec3f(.04))*E*sh;}
  else if(coat>0.){// haze and clear coat take the colour out of what the paint mirrors, glass keeps it

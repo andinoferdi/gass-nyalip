@@ -1,9 +1,16 @@
 //! What stands beside the road and stops a car: trunks and poles, vehicles and walls (tapak.rs), the guardrail, the railings of the bridges, the houses. Laid out by metre of the road, so that only what is near has to be looked at.
+use crate::build::jalur::{jalur, rencana};
+use crate::build::land::Land;
+use crate::build::model::daftar;
+use crate::build::raise::{Lain, Titik};
 use crate::ground::BRIDGES;
 use crate::math::*;
 use crate::run_coast::PARCELS;
+use crate::tapak::{berbentuk, padat, pasang, pita, tapak};
 use crate::tumble::Batang;
 use crate::world::{Path, place, profile};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// Where the beam of the guardrail stands, from the middle of the road.
@@ -128,4 +135,55 @@ pub fn batas(t: Option<&Tepi>, s: f64, sisi: f64, u: f64) -> Option<f64> {
         a += 0.25;
     }
     None
+}
+
+/// Collision geometry for drivers sharing a race, built without textures or a graphics device.
+pub struct Desa {
+    pub path: Rc<Path>,
+    #[cfg(test)]
+    pub kelompok: BTreeMap<String, Vec<Titik>>,
+    pub tepi: Rc<Tepi>,
+    #[cfg(test)]
+    pub rel: Vec<Titik>,
+}
+/// Everything beside the road and what stops a car there, as the page puts it together (panggung.rs).
+pub fn desa() -> Desa {
+    let path = Rc::new(Path::new());
+    let land = Land::new(path.clone());
+    let plan = rencana(&path, &land);
+    let near = |s: f64, u: f64, k: f64, t: Option<f64>, dz: f64, o: Lain| {
+        let p = path.at(s);
+        let (x, y) = (p.x + cos(p.h) * u, p.y - sin(p.h) * u);
+        Titik { s, u, x, y, k, t: t.unwrap_or(0.0), z: p.z + profile(s, u, None) + dz, g: o.g, ..Titik::default() }
+    };
+    let kelompok = RefCell::new(BTreeMap::<String, Vec<Titik>>::new());
+    jalur(&near, &mut |key, rows, _| drop(kelompok.borrow_mut().insert(key.into(), rows)), &path, &land, &plan);
+    let kelompok = kelompok.into_inner();
+    let mut things = vec![];
+    for m in daftar() {
+        let Some(l) = kelompok.get(&m.nama) else { continue };
+        if m.sifat.tabrak.is_none() && !padat(&m.nama) {
+            continue;
+        }
+        if berbentuk(&m.nama) {
+            let mesh = (m.f)(0);
+            let kaki = tapak(&mesh.v.borrow(), &mesh.i.borrow(), pita(&m.nama));
+            assert!(!kaki.is_empty(), "{} has no foot", m.nama);
+            l.iter().for_each(|q| things.extend(pasang(&kaki, [q.x, q.y, q.z], q.k, q.t)));
+        } else {
+            let t = m.sifat.tabrak.unwrap();
+            l.iter().for_each(|q| things.push([q.x, q.y, t[0] * q.k, q.z + t[1] * q.k, t[0] * q.k]));
+        }
+    }
+    let rel = kelompok["pagar"].clone();
+    let rails: Vec<V3> = rel.iter().map(|q| [q.x, q.y, q.z]).collect();
+    let tepi = Rc::new(Tepi::baru(&path, things, &rails));
+    Desa {
+        path,
+        #[cfg(test)]
+        kelompok,
+        tepi,
+        #[cfg(test)]
+        rel,
+    }
 }

@@ -1,8 +1,8 @@
-"""Packs both cars, each finely and plainly, into public/drive/mobil.bin, the way engine/src/mobil.rs reads it.
+"""Packs the three cars, each finely and plainly, into public/drive/mobil.bin, the way engine/src/mobil.rs reads it.
 
     blender -b --factory-startup -P scripts/mobil/kemas.py
 
-Numbers are little-endian. "GNM1", then for each car, for fine and plain, for body and glass: where its corners start, how many, where its triangles start, how many numbers.
+Numbers are little-endian. "GNM2", then for each car, for fine and plain, for body and glass: where its corners start, how many, where its triangles start, how many numbers.
 A corner is 16 bytes: place / 2.5 m and open sky (4 x i16), the way it faces folded into a square (2 x i16), material, part, two numbers for the shader x 85 (4 x u8). Triangles are u16."""
 import os
 import sys
@@ -15,6 +15,7 @@ from mathutils.bvhtree import BVHTree
 
 import hatch
 import mpv
+import sedan
 import rakit
 from alat import *
 
@@ -137,18 +138,18 @@ def satu_mobil(C, halus):
 if __name__ == "__main__":
     arg = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     tujuan = arg[0] if arg else os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../public/drive/mobil.bin")
-    # each of the four can be built on its own and put together afterwards: <file> <0..3>, then <file> satukan
-    semua = [(mpv.C, True), (mpv.C, False), (hatch.C, True), (hatch.C, False)]
+    # each of the six can be built on its own and put together afterwards: <file> <0..5>, then <file> satukan
+    semua = [(car.C, fine) for car in (mpv, hatch, sedan) for fine in (True, False)]
     if len(arg) > 1 and arg[1] != "satukan":
         o = satu_mobil(*semua[int(arg[1])])
         np.save(f"{tujuan}.{arg[1]}.npy", np.array([np.frombuffer(x, "u1") for p in o for x in p], dtype=object), allow_pickle=True)
         sys.exit()
-    potong = [x for l in range(4) for x in ([bytes(x) for x in np.load(f"{tujuan}.{l}.npy", allow_pickle=True)] if len(arg) > 1 else [y for p in satu_mobil(*semua[l]) for y in p])]
+    potong = [x for l in range(len(semua)) for x in ([bytes(x) for x in np.load(f"{tujuan}.{l}.npy", allow_pickle=True)] if len(arg) > 1 else [y for p in satu_mobil(*semua[l]) for y in p])]
     kepala, isi = [], b""
-    at = 4 + 8 * 16
+    at = 4 + len(semua) * 2 * 16
     for a, b in zip(potong[::2], potong[1::2]):
         kepala += [at + len(isi), len(a) // 16, at + len(isi) + len(a), len(b) // 2]
         isi += a + b + b"\0" * (-(len(a) + len(b)) % 4)
     with open(tujuan, "wb") as f:
-        f.write(b"GNM1" + np.array(kepala, "<u4").tobytes() + isi)
+        f.write(b"GNM2" + np.array(kepala, "<u4").tobytes() + isi)
     print("mobil.bin", at + len(isi), "bytes", np.array(kepala).reshape(-1, 4)[:, [1, 3]].tolist())

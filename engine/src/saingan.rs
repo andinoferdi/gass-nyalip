@@ -1,6 +1,6 @@
 //! Supri, the rival: the same rules and the same kind of car as whoever plays, among the same traffic. He can be pushed, spun round and crashed like anybody else.
 //! How he drives is one number, z: 0 takes it easy, 1 is all he has. Each z is a time for the road, see pace(). It follows a plan made before the start that brings him to the line in g.goal, and is picked again as he goes: what traffic or a shove cost him he makes up by driving harder, for everyone to see. What he does about the other car is in siasat.rs.
-use crate::game::{Kejadian, Lawan, Mobil, Ride};
+use crate::game::{Kejadian, Mobil, Ride};
 use crate::math::*;
 use crate::mobil::{HATCH, MPV};
 use crate::pengemudi::{Gaya, Halang, Lihat, kemudikan, pulang};
@@ -201,10 +201,6 @@ impl Mate {
             self.led = true;
         }
     }
-    pub fn view(&self) -> Lawan {
-        let r = &self.r;
-        Lawan { t: r.time + 60.0, r: r.root(), life: r.life(), v: r.v, s: r.s, grit: r.grit, depth: r.slide_w }
-    }
 }
 fn ease(x: f64, to: f64, rate: f64, dt: f64) -> f64 {
     to + (x - to) * exp(-rate * dt)
@@ -213,6 +209,7 @@ impl Ride {
     /// The rival's own ride: his car, his way of sitting in it.
     pub fn saingan(path: Rc<Path>) -> Ride {
         let mut g = Ride::alone(path, false);
+        g.slot = 1;
         g.ukuran = &HATCH;
         g.rusak = Rusak::baru(&HATCH);
         g.lembar = HATCH.lembar;

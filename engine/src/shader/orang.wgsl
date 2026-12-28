@@ -16,7 +16,7 @@ fn relief(P:vec3f,N:vec3f,uv:vec2f,s:vec2f)->vec3f{let a=dpdx(P);let b=cross(dpd
  let m=max(dot(T,T),dot(B,B));if(m<1e-20){return N;}return normalize(N*sqrt(max(1.-dot(s,s),.05))+(T*s.x-B*s.y)*sign(dot(a,b))*inverseSqrt(m));}
 const KULIT=0u;const BAJU=1u;const CELANA=2u;const RAMBUT=3u;const MATA=4u;const SEPATU=5u;const SABUK=6u;const BULU=7u;const KUMIS=8u;
 @fragment fn fsOrang(o:OO,@builtin(front_facing) ff:bool)->FO{let who=u32(O.go.x+.5);let kd=o.k;
- let t=textureSample(tO,sL,o.uv,i32(who)*2);let s=textureSample(tO,sL,o.uv,i32(who)*2+1);
+ let t=textureSample(tO,sL,o.uv,min(i32(who),1)*2);let s=textureSample(tO,sL,o.uv,min(i32(who),1)*2+1);
  let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;
  var gn=normalize(o.n);if(!ff){gn=-gn;}let N=relief(o.w,gn,o.uv,(s.xy*2.-1.)*select(1.,1.7,kd==BAJU||kd==CELANA)*select(1.,-1.,!ff));
  if(gone(o.fd,o.p.xy)){discard;}

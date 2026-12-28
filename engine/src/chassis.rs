@@ -216,7 +216,7 @@ pub struct Motor {
     pub ukuran: &'static Ukuran,
     pub data: Vec<f32>,
     pub orang: Vec<f32>,
-    /// Whose it is, 0 or 1, and the point between the driver's eyes.
+    /// Which car it is, 0 to 2, and the point between the driver's eyes.
     who: f64,
     mata: V3,
     pub fresh: bool,

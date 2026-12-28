@@ -1,7 +1,7 @@
 {
  "title": "Gass Nyalip asset sources",
  "checked": "2026-12-24",
- "geometry": "The two cars that race are modelled by the scripts in scripts/mobil and packed into mobil.bin. The two who drive them are made by the scripts in scripts/orang out of MakeHuman and packed into orang.bin. Every other shape (traffic, cliffs, rocks, plants, poles, signs, terrain) is built by the code in engine/src/build when the page loads.",
+ "geometry": "The three cars that race are modelled by the scripts in scripts/mobil and packed into mobil.bin. The two who drive them are made by the scripts in scripts/orang out of MakeHuman and packed into orang.bin. Every other shape (traffic, cliffs, rocks, plants, poles, signs, terrain) is built by the code in engine/src/build when the page loads.",
  "engine": {
   "from": "\"Low Sun (Copy)\", the game in the folder d",
   "taken": "WebGPU renderer, shaders, road, camera, HUD, the muscles of a body that falls; adapted for a car and for Next.js",
@@ -72,7 +72,7 @@
   },
   {
    "file": "mobil.bin",
-   "bytes": 3485880,
+   "bytes": 5063956,
    "source": "scripts/mobil",
    "credit": "made for this project",
    "license": "same as this repository",

@@ -18,7 +18,7 @@ pub struct Mutu {
     pub peta: u32,
     /// The most pixels that are drawn.
     pub luas: f64,
-    /// The most detailed form of the two cars that race: 0 the fine one, 1 the plain one.
+    /// The most detailed form of the cars that race: 0 the fine one, 1 the plain one.
     pub mobil: usize,
     /// So many builders at work besides the one that makes the world.
     pub tukang: usize,

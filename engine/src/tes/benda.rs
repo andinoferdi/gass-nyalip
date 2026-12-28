@@ -86,13 +86,13 @@ fn the_two_drivers_sit_where_their_joints_are() {
     }
 }
 
-/// The file the two cars come in is what the engine takes it for: its meshes are whole, and as big as the numbers the ride, the wheels and the shade under the car go by.
+/// The file the three cars come in is what the engine takes it for: its meshes are whole, and as big as the numbers the ride, the wheels and the shade under the car go by.
 #[test]
-fn the_two_cars_are_as_big_as_the_ride_believes() {
+fn the_three_cars_are_as_big_as_the_ride_believes() {
     let b = include_bytes!("../../../public/drive/mobil.bin");
     let isi = kepala(b).expect("the cars can be read");
     assert!(kepala(&b[..b.len() / 2]).is_none(), "half a file is not taken for a whole one");
-    for (u, bentuk) in [&MPV, &HATCH].into_iter().zip(isi) {
+    for (u, bentuk) in crate::mobil::MOBIL.into_iter().zip(isi) {
         for (tingkat, [body, glass]) in bentuk.into_iter().enumerate() {
             let mut lo = [9.0f64; 3];
             let mut hi = [-9.0f64; 3];

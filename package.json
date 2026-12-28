@@ -5,19 +5,22 @@
   "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
     "engine": "node scripts/engine.mjs && node scripts/shader.mjs",
-    "dev": "npm run --silent engine && next dev",
+    "dev": "npm run --silent engine && node server/index.mjs --dev",
     "build": "npm run --silent engine && next build",
-    "start": "next start",
+    "start": "node server/index.mjs",
     "lint": "eslint",
     "test": "node --test tests/*.test.mjs && npm run test:engine",
     "test:gpu": "node scripts/uji-gpu.mjs",
-    "test:engine": "cd engine && cargo test --profile uji --lib --locked"
+    "test:engine": "cd engine && cargo test --profile uji --lib --locked",
+    "rooms": "node server/index.mjs --rooms"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.1",
     "naga-wasm": "31.1.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^20",

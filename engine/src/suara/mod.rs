@@ -1,5 +1,5 @@
 //! The sound of the ride, played from recordings. Silent until the first key or click.
-//! Two cars that race (mesin.rs, telinga.rs), the others on the road (lalu.rs), the coast (alam.rs).
+//! The cars that race (mesin.rs, telinga.rs), the others on the road (lalu.rs), the coast (alam.rs).
 // web-sys calls stop() of a source deprecated because the browser's own description has it one level higher.
 #![allow(deprecated)]
 pub mod alam;
@@ -36,7 +36,7 @@ impl Giliran {
         l[*i % l.len()]
     }
 }
-/// One of the two that race, as it is heard.
+/// One of the cars that race, as it is heard.
 struct Kendara {
     mesin: Mesin,
     aspal: Option<Putar>,
@@ -201,8 +201,7 @@ struct Panggung {
     /// What makes way for a crash.
     bed: GainNode,
     aku: Kendara,
-    supri: Kendara,
-    pan: Tombol,
+    rivals: [(Kendara, Tombol, Tombol); 2],
     lalu: Lalu,
     alam: Alam,
     angin: Option<Putar>,
@@ -240,12 +239,15 @@ impl Panggung {
         line(&[&bed, &sum]);
         let motor = a.gain(1.0);
         line(&[&motor, &sum]);
-        let p = a.pan();
-        line(&[&p, &sum]);
+
         Panggung {
             aku: Kendara::new(a, rec, &motor, Knalpot::Keluarga, 1.0),
-            supri: Kendara::new(a, rec, &p, Knalpot::Supri, 1.06),
-            pan: Tombol::new(p.pan()),
+            rivals: [1.06, 0.96].map(|pitch| {
+                let p = a.pan();
+                let volume = a.gain(0.0);
+                line(&[&p, &volume, &sum]);
+                (Kendara::new(a, rec, &p, Knalpot::Supri, pitch), Tombol::new(p.pan()), Tombol::new(volume.gain()))
+            }),
             lalu: Lalu::default(),
             alam: Alam::new(a, rec, &bed, &motor),
             angin: Putar::new(a, rec, "angin", &bed, random()),
@@ -278,8 +280,13 @@ impl Panggung {
             self.redam = 1.0;
         }
         self.aku.set(a, rec, g, &e, 1.0, low, low, &mut self.giliran, dt);
-        if let Some(m) = &mut g.mate {
-            let r = &mut m.r;
+        let mut others = g.mate.iter_mut().map(|m| &mut m.r).chain(&mut g.rivals);
+        for (sound, pan, volume) in &mut self.rivals {
+            let Some(r) = others.next() else {
+                volume.ke(0.0, t, 0.02);
+                continue;
+            };
+            volume.ke(1.0, t, 0.02);
             let p = r.fall.as_ref().and_then(|f| f.p).unwrap_or_else(|| place(&r.path, r.s, r.u, 0.6));
             let (p, h) = ([p[0], p[1]], r.path.at(r.s).h);
             let v = r.fall.as_ref().map_or([sin(h) * r.vs, cos(h) * r.vs], |f| [f.vel[0], f.vel[1]]);
@@ -287,11 +294,11 @@ impl Panggung {
             let jauh = if d > 120.0 { 0.0 } else { 1.15 / (1.0 + pow(d / 7.5, 1.9)) };
             for q in std::mem::take(&mut r.events) {
                 if let (Kejadian::Knock(k), true) = (q, r.crash == 0.0 && jauh > 0.02) {
-                    self.supri.pukul(a, rec, &ketukan(k, jauh), &mut self.giliran, low);
+                    sound.pukul(a, rec, &ketukan(k, jauh), &mut self.giliran, low);
                 }
             }
-            self.supri.set(a, rec, r, &e, jauh, e.dop(p, v) * low, low, &mut self.giliran, dt);
-            self.pan.ke(letak(e.x, e.look, p)[1], t, 0.05);
+            sound.set(a, rec, r, &e, jauh, e.dop(p, v) * low, low, &mut self.giliran, dt);
+            pan.ke(letak(e.x, e.look, p)[1], t, 0.05);
         }
         self.lalu.set(a, rec, &self.sum, g, &e, low);
         // the wind grows with the square of the speed; gusts come and go
@@ -523,9 +530,8 @@ impl Sound {
             return o.set(a, rec, g, mata, dt, slow);
         }
         // nobody listens: what struck is forgotten
-        let m = g.mate.as_mut().map(|m| &mut m.r);
-        for r in [Some(g.fall.as_mut()), m.map(|r| r.fall.as_mut())].into_iter().flatten().flatten() {
-            if let Some(s) = &mut r.sim {
+        for r in std::iter::once(&mut g.fall).chain(g.mate.iter_mut().map(|m| &mut m.r.fall)).chain(g.rivals.iter_mut().map(|r| &mut r.fall)) {
+            if let Some(s) = r.as_mut().and_then(|f| f.sim.as_mut()) {
                 s.blows.clear();
             }
         }

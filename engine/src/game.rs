@@ -1,5 +1,6 @@
 //! The ride: how the car gets along the road, what else is on it, what it runs into, and where the camera flies. Knows nothing about the graphics card.
 //! How the car itself drives is in kendali.rs, who drives without hands in pengemudi.rs, the rival in saingan.rs.
+pub mod bersama;
 use crate::armada::{ARMADA, siapa};
 use crate::arus::{Arus, Garis, Lain, Posisi, RAMAI, Sopir, geser, setir};
 use crate::chassis::{Feel, Life, RIDER, SUPRI};
@@ -702,6 +703,7 @@ pub struct View {
     pub rush: f64,
     pub cars: Vec<Lewat>,
     pub mate: Option<Lawan>,
+    pub third: Option<Lawan>,
     pub loose: Vec<Lepas>,
 }
 pub struct Ride {
@@ -717,6 +719,9 @@ pub struct Ride {
     pub ride: usize,
     pub salt: f64,
     pub mate: Option<Box<Mate>>,
+    pub online: bool,
+    pub slot: usize,
+    pub rivals: Vec<Ride>,
     pub s: f64,
     pub u: f64,
     /// How fast it goes, and of that along the road and to the right across it.
@@ -822,6 +827,9 @@ impl Ride {
             ride: 1,
             salt: 0.0,
             mate: None,
+            online: false,
+            slot: 0,
+            rivals: vec![],
             s: 0.0,
             u: 0.0,
             v: 0.0,
@@ -930,7 +938,7 @@ impl Ride {
         self.top = 0.0;
         self.traffic.list.clear();
         self.traffic.turn += 1;
-        if !self.alone {
+        if !self.alone && !self.online {
             self.plan();
         }
         self.cam = Cam {
@@ -1120,12 +1128,26 @@ impl Ride {
         let x = max(self.b.pakai[0], max(self.b.pakai[1], self.b.selip[1].abs() / self.lembar.sudut[1]));
         sst(0.8, 1.5, x) * sst(8.0, 16.0, self.v) * (1.0 - self.slide_w)
     }
+    pub fn rival(&self, i: usize) -> Option<&Ride> {
+        if self.online { self.rivals.get(i) } else { self.mate.as_ref().filter(|_| i == 0).map(|m| &m.r) }
+    }
+    pub fn lawan(&self) -> Lawan {
+        Lawan {
+            t: self.time + 60.0,
+            r: self.root(),
+            life: self.fall.as_ref().map_or_else(|| self.life(), |f| f.life),
+            v: self.v,
+            s: self.s,
+            grit: self.grit,
+            depth: self.slide_w,
+        }
+    }
     pub fn mate_gap(&self) -> Option<f64> {
         self.mate.as_ref().map(|m| m.r.s - self.s)
     }
     /// Everybody else on the road moves on.
     fn others(&mut self, dt: f64) {
-        if self.stay {
+        if self.stay || self.online {
             return;
         }
         let mut t = std::mem::take(&mut self.traffic);
@@ -1398,7 +1420,11 @@ impl Ride {
         }
         if self.done.is_some() && !self.alone {
             if self.lane == 0.0 {
-                self.lane = self.mate.as_ref().map_or(-1.6, |m| if m.r.u > self.u { -2.5 } else { 1.75 });
+                self.lane = if self.online {
+                    [-2.45, 0.01, 2.45][self.slot]
+                } else {
+                    self.mate.as_ref().map_or(-1.6, |m| if m.r.u > self.u { -2.5 } else { 1.75 })
+                };
             }
             let see = Lihat { list: &self.traffic.list, rocks: &self.rocks, cones: &self.cones, lain: self.mate.as_ref().map(|m| m.r.halang()) };
             inp = pulang(self, &see, self.lane, run().stop);
@@ -2142,7 +2168,8 @@ impl Ride {
             rush: e * GRASP[hand()] * sst(12.0, 27.0, self.v),
             cars: self.traffic.view(p, self.s),
             // he is worked out only where he can be seen or throws a shadow into the picture
-            mate: self.mate.as_ref().filter(|m| m.r.s - self.s > -32.0 && m.r.s - self.s < SIGHT).map(|m| m.view()),
+            mate: self.rival(0).filter(|r| r.s - self.s > -32.0 && r.s - self.s < SIGHT).map(Ride::lawan),
+            third: self.rival(1).filter(|r| r.s - self.s > -32.0 && r.s - self.s < SIGHT).map(Ride::lawan),
             loose,
         }
     }

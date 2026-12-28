@@ -30,8 +30,8 @@ export default function Tentang() {
         </a>
         <h1>Supri sudah di depan.</h1>
         <p className={s.awal}>
-          Gass Nyalip itu game balap di browser. Lawannya cuma satu, namanya
-          Supri, dan tugasmu menyalip dia sebelum Pantai Sine.
+          Gass Nyalip itu game balap di browser. Salip Supri sebelum Pantai Sine
+          atau ajak teman balapan bareng.
         </p>
         <a className={`tombol ${s.main}`} href="/">
           Main sekarang
@@ -46,7 +46,7 @@ export default function Tentang() {
         </p>
         <p>
           Jalannya nggak kosong. Ada truk, motor, dan mobil lain yang tetap jalan
-          di lajurnya. Di sekitar km 4,2 ada batu jatuh dari salah satu tebing,
+          di lajurnya. Saat melawan Supri, di sekitar km 4,2 ada batu jatuh dari salah satu tebing,
           dan sisinya bisa pindah waktu kamu mengulang.
         </p>
 
@@ -55,6 +55,18 @@ export default function Tentang() {
           Dia naik mobil merah, kamu yang putih. Setelah kamu mencatat waktu, dia
           menyesuaikan targetnya dengan waktu terbaikmu. Jadi menang sekali belum
           tentu menang lagi.
+        </p>
+
+        <h2>Balap bareng</h2>
+        <p>
+          Pilih Multiplayer, lalu Buat ruang. Bagikan kodenya ke satu atau dua
+          teman. Mereka tinggal masukkan kode dan pilih Gabung. Tiap pemain
+          dapat mobil berbeda. Pembuat ruang bisa mulai begitu semua siap.
+        </p>
+        <p>
+          Balapan terus jalan tanpa jeda. Kalau tabrakan, mobilmu kembali
+          ke jalan setelah tiga detik. Begitu ada yang finis, pemain lain
+          punya 45 detik untuk menyusul.
         </p>
 
         <h2>Kontrol</h2>

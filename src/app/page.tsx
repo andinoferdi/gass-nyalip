@@ -20,7 +20,7 @@ const DATA = {
       image: `${ALAMAT}/opengraph-image.jpg`,
       description: URAIAN,
       genre: "Balapan",
-      playMode: "SinglePlayer",
+      playMode: ["SinglePlayer", "MultiPlayer"],
       gamePlatform: "Web browser",
       applicationCategory: "GameApplication",
       browserRequirements: "WebGPU or WebGL 2",

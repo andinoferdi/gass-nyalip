@@ -1,11 +1,11 @@
 # Gass Nyalip
 
-Race Supri west along **Jalur Lintas Selatan Tulungono**, East Java.
+Race Supri or up to two friends west along **Jalur Lintas Selatan Tulungono**, East Java.
 The 5.2 km course goes from Dlodo past Tebing Sine and Kalibatur to Sine.
-On the first race, watch for falling rocks near the 4.2 km mark. They fall
+On the first solo race, watch for falling rocks near the 4.2 km mark. They fall
 from one bank at a time, leaving the opposite lane open. The side can change
 when you retry. Supri adapts his target time to your best finish on later races.
-It's 17.17 WIB on 23 December after a shower. Traffic keeps left, both cars are
+It's 17.17 WIB on 23 December after a shower. Traffic keeps left, all three cars are
 right-hand drive and wet reflections leave tyre grip unchanged.
 
 The [road data](engine/src/jls_data.rs) lists the map and elevation sources.
@@ -24,6 +24,7 @@ npm start
 ```
 
 Open http://localhost:3000. For development, use `npm run dev`.
+Both commands include the [multiplayer room server](#multiplayer).
 
 The game tries WebGPU first. If the browser cannot provide an adapter, device
 or canvas context, it loads WebGL 2 automatically. Open
@@ -56,7 +57,7 @@ on the device: the red bar shows how much is done. The finished world, about
 the next visit skips that work. A device without room for it builds the world
 again each time. `next.config.ts` numbers the engine and the assets by their
 content, and a new number replaces what is stored. `npm run dev` stores nothing.
-The race starts with the Gas button, Enter or any driving key.
+Start a solo race with **Gas**, Enter or any driving key.
 
 The graphics card packs the textures itself while the game loads: BC7 on
 computers with WebGPU, ASTC on phones with WebGPU or WebGL 2. That takes a quarter
@@ -69,6 +70,40 @@ too late it gets a little smaller, and larger again once there is time to spare.
 The keys 1 to 5 fix it, and Q hands it back to the game. `?scale=` in the address
 fixes it as well. Things that a hill hides completely are not drawn. `?halang=0`
 draws them all, to compare.
+
+## Multiplayer
+
+Choose **Multiplayer → Buat ruang** and share the six-character code with
+one or two friends. They open **Multiplayer**, enter the code and choose
+**Gabung**. The host can choose **Mulai balapan** when everyone has loaded.
+Each driver gets the first free car, in order of arrival.
+
+1. White MPV
+2. Red hatchback
+3. Blue compact sedan
+
+Each room has its own traffic, collisions, countdown and standings. The server
+runs the same WebAssembly physics as the browsers. It accepts steering and pedal
+inputs and sets the race clock, order and finish times. A crash puts the driver
+back on the road after three seconds. After the first finish the others get
+up to 45 seconds. The total limit is ten minutes. Use **Main lagi** to reopen
+the room. **Keluar** leaves the room. If the host leaves, the next driver takes
+over. A race with only one remaining driver returns to the lobby.
+
+### Running the room server
+
+Both `npm run dev` and `npm start` serve the page and WebSockets at `/race`.
+For local testing, open the same game URL in two or three tabs. To play on
+separate devices, point them all to the same server. Forward WebSocket
+upgrades at `/race` if using a reverse proxy.
+
+For a frontend hosted on Vercel or another service without persistent WebSockets,
+run `npm run rooms -- --port 3100` on a long-lived Node.js host. Set
+`NEXT_PUBLIC_RACE_URL=wss://your-room-host.example/race` **before building**
+the frontend. HTTPS pages need secure WebSockets. Deploy both services from
+the same revision and restart the server after recompiling the engine. A room
+lives in memory on one server process until the last player leaves or the
+process restarts. Use one instance so everyone can find the same codes.
 
 ## Controls
 
@@ -87,7 +122,9 @@ draws them all, to compare.
 | H                     | hide the texts                                    |
 | T                     | speed test                                        |
 
-A gamepad works too: stick, right trigger for the throttle, left trigger for the
+Pause, restart, recording and the speed test are available in solo play only.
+
+A gamepad works too, with the stick, right trigger for the throttle, left trigger for the
 brake, A for the handbrake. On a phone the left thumb steers and the right thumb
 brakes or pulls the handbrake. The car accelerates by itself.
 
@@ -125,7 +162,7 @@ Chrome, while `npm run start -- -p 3100` serves the build. Before a pull request
 | `scripts/engine.mjs`         | compiles the engine when its sources have changed                                                       |
 | `scripts/shader.mjs`         | translates the shaders for WebGL 2 when the compiled engine has changed                                 |
 | `scripts/uji-gpu.mjs`        | the checks that need a graphics card                                                                    |
-| `scripts/mobil`              | the models of the two cars that race, as Blender scripts                                                |
+| `scripts/mobil`              | the models of the three racing cars, as Blender scripts                                                |
 | `scripts/orang`              | the two drivers, as Blender scripts                                                                     |
 | `scripts/suara`              | the script that makes every sound file                                                                  |
 | `scripts/merek`              | the script that draws the logo                                                                          |
@@ -135,11 +172,22 @@ Chrome, while `npm run start -- -p 3100` serves the build. Before a pull request
 | `docs/brand.md`              | colours, voice and rules for the logo, in Indonesian                                                    |
 | `tests`                      | the tests of what is shipped: compiled engine and assets                                                |
 
-The two cars that race come from `public/drive/mobil.bin`. After a change in
-`scripts/mobil`, make that file again with Blender (it was made with 5.3):
+### The cars
+
+The three cars come from `public/drive/mobil.bin`. The blue sedan is an original
+unbadged model based on the first-generation Honda Brio Amaze. Its reference
+dimensions are 3,990 × 1,680 × 1,505 mm with a 2,405 mm wheelbase. It shares the
+hatchback’s driver rig and front doors, with its own roofline, fixed rear glass,
+boot, tail lamps, grille and five-spoke wheels.
+
+After changing a model, rebuild the binary and render the lobby previews
+with Blender.
 
 ```
 blender -b --factory-startup -P scripts/mobil/kemas.py
+for car in mpv hatch sedan; do
+  blender -b --factory-startup -P scripts/mobil/buat.py -- "$car" "public/muat/$car" grid
+done
 ```
 
 All other shapes are computed in Web Workers, once for every version of the game.
@@ -222,7 +270,7 @@ files:**
    and the sea waves. They came with the original game, which does not say where
    they are from.
 
-The two cars were modelled for this project. The bodies, hair and clothes of the
+The three cars were modelled for this project. The bodies, hair and clothes of the
 drivers come from MakeHuman and the recordings from Freesound, all CC0. The
 ground, rock, road and bark textures come from
 [Poly Haven](https://polyhaven.com) and are CC0 as well.

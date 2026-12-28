@@ -341,9 +341,24 @@ header a:focus-visible {
 #tahap {
   white-space: nowrap;
 }
-#gas {
+.pilih-mode {
   grid-area: gas;
+  display: flex;
   align-self: end;
+  gap: 14px;
+}
+#bersama {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+#bersama svg {
+  width: 22px;
+  height: 22px;
+  filter: none;
+}
+#gas {
   min-width: 132px;
   min-height: 60px;
   font-size: 1.25rem;
@@ -362,7 +377,7 @@ header a:focus-visible {
 .rusak .lajur,
 .rusak .kendali,
 .rusak .maju,
-.rusak #gas {
+.rusak .pilih-mode {
   display: none;
 }
 .rusak .gagal {
@@ -801,6 +816,31 @@ main:has(#jeda:not([hidden])) :is(#laju, #ngepot, #kabar, #pedal),
   }
 }
 
+@media (max-width: 620px) {
+  .isi {
+    grid-template:
+      "judul" auto
+      "." 1fr
+      "kendali" auto
+      "lajur" auto
+      "maju" auto
+      "gas" auto / 1fr;
+    gap: 14px;
+  }
+  .maju {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  #tahap { white-space: normal; }
+  #bersama, #gas {
+    min-width: 0;
+    flex: 1;
+    padding: 10px 12px;
+    min-height: 50px;
+  }
+  #bersama { flex: 1.45; }
+}
 @media (prefers-reduced-motion: reduce) {
   .aku,
   #gas,
