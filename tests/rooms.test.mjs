@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
-import { WebSocket } from "ws";
-import { attachRooms } from "../server/rooms.mjs";
+import { WebSocket, WebSocketServer } from "ws";
+import { relayPlayer } from "../server/relay.mjs";
+import { attachRooms, createRoomHandler } from "../server/rooms.mjs";
 import { RoomRace } from "../src/engine/pkg/mesin.js";
 
-async function setup(t) {
+async function setup(t, relay) {
   const server = createServer();
-  const sockets = attachRooms(server);
+  const sockets = relay ? new WebSocketServer({ server, path: "/race" }).on("connection", relay) : attachRooms(server);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => {
@@ -35,6 +36,37 @@ async function setup(t) {
     return { ws, next, send };
   };
 }
+
+test("separate gateways route a code to one room and release it after the last player leaves", async (t) => {
+  const owner = createRoomHandler();
+  const upstream = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await once(upstream, "listening");
+  t.after(() => upstream.close());
+  const routed = [];
+  upstream.on("connection", (ws, request) => {
+    const code = request.url.slice(1);
+    routed.push(code);
+    owner(ws, code);
+  });
+  const relay = (ws) => relayPlayer(ws, (code) => new WebSocket(`ws://127.0.0.1:${upstream.address().port}/${code}`));
+  const first = await setup(t, relay);
+  const second = await setup(t, relay);
+  const host = await first();
+  const { code } = await host.next("room");
+  const guest = await second(code.toLowerCase());
+  assert.equal((await guest.next("seat")).slot, 1);
+  assert.deepEqual(routed, [code, code]);
+  assert.deepEqual(await guest.next("room"), await host.next("room"));
+  guest.send("ready");
+  assert.equal((await host.next("room")).players[1].ready, true);
+  await guest.next("room");
+  host.ws.close();
+  assert.equal((await guest.next("room")).host, 1);
+  const [last] = upstream.clients;
+  guest.ws.close();
+  await once(last, "close");
+  assert.match((await (await first(code)).next("error")).reason, /nggak ditemukan/);
+});
 
 test("room codes, three distinct seats, capacity, host transfer and cleanup", async (t) => {
   const connect = await setup(t);

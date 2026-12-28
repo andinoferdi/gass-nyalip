@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "functions": {
+    "src/app/api/race/room/route.ts": {
+      "affinity": { "mode": "strict" }
+    }
+  },
+  "rewrites": [
+    { "source": "/race", "destination": "/api/race" }
+  ]
+}

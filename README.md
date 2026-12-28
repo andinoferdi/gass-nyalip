@@ -97,13 +97,26 @@ For local testing, open the same game URL in two or three tabs. To play on
 separate devices, point them all to the same server. Forward WebSocket
 upgrades at `/race` if using a reverse proxy.
 
-For a frontend hosted on Vercel or another service without persistent WebSockets,
-run `npm run rooms -- --port 3100` on a long-lived Node.js host. Set
+On Vercel, leave `NEXT_PUBLIC_RACE_URL` unset and deploy the Next.js project.
+`vercel.json` enables Fluid compute and routes `/race` to the
+[WebSocket gateway](src/app/api/race/route.ts). The gateway uses the room
+code as a strict affinity key for [the room function](src/app/api/race/room/route.ts).
+Players can reach different gateways and still share one race clock and simulation.
+
+Keep Vercel's system environment variables and OIDC enabled. The gateway
+uses the production domain or the preview deployment URL for the authenticated
+WebSocket to the room function. Protected previews need a Protection Bypass
+for Automation secret. This uses Vercel's experimental function affinity API.
+To check a deployment, create a room in one browser, join from another and
+start a race. Both players should see the same countdown and standings.
+
+Rooms live in memory for the lifetime of the room function. A restart or
+function timeout can end a session, including time spent in the lobby.
+For longer sessions, run
+`npm run rooms -- --port 3100` on one long-lived Node.js host. Set
 `NEXT_PUBLIC_RACE_URL=wss://your-room-host.example/race` **before building**
-the frontend. HTTPS pages need secure WebSockets. Deploy both services from
-the same revision and restart the server after recompiling the engine. A room
-lives in memory on one server process until the last player leaves or the
-process restarts. Use one instance so everyone can find the same codes.
+the frontend. Deploy both services from the same revision and restart the
+server after recompiling the engine.
 
 ## Controls
 
