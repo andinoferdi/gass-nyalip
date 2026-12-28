@@ -13,66 +13,95 @@ pub type Warna = [f64; 4];
 #[cfg(target_arch = "wasm32")]
 mod curves {
     use js_sys::Math;
+    use std::cell::Cell;
+    // A room runs the same steps on different JS engines. Use Wasm's math library
+    // and a per-tick seed inside those steps only. Rendering keeps its own noise.
+    thread_local!(static SEED: Cell<Option<u32>> = const { Cell::new(None) });
+    // Terrain computed during the solo warm-up uses JS math. Keep its cache
+    // separate from the one shared by the room simulation and the server.
+    pub fn synced_math() -> bool {
+        SEED.get().is_some()
+    }
+    pub fn synced<T>(seed: u32, f: impl FnOnce() -> T) -> T {
+        let old = SEED.replace(Some(seed));
+        let out = f();
+        SEED.set(old);
+        out
+    }
     #[inline]
     pub fn sin(x: f64) -> f64 {
-        Math::sin(x)
+        if SEED.get().is_some() { x.sin() } else { Math::sin(x) }
     }
     #[inline]
     pub fn cos(x: f64) -> f64 {
-        Math::cos(x)
+        if SEED.get().is_some() { x.cos() } else { Math::cos(x) }
     }
     #[inline]
     pub fn tan(x: f64) -> f64 {
-        Math::tan(x)
+        if SEED.get().is_some() { x.tan() } else { Math::tan(x) }
     }
     #[inline]
     pub fn asin(x: f64) -> f64 {
-        Math::asin(x)
+        if SEED.get().is_some() { x.asin() } else { Math::asin(x) }
     }
     #[inline]
     pub fn acos(x: f64) -> f64 {
-        Math::acos(x)
+        if SEED.get().is_some() { x.acos() } else { Math::acos(x) }
     }
     #[inline]
     pub fn atan(x: f64) -> f64 {
-        Math::atan(x)
+        if SEED.get().is_some() { x.atan() } else { Math::atan(x) }
     }
     #[inline]
     pub fn atan2(y: f64, x: f64) -> f64 {
-        Math::atan2(y, x)
+        if SEED.get().is_some() { y.atan2(x) } else { Math::atan2(y, x) }
     }
     #[inline]
     pub fn exp(x: f64) -> f64 {
-        Math::exp(x)
+        if SEED.get().is_some() { x.exp() } else { Math::exp(x) }
     }
     #[inline]
     pub fn log(x: f64) -> f64 {
-        Math::log(x)
+        if SEED.get().is_some() { x.ln() } else { Math::log(x) }
     }
     #[inline]
     pub fn log2(x: f64) -> f64 {
-        Math::log2(x)
+        if SEED.get().is_some() { x.log2() } else { Math::log2(x) }
     }
     #[inline]
     pub fn tanh(x: f64) -> f64 {
-        Math::tanh(x)
+        if SEED.get().is_some() { x.tanh() } else { Math::tanh(x) }
     }
     #[inline]
     pub fn asinh(x: f64) -> f64 {
-        Math::asinh(x)
+        if SEED.get().is_some() { x.asinh() } else { Math::asinh(x) }
     }
     #[inline]
     pub fn pow(x: f64, y: f64) -> f64 {
-        Math::pow(x, y)
+        if SEED.get().is_some() { x.powf(y) } else { Math::pow(x, y) }
     }
     #[inline]
     pub fn random() -> f64 {
+        if let Some(seed) = SEED.get() {
+            let n = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            SEED.set(Some(n));
+            return n as f64 / 4294967296.0;
+        }
         Math::random()
     }
 }
 #[cfg(not(target_arch = "wasm32"))]
 mod curves {
     use std::cell::Cell;
+    pub fn synced_math() -> bool {
+        true
+    }
+    pub fn synced<T>(seed: u32, f: impl FnOnce() -> T) -> T {
+        let old = SEED.replace(seed as u64 + 1);
+        let out = f();
+        SEED.set(old);
+        out
+    }
     pub fn sin(x: f64) -> f64 {
         x.sin()
     }

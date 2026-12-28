@@ -1,6 +1,7 @@
 //! What must stay true of the engine. Run with `npm test`.
 mod arus;
 mod balapan;
+mod bersama;
 mod benda;
 mod celaka;
 mod hitung;

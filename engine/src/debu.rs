@@ -257,7 +257,7 @@ impl Debu {
     }
     /// Everything of one picture. spots: where the wheels are, measured from the car. mate: whether the other rider is drawn.
     pub fn smoke(&mut self, g: &mut Ride, cur: &View, spots: &[V3; 6], mate: bool, dt: f64) {
-        if let Some(o) = cur.mate.as_ref().filter(|o| mate && o.grit > 0.0) {
+        for o in cur.mate.iter().chain(&cur.third).filter(|o| mate && o.grit > 0.0) {
             self.grit(&g.path, o, spots, dt);
         }
         let m = &cur.r.m;
@@ -273,9 +273,9 @@ impl Debu {
             self.wake(cur, w[0], dt);
         }
         self.bangkai(g, dt);
-        if let Some(m) = &mut g.mate {
-            self.bangkai(&mut m.r, dt);
-            if let Some(s) = m.r.fall.as_mut().and_then(|f| f.sim.as_mut()) {
+        for r in g.mate.iter_mut().map(|m| &mut m.r).chain(&mut g.rivals) {
+            self.bangkai(r, dt);
+            if let Some(s) = r.fall.as_mut().and_then(|f| f.sim.as_mut()) {
                 for q in std::mem::take(&mut s.hits) {
                     self.blow(&q, 1.0);
                 }

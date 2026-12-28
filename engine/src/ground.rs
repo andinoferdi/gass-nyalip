@@ -21,9 +21,9 @@ struct River {
     nx: usize,
     near: Vec<Vec<usize>>,
 }
-thread_local!(static PETA: OnceCell<&'static Peta> = const { OnceCell::new() });
+thread_local!(static PETA: [OnceCell<&'static Peta>; 2] = const { [OnceCell::new(), OnceCell::new()] });
 fn peta() -> &'static Peta {
-    PETA.with(|p| *p.get_or_init(|| Box::leak(Box::new(Peta::new()))))
+    PETA.with(|p| *p[synced_math() as usize].get_or_init(|| Box::leak(Box::new(Peta::new()))))
 }
 // ---------- the grids: two letters are a height
 fn open(g: &Grid) -> Vec<f32> {

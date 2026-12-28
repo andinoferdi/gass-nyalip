@@ -5,13 +5,13 @@ use crate::mobil::Ukuran;
 use crate::world::{Path, crown};
 use std::rc::Rc;
 
-/// That many vehicles at a time besides the two that race.
+/// That many vehicles at a time besides the cars that race.
 pub const CARS: usize = 20;
-const KEY: usize = 12 * (2 + CARS);
-const DCK: usize = KEY + 2 + 72;
-const RND: usize = DCK + 8;
+const KEY: usize = 12 * (3 + CARS);
+const DCK: usize = KEY + 3 + 108;
+const RND: usize = DCK + 12;
 /// vec4s, as in Frame after bn: prb, key, bar, dck, rnd.
-pub const SOFT: usize = RND + 2;
+pub const SOFT: usize = RND + 3;
 /// Where the points stand: metres between two rows, how many rows, how far beside the road, and the two heights over it.
 #[derive(Clone, Debug, Default)]
 pub struct Titik {
@@ -25,7 +25,7 @@ pub struct Soft {
     head: Titik,
     path: Rc<Path>,
     a: Vec<f32>,
-    p: [Option<V3>; 2],
+    p: [Option<V3>; 3],
 }
 impl Soft {
     /// e: their light, rgb9e5.
@@ -37,7 +37,7 @@ impl Soft {
                 [v & 511, (v >> 9) & 511, (v >> 18) & 511].map(|x| (x as f64 * k) as f32)
             })
             .collect();
-        Soft { c, head, path, a: vec![0.0; SOFT * 4], p: [None; 2] }
+        Soft { c, head, path, a: vec![0.0; SOFT * 4], p: [None; 3] }
     }
     /// The six colours at a place, low and high above the road, into a at o.
     fn at(&mut self, x: f64, y: f64, mut s: f64, o: usize) {
@@ -69,7 +69,7 @@ impl Soft {
         a[o * 4 + 7] = (1.0 / (hs[1] - hs[0])) as f32;
         a[o * 4 + 11] = (s / 20.0) as f32;
     }
-    /// Called once a car stands where it stands: which = 0 the player's, 1 the rival's. m: from the car as it was built into the world. u: how big it is.
+    /// Called once a car stands where it stands: which is the car model. m: from the car as it was built into the world. u: how big it is.
     pub fn body(&mut self, which: usize, m: &[f64; 16], u: &Ukuran) {
         let w = |p: V3| [0, 1, 2].map(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]);
         let c = w([0.0, 0.0, 0.7]);
@@ -89,8 +89,8 @@ impl Soft {
         self.p[which] = Some(c);
     }
     /// Everything of this picture. s: where along the road the rider is, and the other one if he is drawn. cars: their places and metres, up to CARS.
-    pub fn pack(&mut self, s: [Option<f64>; 2], cars: impl Iterator<Item = (V3, f64)>) -> &[f32] {
-        for k in 0..2 {
+    pub fn pack(&mut self, s: [Option<f64>; 3], cars: impl Iterator<Item = (V3, f64)>) -> &[f32] {
+        for k in 0..3 {
             let (Some(s), Some(p)) = (s[k], self.p[k]) else {
                 self.a[(RND + k) * 4 + 3] = 0.0;
                 continue;
@@ -116,7 +116,7 @@ impl Soft {
             }
         }
         for (i, (p, s)) in cars.take(CARS).enumerate() {
-            self.at(p[0], p[1], s, (2 + i) * 12);
+            self.at(p[0], p[1], s, (3 + i) * 12);
         }
         &self.a
     }

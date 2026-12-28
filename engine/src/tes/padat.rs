@@ -1,20 +1,13 @@
 //! Nothing that stands beside the road can be driven through, except what gives way: people step aside, and grass and crops bend.
 use crate::armada::ARMADA;
-use crate::build::jalur::{jalur, rencana};
-use crate::build::land::Land;
 use crate::build::model::daftar;
-use crate::build::raise::{Lain, Titik};
 use crate::game::{Masukan, Ride};
 use crate::ground::BRIDGES;
 use crate::math::*;
-use crate::tapak::{berbentuk, padat, pasang, pita, raba, tapak};
-use crate::tepi::Tepi;
-use crate::tes::balapan::road;
+use crate::tapak::{berbentuk, padat, pita, raba};
+use crate::tepi::{Desa, desa};
 use crate::warga::{Ancaman, NAMA, Warga, langkah};
-use crate::world::{Path, profile};
-use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 /// What a car may go through or over: people get out of its way themselves (warga.rs), the rest is soft or lies flat.
 const LEMBUT: [&str; 20] = [
@@ -22,46 +15,6 @@ const LEMBUT: [&str; 20] = [
     "padi", "ilalang", "selokan", "akses", "pagar",
 ];
 
-struct Desa {
-    path: Rc<Path>,
-    kelompok: BTreeMap<String, Vec<Titik>>,
-    tepi: Rc<Tepi>,
-    rel: Vec<Titik>,
-}
-/// Everything beside the road and what stops a car there, as the page puts it together (panggung.rs).
-fn desa() -> Desa {
-    let path = road();
-    let land = Land::new(path.clone());
-    let plan = rencana(&path, &land);
-    let near = |s: f64, u: f64, k: f64, t: Option<f64>, dz: f64, o: Lain| {
-        let p = path.at(s);
-        let (x, y) = (p.x + cos(p.h) * u, p.y - sin(p.h) * u);
-        Titik { s, u, x, y, k, t: t.unwrap_or(0.0), z: p.z + profile(s, u, None) + dz, g: o.g, ..Titik::default() }
-    };
-    let kelompok = RefCell::new(BTreeMap::<String, Vec<Titik>>::new());
-    jalur(&near, &mut |key, rows, _| drop(kelompok.borrow_mut().insert(key.into(), rows)), &path, &land, &plan);
-    let kelompok = kelompok.into_inner();
-    let mut things = vec![];
-    for m in daftar() {
-        let Some(l) = kelompok.get(&m.nama) else { continue };
-        if m.sifat.tabrak.is_none() && !padat(&m.nama) {
-            continue;
-        }
-        if berbentuk(&m.nama) {
-            let mesh = (m.f)(0);
-            let kaki = tapak(&mesh.v.borrow(), &mesh.i.borrow(), pita(&m.nama));
-            assert!(!kaki.is_empty(), "{} has no foot", m.nama);
-            l.iter().for_each(|q| things.extend(pasang(&kaki, [q.x, q.y, q.z], q.k, q.t)));
-        } else {
-            let t = m.sifat.tabrak.unwrap();
-            l.iter().for_each(|q| things.push([q.x, q.y, t[0] * q.k, q.z + t[1] * q.k, t[0] * q.k]));
-        }
-    }
-    let rel = kelompok["pagar"].clone();
-    let rails: Vec<V3> = rel.iter().map(|q| [q.x, q.y, q.z]).collect();
-    let tepi = Rc::new(Tepi::baru(&path, things, &rails));
-    Desa { path, kelompok, tepi, rel }
-}
 /// On from metre s at v m/s, u metres off the middle and turned by psi, for t seconds. tahan: he keeps as far from the middle as he is, otherwise nobody touches the wheel.
 fn lepas(d: &Desa, [s, v, u, psi]: [f64; 4], t: f64, tahan: bool, mut lihat: impl FnMut(&Ride)) {
     let mut g = Ride::alone(d.path.clone(), false);

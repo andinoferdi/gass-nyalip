@@ -1,4 +1,4 @@
-//! The two cars of the race: how big they are, and their shapes, which scripts/mobil builds in Blender and packs into public/drive/mobil.bin.
+//! The three cars of the race: how big they are, and their shapes, which scripts/mobil builds in Blender and packs into public/drive/mobil.bin.
 //! Measures in metres. x to the right, y forward, z up, the origin on the road halfway between the axles.
 use crate::kendali::{KELUARGA, Lembar, MUNGIL};
 use crate::math::*;
@@ -18,7 +18,7 @@ pub mod bagian {
 }
 pub const BAGIAN: usize = 16;
 
-/// The measures of a car, the same as in its table (scripts/mobil/mpv.py, hatch.py).
+/// The measures of a car, the same as in its table (scripts/mobil/mpv.py, hatch.py, sedan.py).
 #[derive(Debug)]
 pub struct Ukuran {
     pub lembar: Lembar,
@@ -107,6 +107,34 @@ pub const HATCH: Ukuran = Ukuran {
         [[0.762, 0.548, 0.917], [1.032, 0.683, 1.081]],
     ],
 };
+/// Short-boot sedan on the hatchback platform. All three have the same power per kg.
+pub const SEDAN: Ukuran = Ukuran {
+    lembar: Lembar { massa: 1040.0, putar: 1.28, gerak: 0.58, ..MUNGIL },
+    setengah: [0.84, 1.995],
+    atap: 1.505,
+    cat: [0.012, 0.21, 0.70],
+    kotak: [
+        [[0.0; 3]; 2],
+        [[-0.829, 0.911, 0.0], [-0.641, 1.494, 0.583]],
+        [[0.641, 0.911, 0.0], [0.829, 1.494, 0.583]],
+        [[-0.829, -1.494, 0.0], [-0.641, -0.911, 0.583]],
+        [[0.641, -1.494, 0.0], [0.829, -0.911, 0.583]],
+        [[0.0; 3]; 2],
+        [[-0.699, 0.974, 0.765], [0.699, 1.789, 0.944]],
+        [[-0.86, -0.309, 0.302], [-0.616, 0.733, 1.386]],
+        [[0.616, -0.309, 0.302], [0.86, 0.733, 1.386]],
+        [[-0.861, -1.069, 0.302], [-0.616, -0.29, 1.386]],
+        [[0.616, -1.069, 0.302], [0.861, -0.29, 1.386]],
+        [[-0.56, -1.994, 0.664], [0.56, -1.213, 1.105]],
+        [[-0.807, 1.478, 0.217], [0.807, 1.966, 0.72]],
+        [[-0.825, -2.025, 0.217], [0.825, -1.453, 0.664]],
+        [[-1.032, 0.548, 0.917], [-0.762, 0.683, 1.081]],
+        [[0.762, 0.548, 0.917], [1.032, 0.683, 1.081]],
+    ],
+    ..HATCH
+};
+pub const MOBIL: [&Ukuran; 3] = [&MPV, &HATCH, &SEDAN];
+
 impl Ukuran {
     /// Where the four wheels stand: left and right in front, left and right behind.
     pub fn roda4(&self) -> [V2; 4] {
@@ -128,13 +156,13 @@ pub const SUDUT: usize = 16;
 #[cfg(test)]
 pub const SKALA: f64 = 2.5;
 /// For each car, fine and plain, body and glass. None if this is not such a file.
-pub type Isi = [[[Potong; 2]; 2]; 2];
+pub type Isi = [[[Potong; 2]; 2]; 3];
 pub fn kepala(b: &[u8]) -> Option<Isi> {
     let (tanda, rest) = b.split_at_checked(4)?;
-    if tanda != b"GNM1" {
+    if tanda != b"GNM2" {
         return None;
     }
-    let n: Vec<usize> = rest.get(..128)?.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as usize).collect();
+    let n: Vec<usize> = rest.get(..192)?.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as usize).collect();
     let mut p = n.chunks_exact(4).map(|c| Potong { off: c[0], n: c[1], ioff: c[2], ni: c[3] });
     let mut isi = Isi::default();
     for q in isi.iter_mut().flatten().flatten() {

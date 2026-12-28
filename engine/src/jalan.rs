@@ -385,7 +385,9 @@ impl Main {
 
     // ---------- keys
     fn restart(&mut self) {
-        self.fade_to = 1.0;
+        if !self.g.online {
+            self.fade_to = 1.0;
+        }
     }
     fn take(&mut self, again: bool, k: &str) {
         if !self.live {
@@ -395,6 +397,9 @@ impl Main {
             return;
         }
         self.snd.wake();
+        if self.g.online {
+            return;
+        }
         // only the space bar or a tap cuts a crash short
         if !again && self.g.crash > TONTON && k == "s" {
             self.hurry = true;
@@ -425,18 +430,26 @@ impl Main {
         self.filming.is_none() && !self.testing && !self.prep
     }
     fn key(me: &M, e: &KeyboardEvent) {
-        if e.meta_key() || e.ctrl_key() || e.alt_key() {
+        if e.meta_key() || e.ctrl_key() || e.alt_key() || body().class_list().contains("di-ruang") {
             return;
         }
         let m = &mut *me.borrow_mut();
         let code = e.code();
         let k = key_of(&code);
         if !m.live {
+            if matches!(code.as_str(), "Enter" | "Space")
+                && document().active_element().is_some_and(|el| matches!(el.tag_name().as_str(), "BUTTON" | "A" | "INPUT"))
+            {
+                return;
+            }
             if m.siap && !e.repeat() && (k.is_some() || code == "Enter") {
                 e.prevent_default();
                 m.down.extend(k.map(String::from));
                 m.berangkat();
             }
+            return;
+        }
+        if m.g.online && matches!(code.as_str(), "KeyP" | "Escape" | "KeyR" | "KeyO" | "KeyT" | "Enter" | "KeyC") {
             return;
         }
         if m.paused {
@@ -837,7 +850,8 @@ impl Main {
     }
     /// Somebody wants to drive.
     fn berangkat(&mut self) {
-        if self.siap && !self.live {
+        if self.siap && !self.live && !body().class_list().contains("di-ruang") {
+            self.snd.rest(false);
             self.snd.wake();
             self.mine = true;
             self.open();
@@ -849,7 +863,9 @@ impl Main {
             self.ready();
         }
         self.live = true;
-        self.begin();
+        if !self.g.online {
+            self.begin();
+        }
         self.g.events.clear();
         self.l.cut();
         self.fresh();
@@ -879,7 +895,7 @@ impl Main {
                     self.pop(&format!("+{pts}"), "Supri tersalip", 1300.0, 1.0);
                 }
             }
-            Kejadian::Finish => {
+            Kejadian::Finish if !self.g.online => {
                 self.finish();
                 if self.mine {
                     self.rides += 1;
@@ -896,6 +912,7 @@ impl Main {
             Kejadian::Birds if live => self.snd.birds(),
             Kejadian::Cone if live => self.snd.cone(),
             Kejadian::Knock(q) if live && self.g.crash == 0.0 => self.snd.knock(q),
+            Kejadian::Crash if live && self.g.online => self.pop("Tabrakan!", "Kembali ke jalan dalam 3 detik", 2400.0, 2.0),
             Kejadian::Crash if live => self.falls(),
             Kejadian::Supri if self.mine => self.pop("Supri celaka", "", 1700.0, 1.0),
             _ => {}
@@ -1020,10 +1037,16 @@ impl Main {
                 }
             }
         }
-        if (real > 0.25 && !m.tanya.has("slow")) || m.paused || m.testing || m.prep || document().hidden() {
+        if (real > 0.25 && !m.g.online && !m.tanya.has("slow")) || m.paused || m.testing || m.prep || document().hidden() {
             return;
         }
-        let dt = if m.filming.is_some() && now - m.rolled < 1200.0 { 1.0 / m.rate } else { min(1.0, max(1.0, round(real / m.period)) * m.period) };
+        let dt = if m.g.online {
+            real.min(0.1)
+        } else if m.filming.is_some() && now - m.rolled < 1200.0 {
+            1.0 / m.rate
+        } else {
+            min(1.0, max(1.0, round(real / m.period)) * m.period)
+        };
         m.ema += (real - m.ema) * 0.05;
         if m.live {
             let st = m.l.stats.borrow();
@@ -1067,10 +1090,13 @@ impl Main {
         if m.ended > 0.0 {
             m.ended += dt;
         }
-        for _ in 0..n as i32 {
-            let q = if m.mine { m.input() } else { autopilot(&m.g) };
-            m.own = q;
-            m.g.step(h, q);
+        // Room packets advance the simulation, even when the graphics card skips a frame.
+        if !m.g.online {
+            for _ in 0..n as i32 {
+                let q = if m.mine { m.input() } else { autopilot(&m.g) };
+                m.own = q;
+                m.g.step(h, q);
+            }
         }
         for q in std::mem::take(&mut m.g.events) {
             m.happens(q);
@@ -1083,7 +1109,7 @@ impl Main {
         } else {
             5.2
         };
-        if (m.g.crash > long || m.g.fall.as_ref().is_some_and(|f| f.still > 2.4)) && m.fade_to == 0.0 {
+        if !m.g.online && (m.g.crash > long || m.g.fall.as_ref().is_some_and(|f| f.still > 2.4)) && m.fade_to == 0.0 {
             m.fade_to = 1.0;
         }
         m.hints();
@@ -1381,7 +1407,7 @@ async fn pulihkan(me: M) {
     m.down.clear();
     m.snd.rest(false);
     if m.live {
-        m.hold(!m.testing && !m.prep && m.filming.is_none());
+        m.hold(!m.g.online && !m.testing && !m.prep && m.filming.is_none());
         minggir();
     } else if m.siap {
         m.ready();
@@ -2151,11 +2177,86 @@ pub fn jendela(o: &Object, k: &str, get: impl Fn() -> JsValue + 'static, set: Op
 }
 fn hook(me: &M) {
     let o = Object::new();
+    let grid = me.clone();
+    web::set(
+        &o,
+        "grid",
+        Closure::<dyn Fn(u32, u8, u32)>::new(move |slot: u32, seats: u8, seed: u32| {
+            let m = &mut *grid.borrow_mut();
+            if !m.siap || slot >= 3 || seats & (1 << slot) == 0 {
+                return;
+            }
+            m.g = Ride::grid(slot as usize, seats, seed);
+            m.down.clear();
+            m.pts.clear();
+            m.mine = true;
+            m.fingers |= window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|q| q.matches());
+            m.snd.rest(false);
+            m.snd.wake();
+            m.open();
+            m.papan.tulis(&m.g, m.look);
+            m.whole = false;
+        })
+        .into_js_value(),
+    );
+    let input = me.clone();
+    web::set(
+        &o,
+        "controls",
+        Closure::<dyn Fn() -> js_sys::Uint8Array>::new(move || {
+            let m = &mut *input.borrow_mut();
+            let q = if document().hidden() { Masukan::default() } else { m.input() };
+            m.own = q;
+            js_sys::Uint8Array::from(&q.packet()[..])
+        })
+        .into_js_value(),
+    );
+    let drive = me.clone();
+    web::set(
+        &o,
+        "drive",
+        Closure::<dyn Fn(js_sys::Uint8Array)>::new(move |packet: js_sys::Uint8Array| {
+            let m = &mut *drive.borrow_mut();
+            let crash = m.g.crash;
+            let count = m.g.rivals.len();
+            m.g.drive(&packet.to_vec());
+            if crash > 0.0 && m.g.crash == 0.0 || count != m.g.rivals.len() {
+                m.l.cut();
+            }
+        })
+        .into_js_value(),
+    );
+    let exit = me.clone();
+    web::set(
+        &o,
+        "exitRoom",
+        Closure::<dyn Fn()>::new(move || {
+            let m = &mut *exit.borrow_mut();
+            if !m.g.online {
+                return;
+            }
+            m.live = false;
+            m.log.clear();
+            m.down.clear();
+            m.pts.clear();
+            m.touch();
+            m.snd.rest(true);
+            m.g = Ride::new(m.g.path.clone());
+            m.g.pasang(m.l.tepi.clone());
+            m.l.cut();
+            m.fresh();
+            class(&m.e.muat, "lewat", false);
+        })
+        .into_js_value(),
+    );
+    let wake = me.clone();
+    web::set(&o, "wake", Closure::<dyn Fn()>::new(move || wake.borrow().snd.wake()).into_js_value());
     let see = |k: &str, f: fn(&Main) -> JsValue| {
         let me = me.clone();
         jendela(&o, k, move || f(&me.borrow()), None);
     };
     see("g", |m| potret(&m.g).into());
+    see("standings", |m| larik(m.g.standings()).into());
     see("snd", |m| js!(mode: m.snd.mode() as u32).into());
     see("log", |m| larik(m.log.iter().map(Catat::js)).into());
     see("rate", |m| m.rate.into());

@@ -1,4 +1,4 @@
-// The two cars of the race. m: where each part is, q: where it was in the picture before (mobil.rs, bagian).
+// The cars of the race. m: where each part is, q: where it was in the picture before (mobil.rs, bagian).
 // kaca: how broken each pane is, retak: where the windscreen was struck, kisi: the net of the body, how far each of its points was pushed and how crumpled it is there (rusak.rs), lo, jarak: where that net begins and how wide its meshes are.
 // cat: paint, whose car. go: brake lamps, speed 0-1, time, steering. ukur: half the wheelbase, wheel, rim, half the track. badan: half as wide, half as long, how high, where it is across the road. debu: how much earth a crash threw on it, and the foot of the windscreen, ahead and up.
 struct MP{m:array<mat4x4f,16>,q:array<mat4x4f,16>,cat:vec4f,go:vec4f,ukur:vec4f,badan:vec4f,penyok:vec4f,debu:vec4f,kaca:array<vec4f,2>,retak:vec4f,lo:vec4f,jarak:vec4f,kisi:array<vec4f,455>};
@@ -32,7 +32,7 @@ fn pantul(p:vec3f,d:vec3f,R:vec3f,r:f32)->vec3f{let up=env(vec3f(0.,0.,1.),0);le
  // whoever drives beside it slides along its doors
  let rp=F.mate[0].xyz-M.m[0][3].xyz;if(F.mate[0].w>0.&&dot(rp,rp)<60.){let a=hl(rp);let f=hl(F.mate[1].xyz);let D=normalize(d);let li=up*.9+F.sunE.rgb*.05;c=mix(c,mix(vec3f(.10,.05,.04),vec3f(.16,.16,.155),step(.5,M.cat.w))*li,.85*near2(p,D,a+vec3f(0.,0.,.55)-f*1.5,a+vec3f(0.,0.,.55)+f*1.5,.55,.10));}
  return c;}
-// AG 1426 WK. Five pixels by seven per glyph, one row per five bits.
+// AG 1426 WK, AG 6241 WK, AG 4261 WK. Five pixels by seven per glyph, one row per five bits.
 const HGL=array<vec2u,8>(vec2u(0x631fc62eu,0x4u),vec2u(0xa31e862eu,0x3u),vec2u(0x884210c4u,0x3u),vec2u(0x11f4a988u,0x2u),vec2u(0xc444422eu,0x7u),vec2u(0xa317842eu,0x3u),vec2u(0x775ac631u,0x4u),vec2u(0x52519531u,0x4u));
 fn huruf(i:u32,p:vec2f)->f32{if(p.x<0.||p.x>4.||p.y<0.||p.y>6.){return 0.;}let k=u32(p.y)*5u+u32(p.x);let g=HGL[i];return f32((select(g.x,g.y,k>=32u)>>(k%32u))&1u);}
 // p: which letter and where in it, seven rows high
@@ -40,7 +40,7 @@ fn tinta(i:i32,x:f32,y:f32,e:f32)->f32{if(i<0){return 0.;}let f=vec2f((x-.5)*6.4
 // black on white as they have been since 2022: district, number, series, and under them until when it is valid, month and year
 fn pelat(uv:vec2f,e:f32)->vec3f{var t=array<i32,10>(0,1,-1,2,3,4,5,-1,6,7);var u=array<i32,5>(2,4,-1,4,5);
  let a=(uv.x-.045)/.91*10.;let b=(uv.x-.40)/.20*5.;var ink=0.;
- if(a>=0.&&a<10.&&uv.y<.72){var i=t[i32(a)];if(M.cat.w>.5&&i>1&&i<6){i=7-i;}ink=tinta(i,fract(a),(uv.y-.12)/.56*7.-.5,e);}
+ if(a>=0.&&a<10.&&uv.y<.72){var i=t[i32(a)];if(i>1&&i<6){if(M.cat.w>1.5){i=select(i+1,2,i==5);}else if(M.cat.w>.5){i=7-i;}}ink=tinta(i,fract(a),(uv.y-.12)/.56*7.-.5,e);}
  if(b>=0.&&b<5.&&uv.y>.72){ink=tinta(u[i32(b)],fract(b),(uv.y-.77)/.145*7.-.5,e*2.5);}
  let ed=min(min(uv.x,1.-uv.x)*.43,min(uv.y,1.-uv.y)*.135);let fr=1.-smoothstep(.0022,.0030+e,abs(ed-.0050));return mix(vec3f(.82,.81,.75),vec3f(.01,.009,.008),max(ink,fr*.8));}
 fn benjol(P:vec3f,N:vec3f,h:f32)->vec3f{let dx=dpdx(P);let dy=dpdy(P);let r1=cross(dy,N);let r2=cross(N,dx);let d=dot(dx,r1);return normalize(abs(d)*N-sign(d)*(dpdx(h)*r1+dpdy(h)*r2)+N*1e-12);}

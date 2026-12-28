@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Logo } from "./logo";
+import { Multiplayer } from "./multiplayer";
 
 const PUTAR = { kiri: 180, kanan: 0, atas: -90, bawah: 90 };
 
@@ -229,9 +230,18 @@ export function Game() {
                 Membuka halaman
               </span>
             </div>
-            <button id="gas" className="tombol" disabled>
-              Gas
-            </button>
+            <div className="pilih-mode">
+              <button id="bersama" className="tombol garis" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="9" cy="8" r="3.5" />
+                  <path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 5a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v2" />
+                </svg>
+                Multiplayer
+              </button>
+              <button id="gas" className="tombol" disabled>
+                Gas
+              </button>
+            </div>
             <div className="gagal">
               <pre id="galat" role="alert" />
               <div className="pilihan">
@@ -257,6 +267,7 @@ export function Game() {
         </div>
         <i className="sapu" />
       </div>
+      <Multiplayer />
     </main>
   );
 }

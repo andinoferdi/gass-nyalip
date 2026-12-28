@@ -501,7 +501,7 @@ def tulis(nama, a, mutu):
 def mobilnya(berkas, ke):
     """The fine body of a car out of mobil.bin: corners and triangles."""
     b = open(berkas, "rb").read()
-    k = np.frombuffer(b, "<u4", 32, 4).reshape(2, 2, 2, 4)[ke, 0, 0]
+    k = np.frombuffer(b, "<u4", 48, 4).reshape(3, 2, 2, 4)[ke, 0, 0]
     v = np.frombuffer(b, "<i2", k[1] * 8, k[0]).reshape(-1, 8)[:, :3] / 32767 * SKALA
     return v, np.frombuffer(b, "<u2", k[3], k[2]).reshape(-1, 3).astype(int)
 

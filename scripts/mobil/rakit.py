@@ -103,11 +103,24 @@ def buat(C, halus=True):
     atap = sambung(parit, atap_blk, balik(cermin(parit)), balik(kaca_atas))
     B.panel(J, "l", atap, jenis=CAT, h=h)
     M.kulit_dalam(J, "l", atap, [], BODI, halus, 0.03 if halus else 0.05)
-    z5 = G["pintu5"][0]
-    pintu = sambung(g("b", [(-z5[0], z5[1]), (0, z5[1] + 0.022), z5[:2]]), pintu5, g("b", [p5, (-p5[0], p5[1])]), balik(cermin(pintu5)))
-    B.panel(J, "b", pintu, [kaca5, ekor_p, cermin(ekor_p)], CAT, BAGASI, h=h, lukis=pita)
-    M.kulit_dalam(J, "b", pintu, [kaca5], BAGASI, halus)
-    B.panel(J, "b", kaca5, jenis=KACA, bagian=BAGASI, dalam=0.005, **kaca)
+    if "ambang_bagasi" in G:
+        # A sedan's rear glass stays in the frame when the boot opens.
+        edge = g("b", setengah([G["pintu5"][2], (0, G["ambang_bagasi"])]))
+        q = g("b", G["pintu5"][:3])
+        frame = sambung(balik(atap_blk), q, edge, balik(cermin(q)))
+        B.panel(J, "b", frame, [kaca5], CAT, BODI, h=h)
+        M.kulit_dalam(J, "b", frame, [kaca5], BODI, halus)
+        B.panel(J, "b", kaca5, jenis=KACA, bagian=BODI, dalam=0.005, **kaca)
+        q = g("b", G["pintu5"][2:])
+        pintu = sambung(balik(edge), q, g("b", [p5, (-p5[0], p5[1])]), balik(cermin(q)))
+        B.panel(J, "b", pintu, [ekor_p, cermin(ekor_p)], CAT, BAGASI, h=h)
+        M.kulit_dalam(J, "b", pintu, [], BAGASI, halus)
+    else:
+        z5 = G["pintu5"][0]
+        pintu = sambung(g("b", [(-z5[0], z5[1]), (0, z5[1] + 0.022), z5[:2]]), pintu5, g("b", [p5, (-p5[0], p5[1])]), balik(cermin(pintu5)))
+        B.panel(J, "b", pintu, [kaca5, ekor_p, cermin(ekor_p)], CAT, BAGASI, h=h, lukis=pita)
+        M.kulit_dalam(J, "b", pintu, [kaca5], BAGASI, halus)
+        B.panel(J, "b", kaca5, jenis=KACA, bagian=BAGASI, dalam=0.005, **kaca)
     # ---------- bumpers
     gril, kabut = tutup("d", setengah(G["gril"])), tutup("d", G["kabut"], 0.02)
     kisi = [B.garis("d", setengah(G["kisi"]), 0.012, min(ds, 0.04), True)] if "kisi" in G else []
@@ -138,10 +151,11 @@ def buat(C, halus=True):
     M.pelat(J, np.array([0, float(M.K["muka"](zd)) + 0.004, zd]), 0.0, BUMPER_D, 1)
     M.pelat(J, np.array([0, float(M.K["buntut"](zp)) - 0.006, zp]), 0.0, BAGASI, -1)
     balok(J, (0, float(M.K["buntut"](zg)) + 0.002, zg), (0.52, 0.035, 0.030), G.get("jenis_palang", HITAM), BAGASI, 0.010, 3)
-    y, z, w, d = G["sayap"]
-    R = putar_x(0.13)
-    balok(J, (0, y, z), (w, d, 0.034), CAT, BAGASI, 0.0165, 7 if halus else 3, putar=R, ubah=lambda u, q: q + np.stack([0 * u[:, 0], 0.055 * u[:, 0] ** 2, -0.024 * u[:, 0] ** 2], 1))
-    balok(J, np.array([0, y, z]) + R @ np.array([0, -d / 2 + 0.002, 0]), (0.30, 0.010, 0.014), LAMPU_M, BAGASI, 0.004, 2, putar=R)
+    if G["sayap"]:
+        y, z, w, d = G["sayap"]
+        R = putar_x(0.13)
+        balok(J, (0, y, z), (w, d, 0.034), CAT, BAGASI, 0.0165, 7 if halus else 3, putar=R, ubah=lambda u, q: q + np.stack([0 * u[:, 0], 0.055 * u[:, 0] ** 2, -0.024 * u[:, 0] ** 2], 1))
+        balok(J, np.array([0, y, z]) + R @ np.array([0, -d / 2 + 0.002, 0]), (0.30, 0.010, 0.014), LAMPU_M, BAGASI, 0.004, 2, putar=R)
     for w in G["wiper"]:
         M.wiper(J, *w)
     y, z = G["antena"]

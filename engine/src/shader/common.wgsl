@@ -8,16 +8,17 @@ struct Frame{vp:mat4x4f,vpN:mat4x4f,vpP:mat4x4f,sunR:mat4x4f,sunW:mat4x4f,rm:mat
  free:array<vec4f,3>,
  sunN:mat4x4f,shn:vec4f, // the fine shadow map close to the camera: texel size x, y, bias, on
  bod:array<vec4f,6>, // a body that lies or rolls on the ground: hips, chest, head, a knee, feet as balls. radius 0: nobody has fallen
- sunR2:mat4x4f,who:vec4f,mate:array<vec4f,2>, // the other rider: the light's view of him, which half of the riders' shade map belongs to sunR (x) and whose clothes these are (y), where his board is and which way it points
+ sunR2:mat4x4f,who:vec4f,mate:array<vec4f,2>, // the other rider: the light's view of him, shadow tile order (xyz) and camera car (w), where his board is and which way it points
  loo:vec4f,lo:array<vec4f,12>, // stones and cones on the road: a ball round all of them (radius 0: none), then each: middle and radius, or for a standing cone its middle and -1
  wx:array<vec4f,4>, // the weather of a run, see run_coast.rs
  carA:array<vec4f,20>,carB:array<vec4f,20>,carC:array<vec4f,20>, // traffic, the nearest first: place and heading now, one frame ago, paint and slope. z below -9000 = no car. z of carC below zero: a model from kendaraan.rs, then x is its lean (2 more while it brakes) and y how far its wheels have turned
  rig:array<vec4f,80>, // four for each of those: two boxes for its shade (half width, back, front, bottom, top) and its wheels (front axle, rear axle, radius, half track, half tyre), see armada.rs, and a number of its own from 0 to 1
  bdy:array<vec4f,8>, // and his other knee, shoulders, elbows, wrists and one foot
+ sunR3:mat4x4f,
  bn:array<vec4u,256>, // 64 x 64 dither values, a byte each
- // from light.rs, see there. prb: the soft light round him, the other rider and twenty cars, six colours low and six high above the road. key: where most of it comes from, and how much of the road's share that is
+ // from light.rs, see there. prb: the soft light round the three riders and twenty cars, six colours low and six high above the road. key: where most of it comes from, and how much of the road's share that is
  // bar: eighteen bars with round ends per rider, the last four his wheels. dck: his board as a plate. rnd: a ball round it all
- prb:array<vec4f,264>,key:array<vec4f,2>,bar:array<vec4f,72>,dck:array<vec4f,8>,rnd:array<vec4f,2>};
+ prb:array<vec4f,276>,key:array<vec4f,3>,bar:array<vec4f,108>,dck:array<vec4f,12>,rnd:array<vec4f,3>};
 @group(0) @binding(0) var<uniform> F:Frame;
 @group(0) @binding(1) var sL:sampler; @group(0) @binding(2) var sW:sampler; @group(0) @binding(3) var sC:sampler_comparison;
 @group(0) @binding(4) var skyT:texture_2d<f32>; @group(0) @binding(5) var envT:texture_2d_array<f32>;
@@ -57,8 +58,8 @@ const PD=array<vec2f,12>(vec2f(-.326,-.406),vec2f(-.840,-.074),vec2f(-.696,.457)
 // rider's shadow: softens with distance from the caster, as the real sun's does. y = metres of blocker behind the surface
 var<private> soft_:f32=.0021;
 fn shadowR(P:vec3f,N:vec3f,px:vec2f)->vec2f{let nl=dot(N,F.sun.xyz);let P1=vec4f(P+N*(.004+.010*(1.-sat(nl))),1.);
- // the map holds two views side by side, one round each rider
- for(var k=0;k<2;k++){var q:vec4f;if(k==0){q=F.sunR*P1;}else{q=F.sunR2*P1;}if(any(abs(q.xy)>vec2f(.99))||q.z>1.){continue;}let uv=vec2f((q.x*.5+.5+abs(F.who.x-f32(k)))*.5,q.y*-.5+.5);let R=rot2(noiseT(px)*6.283);let S=vec2f(.5,1.)/F.sunS.zw;var bz=0.;var bn=0.;let dim=vec2f(textureDimensions(shR));
+ // the map holds three views side by side, one round each rider
+ for(var k=0;k<3;k++){var q:vec4f;if(k==0){q=F.sunR*P1;}else if(k==1){q=F.sunR2*P1;}else{q=F.sunR3*P1;}if(any(abs(q.xy)>vec2f(.99))||q.z>1.){continue;}let uv=vec2f((q.x*.5+.5+F.who[k])/3.,q.y*-.5+.5);let R=rot2(noiseT(px)*6.283);let S=vec2f(1./3.,1.)/F.sunS.zw;var bz=0.;var bn=0.;let dim=vec2f(textureDimensions(shR));
   for(var i=0;i<RSUN;i++){let o=R*PD[i*LANGKAH]*min(.035,.012+q.z*F.sunS.y*.004)*S;let z=textureLoad(shR,vec2i(clamp((uv+o)*dim,vec2f(0.),dim-1.)),0);if(z<q.z-.0002){bz+=z;bn+=1.;}}
   if(bn<.5){continue;}bz/=bn;let dist=(q.z-bz)*F.sunS.y;let rad=clamp(dist*.0047,soft_,.09)*S;var s=0.;for(var i=0;i<RSUN;i++){s+=textureSampleCompareLevel(shR,sC,uv+R*PD[i*LANGKAH]*rad,q.z-.0002);}return vec2f(s/f32(RSUN),dist);}
  return vec2f(1.,0.);}
@@ -138,7 +139,7 @@ fn edge2(x:f32,h:f32,w:f32)->f32{let a=w-x;let b=w+x;return .5*(a/sqrt(a*a+h*h)+
 // where a wheel stands on the road neither sun nor sky gets in: black at the line it touches, gone a hand's breadth away. under() leaves it here
 var<private> touch_:f32=1.;
 // what is left of the soft light on the ground under and beside a rider
-fn under(P:vec3f,N:vec3f)->f32{var o=1.;for(var k=0u;k<2u;k++){let c=F.rnd[k];let g=P-c.xyz;let gg=dot(g,g);if(c.w<=0.||gg>c.w*c.w){continue;}
+fn under(P:vec3f,N:vec3f)->f32{var o=1.;for(var k=0u;k<3u;k++){let c=F.rnd[k];let g=P-c.xyz;let gg=dot(g,g);if(c.w<=0.||gg>c.w*c.w){continue;}
   // a car's floor a hand's breadth above the ground, and the four places where its tyres stand
   let D=F.dck[k*4u].xyz;let X=F.dck[k*4u+1u];let Y=F.dck[k*4u+2u];let Z=F.dck[k*4u+3u].xyz;let ax=vec2f(F.dck[k*4u+3u].w,F.dck[k*4u].w);let d=P-D;let x=dot(d,X.xyz);let y=dot(d,Y.xyz);let h=max(abs(dot(d,Z)),.05);let up=smoothstep(.5,.9,Z.z);
   var s=(1.-.97*edge2(x,h,X.w)*edge2(y,h,Y.w));let q=vec2f(max(abs(abs(x)-ax.x)-.070,0.),max(abs(abs(y)-ax.y)-.050,0.));let w=dot(q,q);let low=smoothstep(.30,.20,h)*up;s*=1.-.75*exp(-w/.006)*low;touch_*=mix(1.,(1.-.90*exp(-w/.00045))*(1.-.45*exp(-w/.0042)),low);
