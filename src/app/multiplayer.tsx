@@ -26,6 +26,10 @@ export function Multiplayer() {
   const [slot, setSlot] = useState(-1);
   const [count, setCount] = useState<number | null>(null);
   const [ping, setPing] = useState<number | null>(null);
+  const [region, setRegion] = useState<string>();
+  const [consent, setConsent] = useState(false);
+  const [peers, setPeers] = useState<number[]>([]);
+  const [reconnecting, setReconnecting] = useState(false);
   const [board, setBoard] = useState<Board | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -49,6 +53,11 @@ export function Multiplayer() {
   function leave(reason = "") {
     connection.current?.close();
     connection.current = null;
+    setReconnecting(false);
+    setConsent(false);
+    setPeers([]);
+    setRegion(undefined);
+    setPing(null);
     setSlot(-1);
     setRoom(null);
     setBoard(null);
@@ -82,8 +91,15 @@ export function Multiplayer() {
         setPending(true);
         setMessage("Menyiapkan garis start…");
         break;
+      case "reconnecting":
+        setReconnecting(msg.active);
+        break;
       case "latency":
         setPing(msg.ms);
+        setRegion(msg.region);
+        break;
+      case "direct":
+        setPeers(msg.pings);
         break;
       case "count":
         menu(false);
@@ -105,7 +121,7 @@ export function Multiplayer() {
     setPending(true);
     setMessage("Menyambungkan…");
     try {
-      connection.current = connect(id, receive);
+      connection.current = connect(id, receive, consent);
     } catch {
       leave("Server balapan nggak bisa dihubungi.");
     }
@@ -129,6 +145,10 @@ export function Multiplayer() {
   const ready = players.length >= 2 && players.every((p) => p.ready);
   const mine = board?.order.find((r) => r.slot === slot);
   const won = !!mine?.time && board?.order[0] === mine;
+  const network = reconnecting ? "Menyambungkan kembali…" : [
+    "Ping server" + (region ? " " + region.toUpperCase() : "") + " " + (ping === null ? "–" : ping + " ms"),
+    peers.length ? "P2P " + peers.map((ms) => ms < 1 ? "<1" : Math.round(ms)).join(" / ") + " ms" : "",
+  ].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -183,6 +203,10 @@ export function Multiplayer() {
 
         {!room ? (
           <>
+            <label className={styles.direct}>
+              <input type="checkbox" checked={consent} disabled={pending} onChange={(e) => setConsent(e.target.checked)} />
+              <span><b>Koneksi langsung (P2P)</b> untuk respons lebih cepat. Alamat IP bisa terlihat oleh pemain lain yang ikut serta dan layanan STUN Cloudflare.</span>
+            </label>
             <button className="tombol" disabled={pending} onClick={() => enter(null)}>Buat ruang</button>
             <div className={styles.or}>atau</div>
             <form className={styles.join} onSubmit={(e) => { e.preventDefault(); if (code.length === 6 && !pending) enter(code); }}>
@@ -194,6 +218,7 @@ export function Multiplayer() {
           </>
         ) : (
           <>
+            {!reconnecting && <small>{network}</small>}
             {!board?.end && <p>{players.length} / 3 pemain · {players.length === 1 ? "Bagikan kode ke temanmu." :
               !ready ? "Menunggu semua siap…" : host ? "Siap balapan!" : "Menunggu host mulai…"}</p>}
             {board?.end && !host && <p>Menunggu host membuka ruang lagi…</p>}
@@ -206,21 +231,21 @@ export function Multiplayer() {
             </div>
           </>
         )}
-        {message && <p role="status">{message}</p>}
+        {(reconnecting || message) && <p role="status">{reconnecting ? "Menyambungkan kembali…" : message}</p>}
       </dialog>
       {count !== null && room && (
         <>
           <div className={`papan ${styles.standings}`}>
             <b>{mine && board ? board.order.indexOf(mine) + 1 : "–"} <small>/ {players.length}</small></b>
             <span>{cars[slot].name}</span>
-            <span>Ping {ping === null ? "–" : ping + " ms"}</span>
+            <span>{network}</span>
             {board?.order.map((r, i) => (
               <div key={r.slot}>
                 <i style={{ background: cars[r.slot].color }} />
                 {r.time ? time(r.time) : r.slot === slot ? "Kamu" : (i + 1) + " · " + Math.round(r.s - (mine?.s ?? 0)) + " m"}
               </div>
             ))}
-            {board && board.remaining <= 45 && <span>Sisa {board.remaining} dtk</span>}
+            {board?.remaining != null && <span>Sisa {board.remaining} dtk</span>}
           </div>
           <button aria-label="Keluar balapan" className={styles.exit} onClick={() => leave()}>Keluar</button>
           {count > 0 && <div key={count} className={styles.count} role="status">{count}</div>}

@@ -21,13 +21,14 @@ export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___u8__
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___u32__u8__u32______true_: (a: number, b: number, c: number, d: number, e: number) => void;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___wasm_bindgen_9cb8ae2168a2fcfe___JsValue__wasm_bindgen_9cb8ae2168a2fcfe___JsValue______true_: (a: number, b: number, c: any, d: any) => void;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___wasm_bindgen_9cb8ae2168a2fcfe___JsValue__core_37adf5fa73ae8b92___result__Result_____wasm_bindgen_9cb8ae2168a2fcfe___JsError___true_: (a: number, b: number, c: any) => [number, number];
+export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___u8__js_sys_e37515a6b2e33214___Uint8Array______true_: (a: number, b: number, c: number, d: any) => void;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___js_sys_e37515a6b2e33214___Function_fn_wasm_bindgen_9cb8ae2168a2fcfe___JsValue_____wasm_bindgen_9cb8ae2168a2fcfe___sys__Undefined___js_sys_e37515a6b2e33214___Function_fn_wasm_bindgen_9cb8ae2168a2fcfe___JsValue_____wasm_bindgen_9cb8ae2168a2fcfe___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___wasm_bindgen_9cb8ae2168a2fcfe___JsValue______true_: (a: number, b: number, c: any) => void;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___wasm_bindgen_9cb8ae2168a2fcfe___JsValue______true__1_: (a: number, b: number, c: any) => void;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___wasm_bindgen_9cb8ae2168a2fcfe___JsValue______true__1__9: (a: number, b: number, c: any) => void;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___wasm_bindgen_9cb8ae2168a2fcfe___JsValue______true__1__10: (a: number, b: number, c: any) => void;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___wasm_bindgen_9cb8ae2168a2fcfe___JsValue__true_: (a: number, b: number) => any;
-export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___wasm_bindgen_9cb8ae2168a2fcfe___JsValue__true__17: (a: number, b: number) => any;
+export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke___wasm_bindgen_9cb8ae2168a2fcfe___JsValue__true__18: (a: number, b: number) => any;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke_______true_: (a: number, b: number) => void;
 export const wasm_bindgen_9cb8ae2168a2fcfe___convert__closures_____invoke_______true__1_: (a: number, b: number) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;

@@ -1,5 +1,8 @@
+import { openRaceSocket } from "./race-socket";
+import { directControls, type Signal } from "./direct";
+
 // The server owns the race clock. The browser predicts between ordered frames.
-export type Player = { slot: number; ready: boolean };
+export type Player = { slot: number; ready: boolean; peer?: string };
 export type Room = {
   type: "room";
   code: string;
@@ -12,18 +15,21 @@ export type Board = {
   type: "board";
   order: { slot: number; s: number; time: number }[];
   end: boolean;
-  remaining: number;
+  remaining: number | null;
 };
 export type Update = Room | Board
   | { type: "error"; reason: string }
   | { type: "seat"; slot: number }
   | { type: "grid"; seats: number; seed: number }
-  | { type: "latency"; ms: number | null }
+  | { type: "reconnecting"; active: boolean }
+  | { type: "latency"; ms: number | null; region?: string }
+  | { type: "direct"; pings: number[] }
   | { type: "count"; n: number };
 
 type Ride = {
   grid: (slot: number, mask: number, seed: number) => void;
   predictStart: (seats: number, rtt: number) => void;
+  peerControls: (slot: number, data: Uint8Array) => void;
   controls: () => Uint8Array;
   drive: (data: Uint8Array, rtt: number) => void;
   wake: () => void;
@@ -31,17 +37,18 @@ type Ride = {
 };
 
 const engine = () => (window as Window & { RIDE?: Ride }).RIDE;
-const offline = "Server balapan belum tersambung. Coba lagi sebentar.";
 
-function streamControls(ws: WebSocket, ride: Ride) {
+function streamControls(socket: ReturnType<typeof openRaceSocket>, ride: Ride, direct?: ReturnType<typeof directControls>) {
   let last: Uint8Array | undefined;
   let sent = -Infinity;
   let retry = 0;
   const sample = () => {
-    if (ws.readyState !== WebSocket.OPEN) return;
     // Always update local prediction. Coalesce rapid changes on the wire and
     // send only the newest state once a congested connection drains.
     const input = ride.controls();
+    direct?.controls(input);
+    const ws = socket.current;
+    if (ws?.readyState !== WebSocket.OPEN) return;
     const elapsed = performance.now() - sent;
     if (ws.bufferedAmount > 32) return;
     const previous = last;
@@ -74,11 +81,9 @@ function streamControls(ws: WebSocket, ride: Ride) {
   };
 }
 
-export function connect(code: string | null, update: (message: Update) => void) {
+export function connect(code: string | null, update: (message: Update) => void, consent = false) {
   const url = process.env.NEXT_PUBLIC_RACE_URL ||
     (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/race";
-  const ws = new WebSocket(url);
-  ws.binaryType = "arraybuffer";
   let slot = -1;
   let closed = false;
   let stopControls: (() => void) | undefined;
@@ -88,21 +93,31 @@ export function connect(code: string | null, update: (message: Update) => void) 
   const samples: number[] = [];
   let rtt = 0;
   let lastReply = 0;
+  const direct = consent && typeof RTCPeerConnection === "function" ? directControls(
+    (to, kind, value) => {
+      const ws = socket.current;
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "signal", to, kind, value }));
+    },
+    (from, input) => engine()?.peerControls(from, input),
+    () => rtt,
+  ) : undefined;
   const ping = () => {
+    if (direct) update({ type: "direct", pings: direct.probe() });
     if (lastReply && performance.now() - lastReply > 2500) {
       lastReply = 0;
       update({ type: "latency", ms: null });
     }
-    if (ws.readyState === WebSocket.OPEN && !ws.bufferedAmount) {
+    const ws = socket.current;
+    if (ws?.readyState === WebSocket.OPEN && !ws.bufferedAmount) {
       ws.send(JSON.stringify({ type: "ping", sent: performance.now() }));
     }
   };
   const gas = document.getElementById("gas") as HTMLButtonElement;
   const loading = document.getElementById("muat")!;
   const send = (type: string) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(type === "join" ? { type, code } : { type }));
+    const ws = socket.current;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type }));
   };
-  const timeout = window.setTimeout(() => fail(offline), 12000);
   const check = () => {
     if (loading.classList.contains("rusak")) return fail("Game gagal dimuat. Tutup lalu muat ulang halaman.");
     if (slot >= 0 && engine() && !gas.disabled) {
@@ -112,10 +127,11 @@ export function connect(code: string | null, update: (message: Update) => void) 
   };
   const watch = new MutationObserver(check);
   function stop() {
+    direct?.race(0);
     stopControls?.();
     stopControls = undefined;
-    window.clearInterval(probe);
     window.clearTimeout(startTimer);
+    startTimer = 0;
     seats = 0;
     samples.length = 0;
     rtt = lastReply = 0;
@@ -125,9 +141,10 @@ export function connect(code: string | null, update: (message: Update) => void) 
     if (closed) return;
     closed = true;
     watch.disconnect();
-    window.clearTimeout(timeout);
+    window.clearInterval(probe);
     stop();
-    ws.close();
+    direct?.close();
+    socket.close();
     window.removeEventListener("pagehide", close);
   }
   function fail(reason: string) {
@@ -135,19 +152,10 @@ export function connect(code: string | null, update: (message: Update) => void) 
     close();
     update({ type: "error", reason });
   }
-  window.addEventListener("pagehide", close);
-  engine()?.wake();
-  ws.onopen = () => send(code ? "join" : "create");
-  ws.onclose = () => fail(slot < 0 ? offline : "Koneksi terputus. Masuk lagi dengan kode ruang.");
-  ws.onmessage = ({ data }) => {
-    if (closed) return;
-    if (data instanceof ArrayBuffer) {
-      engine()?.drive(new Uint8Array(data), rtt);
-      return;
-    }
-    const msg: Update | { type: "pong"; sent: number } = JSON.parse(data);
+  function receive(msg: Update | Signal | { type: "pong"; sent: number; region?: string }) {
+    if (msg.type === "signal") return direct?.receive(msg);
+    if (msg.type === "room") direct?.roster(slot, msg.players);
     if (msg.type === "pong") {
-      if (!seats) return;
       const now = performance.now();
       const sample = now - msg.sent;
       if (!Number.isFinite(sample) || sample < 0) return;
@@ -157,27 +165,29 @@ export function connect(code: string | null, update: (message: Update) => void) 
       samples.push(sample);
       if (samples.length > 3) samples.shift();
       rtt = [...samples].sort((a, b) => a - b)[Math.floor(samples.length / 2)];
-      update({ type: "latency", ms: Math.round(sample) });
+      update({ type: "latency", ms: Math.round(sample), region: msg.region });
       return;
     }
     if (msg.type === "error") return fail(msg.reason);
     if (msg.type === "seat") {
-      window.clearTimeout(timeout);
       slot = msg.slot;
+      probe = window.setInterval(ping, 1000);
       watch.observe(gas, { attributes: true, attributeFilter: ["disabled"] });
       watch.observe(loading, { attributes: true, attributeFilter: ["class"] });
       check();
     } else if (msg.type === "grid") {
       const ride = engine();
       if (!ride) return fail("Mesin belum siap. Coba gabung lagi.");
+      samples.length = 0;
+      rtt = 0;
       seats = msg.seats;
       ride.grid(slot, msg.seats, msg.seed);
-      stopControls = streamControls(ws, ride);
+      direct?.race(msg.seed);
+      stopControls = streamControls(socket, ride, direct);
       send("loaded");
     } else if (msg.type === "count" && msg.n === 3) {
       ping();
-      probe = window.setInterval(ping, 1000);
-    } else if (msg.type === "count" && msg.n === 1 && rtt > 0) {
+    } else if (msg.type === "count" && msg.n === 1 && rtt > 0 && !startTimer) {
       // The countdown has already travelled downstream. Allow the upstream
       // trip as well so our first input reaches the room on its first tick.
       startTimer = window.setTimeout(() => {
@@ -191,6 +201,23 @@ export function connect(code: string | null, update: (message: Update) => void) 
       stop();
     }
     update(msg);
-  };
+  }
+  const socket = openRaceSocket(url, code, receive,
+    (data) => engine()?.drive(data, rtt),
+    (phase) => {
+      if (phase === "lobby") check();
+      if (phase === "grid" && seats) send("loaded");
+      if (seats) {
+        const input = engine()?.controls();
+        if (input) socket.current?.send(input);
+      }
+      ping();
+    },
+    (active) => update({ type: "reconnecting", active }),
+    fail,
+    !!direct,
+  );
+  window.addEventListener("pagehide", close);
+  engine()?.wake();
   return { send, close };
 }

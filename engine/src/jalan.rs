@@ -1013,7 +1013,9 @@ impl Main {
         if now - m.last_draw < (1.0 / m.rate - m.period * 0.5) * 1000.0 {
             return; // by the clock, not by counting refreshes: the browser leaves some out while the graphics card is busy
         }
-        if m.line.get() >= m.line_max {
+        // Avoid queuing extra pictures of old steering while the GPU is busy.
+        let in_flight = if m.g.online { m.line_max.min(2) } else { m.line_max };
+        if m.line.get() >= in_flight {
             m.penuh.set(nz(m.penuh.get(), now));
             // where the word that they are done never comes, the browser alone sets the pace, until one does come
             if now - m.penuh.get() < BISU {
@@ -1153,7 +1155,14 @@ impl Main {
             }
         }
         style(&m.e.tirai, "opacity", &if m.fade < 0.004 { 0.0 } else { m.fade }.to_string());
-        let picture = if m.g.online { m.prediction.present(&mut m.g, m.own, dt) } else { &mut m.g };
+        let picture = if m.g.online {
+            // Read the pad on the draw boundary as well as on the network
+            // timer. A late packet or a delayed poll must not gate steering.
+            m.own = m.input();
+            m.prediction.present(&mut m.g, m.own, dt)
+        } else {
+            &mut m.g
+        };
         let v = picture.view();
         m.look = arah(v.c.f[0], v.c.f[1]);
         m.papan.gerak(picture);
@@ -2225,6 +2234,20 @@ fn hook(me: &M) {
             let q = if document().hidden() { Masukan::default() } else { m.input() };
             m.own = q;
             js_sys::Uint8Array::from(&q.packet()[..])
+        })
+        .into_js_value(),
+    );
+    let peer = me.clone();
+    web::set(
+        &o,
+        "peerControls",
+        Closure::<dyn Fn(u8, js_sys::Uint8Array)>::new(move |slot: u8, data: js_sys::Uint8Array| {
+            let m = &mut *peer.borrow_mut();
+            if m.g.online && data.length() == 4 && m.g.rivals.iter().any(|r| r.slot == slot as usize) {
+                let mut packet = [0; 4];
+                data.copy_to(&mut packet);
+                m.prediction.peer(slot as usize, packet);
+            }
         })
         .into_js_value(),
     );

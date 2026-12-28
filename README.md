@@ -85,15 +85,25 @@ Each driver gets the first free car, in order of arrival.
 Each room has its own traffic, collisions, countdown and standings. The server
 runs the same WebAssembly physics as the browsers. It accepts steering and pedal
 inputs and sets the race clock, order and finish times. A crash puts the driver
-back on the road after three seconds. After the first finish the others get
-up to 45 seconds. The total limit is ten minutes. Use **Main lagi** to reopen
+back on the road after three seconds. There is no race time limit before
+the first finish. After that, the others get up to 45 seconds. Use **Main lagi** to reopen
 the room. **Keluar** leaves the room. If the host leaves, the next driver takes
 over. A race with only one remaining driver returns to the lobby.
 
-During the countdown and race, **Ping** shows the latest measured round trip
-from the browser to the room server, including the gateway on Vercel. The
-browser probes once per second. This number includes time spent waiting for
-the browser or server to handle the message.
+For quicker reactions between nearby drivers, both players can tick
+**Koneksi langsung (P2P)** before creating or joining a room. It defaults
+to off. WebRTC can expose your public IP address to other participating
+drivers in the room and to Cloudflare's STUN service. Only pairs that opt
+in try a direct connection. The data channel carries control inputs and
+ping probes. It does not request camera or microphone access.
+
+**Ping server** shows the latest round trip to the room, including the
+Vercel gateway and time spent waiting for the browser or server to handle
+the message. The browser probes once per second. **P2P** shows separate
+round trips for faster direct links. These links let the browser predict
+another car's movement before the next server update arrives. The
+WebSocket stays active for all drivers. If direct packets stop arriving,
+the browser goes back to server inputs after 180 ms of simulation time.
 
 The browser uses the median of the last three samples to predict up to 600 ms
 of travel time. It starts the local clock during the final countdown so a
@@ -126,9 +136,27 @@ for Automation secret. This uses Vercel's experimental function affinity API.
 To check a deployment, create a room in one browser, join from another and
 start a race. Both players should see the same countdown and standings.
 
-Rooms live in memory for the lifetime of the room function. A restart or
-function timeout can end a session, including time spent in the lobby.
-For longer sessions, run
+Run `node scripts/test-direct.mjs` with Chromium available as `chromium`
+or via the `CHROME` environment variable. This local transport test adds
+125 ms each way over WebSocket and 12 ms each way over WebRTC. It drops
+the first direct packet for three of twelve control changes and checks
+that controls still arrive after closing WebRTC. Use `--fallback` to
+test WebSocket recovery alone on systems that block direct UDP.
+The timing samples measure input delivery, excluding rendering.
+
+WebSocket connections can expire even when the game is active. The browser
+opens a replacement connection after 210, 225 or 240 seconds depending on
+its seat. It keeps the old connection until the replacement takes over.
+Renewal repeats throughout the lobby, race and rematches. The project
+doesn't set a maximum function duration.
+
+After an unexpected disconnect the room holds the seat for 15 seconds.
+The same tab can reconnect using a private token and catch up from the
+room's last 20 seconds of input frames. Leaving explicitly releases the
+seat immediately. Refreshing the page loses the token. Rooms live in
+memory, so recovery still depends on the room instance surviving.
+
+For a standalone server, run
 `npm run rooms -- --port 3100` on one long-lived Node.js host. Set
 `NEXT_PUBLIC_RACE_URL=wss://your-room-host.example/race` **before building**
 the frontend. Deploy both services from the same revision and restart the

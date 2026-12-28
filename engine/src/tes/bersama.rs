@@ -235,3 +235,65 @@ fn countdown_builds_a_lead_and_continuous_remote_changes_converge() {
         }
     }
 }
+
+#[test]
+fn steering_responds_on_a_draw_between_network_ticks() {
+    let mut g = Ride::grid(0, 3, 125);
+    let mut prediction = Prediction::default();
+    let packet = [3, 128, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0];
+    for _ in 0..180 {
+        g.drive(&packet);
+        prediction.confirm(packet, 250.0);
+        prediction.present(&mut g, Masukan::default(), 1.0 / 60.0);
+    }
+    let confirmed = g.time;
+    let input = Masukan { steer: 1.0, ..Default::default() };
+    let early = prediction.present(&mut g, input, 1.0 / 144.0);
+    assert!(early.b.delta > 0.0);
+    let first = early.time;
+    let next = prediction.present(&mut g, input, 1.0 / 144.0);
+    assert_eq!(next.time, first);
+    assert_eq!(g.time, confirmed);
+    assert_eq!(g.b.delta, 0.0);
+}
+
+#[test]
+fn direct_controls_move_only_the_preview_and_expire_on_loss() {
+    let mut confirmed = Ride::grid(1, 7, 662);
+    let mut server = RoomRace::new(7, 662);
+    let mut prediction = Prediction::default();
+    let mut packet = [7, 128, 0, 0, 0, 128, 0, 0, 0, 128, 0, 0, 0];
+    prediction.start(7, 250.0);
+    let idle = Masukan::default();
+    for _ in 0..15 {
+        prediction.present(&mut confirmed, idle, 1.0 / 60.0);
+    }
+    for tick in 0..70 {
+        if tick == 0 {
+            let steer = Masukan { steer: 0.7, gas: 1.0, ..idle }.packet();
+            prediction.peer(0, steer);
+            prediction.peer(1, steer); // A peer cannot steer the local car.
+        }
+        if tick == 1 {
+            packet[10] = 180; // Force a correction while direct inputs are pending.
+        }
+        let board = server.advance(&packet);
+        confirmed.drive(&packet);
+        prediction.confirm(packet, 250.0);
+        let p = prediction.present(&mut confirmed, idle, 1.0 / 60.0);
+        if tick <= 5 {
+            assert!(p.rivals[0].b.delta > 0.0);
+            assert_eq!(p.b.delta, 0.0);
+        }
+        if tick == 69 {
+            let projected = p.standings();
+            let mut expected = confirmed.clone();
+            for _ in 0..15 {
+                expected.drive(&packet);
+            }
+            assert_eq!(projected, expected.standings());
+        }
+        assert_eq!(confirmed.rivals[0].b.delta, 0.0);
+        assert_eq!(confirmed.standings(), board);
+    }
+}

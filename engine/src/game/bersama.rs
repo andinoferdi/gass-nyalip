@@ -141,12 +141,19 @@ struct Replay {
     cursor: usize,
 }
 
+struct Pending {
+    frame: [u8; 13],
+    // Seats sampled locally or over a direct channel at this tick.
+    sampled: u8,
+}
+
 // Keep the confirmed ride untouched so replay cannot award points or play a
 // crash sound twice.
 #[derive(Default)]
 pub struct Prediction {
     latest: [u8; 13],
-    pending: VecDeque<[u8; 13]>,
+    pending: VecDeque<Pending>,
+    peers: [Option<([u8; 4], f64)>; 3],
     preview: Option<Box<Ride>>,
     replay: Option<Replay>,
     dirty: bool,
@@ -157,6 +164,14 @@ pub struct Prediction {
 }
 
 impl Prediction {
+    // Unreliable peer inputs are hints for rendering only. The ordered room
+    // stream still determines the actual physics, collisions and finish.
+    pub fn peer(&mut self, slot: usize, controls: [u8; 4]) {
+        if let Some(peer) = self.peers.get_mut(slot) {
+            *peer = Some((controls, 0.18));
+        }
+    }
+
     fn delay(rtt_ms: f64) -> f64 {
         (rtt_ms.clamp(0.0, 600.0) * 0.06).max(1.0)
     }
@@ -190,7 +205,7 @@ impl Prediction {
                 replay.cursor -= 1;
             }
         }
-        if self.pending.pop_front() != Some(frame) {
+        if self.pending.pop_front().map(|p| p.frame) != Some(frame) {
             self.dirty = true;
         }
         if self.pending.is_empty() && self.dirty {
@@ -200,7 +215,7 @@ impl Prediction {
         }
     }
 
-    fn reconcile(&mut self, confirmed: &Ride, seat: std::ops::Range<usize>) {
+    fn reconcile(&mut self, confirmed: &Ride) {
         if self.dirty && self.replay.is_none() {
             self.replay = Some(Replay { ride: Box::new(confirmed.clone()), cursor: 0 });
             self.dirty = false;
@@ -211,11 +226,14 @@ impl Prediction {
         // until the replacement reaches the same instant.
         let end = (replay.cursor + 5).min(self.pending.len());
         for i in replay.cursor..end {
-            let frame = &mut self.pending[i];
-            let mut corrected = self.latest;
-            corrected[seat.clone()].copy_from_slice(&frame[seat.clone()]);
-            *frame = corrected;
-            replay.ride.drive(frame);
+            let pending = &mut self.pending[i];
+            pending.frame[0] = self.latest[0];
+            for (slot, input) in pending.frame[1..].chunks_exact_mut(4).enumerate() {
+                if pending.sampled & (1 << slot) == 0 {
+                    input.copy_from_slice(&self.latest[1 + slot * 4..5 + slot * 4]);
+                }
+            }
+            replay.ride.drive(&pending.frame);
         }
         replay.cursor = end;
         if end == self.pending.len() {
@@ -263,14 +281,35 @@ impl Prediction {
         self.skew = lead - self.horizon;
         let offset = 1 + confirmed.slot * 4;
         let seat = offset..offset + 4;
-        self.reconcile(confirmed, seat.clone());
+        self.reconcile(confirmed);
         let preview = self.preview.get_or_insert_with(|| Box::new(confirmed.clone()));
         preview.rivals.retain(|r| self.latest[0] & (1 << r.slot) != 0);
         let mut frame = self.latest;
-        frame[seat].copy_from_slice(&controls.packet());
-        while self.pending.len() < lead.round() as usize {
+        let mut sampled = 1 << confirmed.slot;
+        for (slot, peer) in self.peers.iter_mut().enumerate() {
+            let Some((input, ttl)) = peer else { continue };
+            *ttl -= dt;
+            if *ttl <= 0.0 || frame[0] & (1 << slot) == 0 || slot == confirmed.slot {
+                *peer = None;
+                continue;
+            }
+            frame[1 + slot * 4..5 + slot * 4].copy_from_slice(input);
+            sampled |= 1 << slot;
+        }
+        frame[seat.clone()].copy_from_slice(&controls.packet());
+        // When the display refreshes between simulation ticks, or the measured
+        // RTT drops, don't make a fresh input wait for the next clock step.
+        // Borrow at most one tick, which the clock then catches up to.
+        let mut steps = lead.round() as usize;
+        if self.pending.len() == steps
+            && steps < limit as usize
+            && self.pending.back().is_some_and(|last| last.frame[seat.clone()] != frame[seat.clone()])
+        {
+            steps += 1;
+        }
+        while self.pending.len() < steps {
             preview.drive(&frame);
-            self.pending.push_back(frame);
+            self.pending.push_back(Pending { frame, sampled });
         }
         preview.events.clear();
         preview

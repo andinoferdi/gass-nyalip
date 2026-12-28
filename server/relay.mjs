@@ -44,7 +44,7 @@ export function relayPlayer(client, dial = connectRoom) {
       return client.close(1007);
     }
     const type = message?.type;
-    if (type !== "create" && type !== "join") return client.close(1008);
+    if (!["create", "join", "resume"].includes(type)) return client.close(1008);
     const requested = typeof message.code === "string" ? message.code.trim().toUpperCase() : "";
     const code = type === "create" ? newRoomCode() : requested;
     if (!/^[A-Z2-9]{6}$/.test(code)) {
@@ -65,7 +65,7 @@ export function relayPlayer(client, dial = connectRoom) {
     room.on("close", () => client.close());
     if (client.readyState !== WebSocket.OPEN) return room.terminate();
     room.on("open", () => {
-      room.send(JSON.stringify({ type, code }));
+      room.send(JSON.stringify({ ...message, code }));
       client.on("message", (data, binary) => forward(room, data, binary));
     });
     room.on("message", (data, binary) => forward(client, data, binary));
