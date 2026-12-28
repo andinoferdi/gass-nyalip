@@ -16,6 +16,7 @@ pub const CONE: usize = 4;
 pub type V4 = [f64; 4];
 
 /// The dice of a ride: the same number throws the same row.
+#[derive(Clone)]
 pub struct Dadu(Cell<u32>);
 pub fn dice(n: f64) -> Dadu {
     Dadu(Cell::new(i32_of(n) as u32))
@@ -135,7 +136,7 @@ fn putar(q: V4, w: V3, dt: f64) -> (V4, f64) {
     (n, a)
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Rocks {
     pub list: Vec<Batu>,
     pub hits: Vec<Ketuk>,
@@ -423,7 +424,7 @@ pub struct Kerucut {
     rest: f64,
 }
 /// Traffic cones: they close the left-hand lane, first slanting in from the edge, then along the middle. Whoever touches one sends it flying and loses a little speed.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Cones {
     pub list: Vec<Kerucut>,
     pub site: Option<Tempat>,

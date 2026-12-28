@@ -2,7 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "fluid": true,
   "functions": {
+    "src/app/api/race/route.ts": {
+      "regions": ["sin1"]
+    },
     "src/app/api/race/room/route.ts": {
+      "regions": ["sin1"],
       "affinity": { "mode": "strict" }
     }
   },

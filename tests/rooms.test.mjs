@@ -57,8 +57,11 @@ test("separate gateways route a code to one room and release it after the last p
   assert.equal((await guest.next("seat")).slot, 1);
   assert.deepEqual(routed, [code, code]);
   assert.deepEqual(await guest.next("room"), await host.next("room"));
+  guest.ws.send(JSON.stringify({ type: "ping", sent: 123.5 }));
+  assert.deepEqual(await guest.next(), { type: "pong", sent: 123.5 });
   guest.send("ready");
-  assert.equal((await host.next("room")).players[1].ready, true);
+  // The latency probe goes to the room owner and back to its sender only.
+  assert.equal((await host.next()).players[1].ready, true);
   await guest.next("room");
   host.ws.close();
   assert.equal((await guest.next("room")).host, 1);

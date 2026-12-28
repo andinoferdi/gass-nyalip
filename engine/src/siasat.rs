@@ -35,6 +35,7 @@ pub struct Niat {
     pub tambah: f64,
     pub jarak: f64,
 }
+#[derive(Clone)]
 pub struct Otak {
     pub watak: Watak,
     pub siasat: Siasat,

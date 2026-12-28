@@ -67,6 +67,7 @@ struct Rombongan {
     motor: bool,
     v: f64,
 }
+#[derive(Clone)]
 pub struct Arus {
     pub dadu: Dadu,
     calon: [Calon; 2],

@@ -25,6 +25,7 @@ export function Multiplayer() {
   const [room, setRoom] = useState<Room | null>(null);
   const [slot, setSlot] = useState(-1);
   const [count, setCount] = useState<number | null>(null);
+  const [ping, setPing] = useState<number | null>(null);
   const [board, setBoard] = useState<Board | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -77,8 +78,12 @@ export function Multiplayer() {
         }
         break;
       case "grid":
+        setPing(null);
         setPending(true);
         setMessage("Menyiapkan garis start…");
+        break;
+      case "latency":
+        setPing(msg.ms);
         break;
       case "count":
         menu(false);
@@ -208,6 +213,7 @@ export function Multiplayer() {
           <div className={`papan ${styles.standings}`}>
             <b>{mine && board ? board.order.indexOf(mine) + 1 : "–"} <small>/ {players.length}</small></b>
             <span>{cars[slot].name}</span>
+            <span>Ping {ping === null ? "–" : ping + " ms"}</span>
             {board?.order.map((r, i) => (
               <div key={r.slot}>
                 <i style={{ background: cars[r.slot].color }} />

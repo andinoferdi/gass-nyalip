@@ -90,6 +90,19 @@ up to 45 seconds. The total limit is ten minutes. Use **Main lagi** to reopen
 the room. **Keluar** leaves the room. If the host leaves, the next driver takes
 over. A race with only one remaining driver returns to the lobby.
 
+During the countdown and race, **Ping** shows the latest measured round trip
+from the browser to the room server, including the gateway on Vercel. The
+browser probes once per second. This number includes time spent waiting for
+the browser or server to handle the message.
+
+The browser uses the median of the last three samples to predict up to 600 ms
+of travel time. It starts the local clock during the final countdown so a
+control applied at the start can reach the server on its first tick. The
+camera, dashboard and engine sound follow local input. If a server frame
+differs, the browser replays pending inputs in batches of up to five ticks
+per draw. The room server still decides results. Longer stalls can exhaust
+the prediction buffer and pause the picture.
+
 ### Running the room server
 
 Both `npm run dev` and `npm start` serve the page and WebSockets at `/race`.
@@ -102,6 +115,9 @@ On Vercel, leave `NEXT_PUBLIC_RACE_URL` unset and deploy the Next.js project.
 [WebSocket gateway](src/app/api/race/route.ts). The gateway uses the room
 code as a strict affinity key for [the room function](src/app/api/race/room/route.ts).
 Players can reach different gateways and still share one race clock and simulation.
+Both functions run in Singapore (`sin1`) for players in Indonesia. For another
+audience, change both `regions` entries in `vercel.json` together so the
+gateway and room server stay close to each other.
 
 Keep Vercel's system environment variables and OIDC enabled. The gateway
 uses the production domain or the preview deployment URL for the authenticated

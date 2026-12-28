@@ -93,6 +93,7 @@ fn need(path: &Rc<Path>, s: f64, t: f64, to: f64) -> [f64; 2] {
     };
     [z, over]
 }
+#[derive(Clone)]
 pub struct Mate {
     pub r: Ride,
     led: bool,

@@ -226,7 +226,7 @@ pub struct Lewat {
     /// How much of it shows: it comes out of the haze within a second.
     pub muncul: f64,
 }
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Traffic {
     pub list: Vec<Mobil>,
     pub cars: Vec<Janji>,
@@ -557,6 +557,7 @@ pub struct Nyaris {
     pub pts: f64,
 }
 /// What the ride left the road with.
+#[derive(Clone)]
 pub struct Fall {
     /// What it ran into: mobil, supri, batu, tepi (a rail, a pole, a bank), or nothing.
     pub apa: &'static str,
@@ -706,10 +707,12 @@ pub struct View {
     pub third: Option<Lawan>,
     pub loose: Vec<Lepas>,
 }
+#[derive(Clone)]
 pub struct Ride {
     pub path: Rc<Path>,
     /// Rides without a rival and without anything on the road but traffic.
     alone: bool,
+    follow_camera: bool,
     /// Never leaves the road and meets nobody.
     pub stay: bool,
     pub traffic: Traffic,
@@ -820,6 +823,7 @@ impl Ride {
         Ride {
             path,
             alone,
+            follow_camera: !alone,
             stay,
             traffic: Traffic::default(),
             rocks: Rocks::default(),
@@ -1847,7 +1851,7 @@ impl Ride {
         self.shake(0.0, dt);
     }
     fn camera(&mut self, dt: f64) {
-        if self.alone {
+        if !self.follow_camera {
             return;
         }
         if self.crash != 0.0 {

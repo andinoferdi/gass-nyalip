@@ -59,7 +59,7 @@ class Room {
   }
 
   stop() {
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
     clearTimeout(this.timeout);
     this.race?.free();
     this.race = null;
@@ -69,6 +69,9 @@ class Room {
     if (type === "ready" && this.phase === "lobby" && !ws.ready) {
       ws.ready = true;
       this.roster();
+      // Wait for the host to receive their seat before doing the one-time
+      // course build. Normally this runs while they share the room code.
+      if (ws.slot === this.host) setImmediate(() => RoomRace.warmup());
     } else if (type === "start" && ws.slot === this.host && this.phase === "lobby") {
       if (this.players.size < 2 || [...this.players.values()].some((p) => !p.ready)) return;
       const seed = randomInt(1, 2 ** 31);
@@ -97,16 +100,22 @@ class Room {
     clearTimeout(this.timeout);
     this.phase = "countdown";
     const go = performance.now() + 3000;
+    this.broadcast({ type: "count", n: 3 });
     let tick = 0;
     let deadline = limit;
-    let last = 0;
-    this.timer = setInterval(() => {
+    // Schedule against absolute deadlines. A repeating 16.67 ms Node timer
+    // rounds down to 16 ms, periodically leaving an entire interval empty.
+    const schedule = (at) => {
+      this.timer = setTimeout(run, Math.max(1, Math.ceil(at - performance.now())));
+    };
+    let last = 3;
+    const run = () => {
       const elapsed = performance.now() - go;
       if (elapsed < 0) {
         const n = Math.ceil(-elapsed / 1000);
         if (n !== last) this.broadcast({ type: "count", n });
         last = n;
-        return;
+        return schedule(go - (n - 1) * 1000);
       }
       if (this.phase === "countdown") {
         this.phase = "race";
@@ -118,10 +127,11 @@ class Room {
         for (const [i, ws] of this.players) {
           if (performance.now() - ws.lastInput > 1000) this.frame.set(neutral, 1 + 4 * i);
         }
-        const board = this.race.advance(this.frame);
-        this.broadcast(this.frame.slice());
+        // Only cross the Wasm boundary with standings on scoreboard ticks.
         tick++;
-        if (tick % 6) continue;
+        const board = tick % 6 === 0 ? this.race.advance(this.frame) : this.race.step(this.frame);
+        this.broadcast(this.frame.slice());
+        if (!board) continue;
         const order = Array.from(this.players.keys(), (slot) => ({ slot, s: board[2 * slot], time: board[2 * slot + 1] }));
         order.sort((a, b) => (a.time || Infinity) - (b.time || Infinity) || b.s - a.s);
         if (order[0].time) deadline = Math.min(deadline, tick + 45 * 60);
@@ -133,7 +143,9 @@ class Room {
           return;
         }
       }
-    }, 1000 / 60);
+      schedule(go + tick * 1000 / 60);
+    };
+    schedule(go - 2000);
   }
 }
 
@@ -185,6 +197,9 @@ export function createRoomHandler() {
         msg = JSON.parse(data);
       } catch {
         return ws.close(1007);
+      }
+      if (ws.room && msg?.type === "ping" && Number.isFinite(msg.sent)) {
+        return send(ws, { type: "pong", sent: msg.sent });
       }
       if (ws.room) return ws.room.message(ws, msg?.type);
       const fail = (reason) => {
