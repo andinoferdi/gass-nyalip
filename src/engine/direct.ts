@@ -8,6 +8,7 @@ function link(
   offerer: boolean,
   send: (kind: Signal["kind"], value: string) => void,
   onInput: (packet: Uint8Array) => void,
+  serverPing: () => number,
 ) {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] });
   const channel = pc.createDataChannel("controls", {
@@ -19,6 +20,7 @@ function link(
   let pingId = 0;
   let replyAt = 0;
   let rtt: number | null = null;
+  let theirs = 0;
   let seed = 0;
   let lastSequence = -1;
   const earlyIce: RTCIceCandidateInit[] = [];
@@ -55,12 +57,17 @@ function link(
   channel.onmessage = ({ data }) => {
     if (closed || !(data instanceof ArrayBuffer)) return;
     const now = performance.now();
-    if (data.byteLength === 2) {
-      const [kind, id] = new Uint8Array(data);
-      if (kind === 0) transmit(Uint8Array.of(1, id));
+    if (data.byteLength === 2 || data.byteLength === 4) {
+      const [kind, id, high = 0, low = 0] = new Uint8Array(data);
+      if (kind === 0) {
+        // Tell the other side how far we are from the room.
+        const server = Math.min(65535, Math.round(serverPing()));
+        transmit(Uint8Array.of(1, id, server >> 8, server & 255));
+      }
       if (kind === 1 && id === pingId && pingAt > replyAt) {
         replyAt = now;
         rtt = now - pingAt;
+        theirs = high * 256 + low;
       }
       return;
     }
@@ -105,6 +112,7 @@ function link(
       seed = id;
       lastSequence = -1;
     },
+    get theirs() { return theirs; },
     ping() {
       return !closed && channel.readyState === "open" && performance.now() - replyAt < 2500 ? rtt : null;
     },
@@ -122,6 +130,13 @@ export function directControls(
   let sequence = 0;
   let refreshAt = 0;
   let last: Uint8Array | undefined;
+
+  // Through the room an input needs half of their round trip and half of ours.
+  function faster(peer: Link) {
+    const ms = peer.ping();
+    const server = serverPing();
+    return ms !== null && (server === 0 || ms < server + peer.theirs);
+  }
 
   function fastPing(peer: Link) {
     const ms = peer.ping();
@@ -143,8 +158,8 @@ export function directControls(
         if (!id || player.slot === slot || links.has(id)) continue;
         try {
           const peer = link(slot < player.slot, (kind, value) => signal(id, kind, value), (input) => {
-            if (fastPing(peer) !== null) apply(player.slot, input);
-          });
+            if (faster(peer)) apply(player.slot, input);
+          }, serverPing);
           peer.race(seed);
           links.set(id, peer);
         } catch {

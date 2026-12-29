@@ -76,4 +76,29 @@ test("direct input requires a fresh faster link, current race and increasing seq
   direct.roster(2, [local, host]);
   assert.equal(direct.ping(), 12);
   direct.close();
+
+  // An input travels one way: 75 ms directly, or 100 ms through the room
+  // when both players are 100 ms from it. The shown ping stays the room's.
+  direct.roster(1, [remote, local]);
+  direct.race(10);
+  function measured(ms, theirs) {
+    direct.probe();
+    const ping = packets.pop();
+    now += ms;
+    deliver(Uint8Array.of(1, ping[1], theirs >> 8, theirs & 255));
+  }
+  measured(150, 100);
+  assert.equal(direct.ping(), null);
+  direct.controls(Uint8Array.of(140, 0, 0, 0));
+  deliver(packets.pop());
+  assert.deepEqual(applied.at(-1), [0, 140, 0, 0, 0]);
+  now += 1000;
+  measured(210, 100);
+  direct.controls(Uint8Array.of(141, 0, 0, 0));
+  deliver(packets.pop());
+  assert.deepEqual(applied.at(-1), [0, 140, 0, 0, 0]);
+  // Each side tells the other how far it is from the room.
+  deliver(Uint8Array.of(0, 7));
+  assert.deepEqual([...packets.pop()], [1, 7, 0, 100]);
+  direct.close();
 });

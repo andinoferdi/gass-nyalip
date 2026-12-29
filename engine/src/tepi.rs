@@ -1,4 +1,5 @@
 //! What stands beside the road and stops a car: trunks and poles, vehicles and walls (tapak.rs), the guardrail, the railings of the bridges, the houses. Laid out by metre of the road, so that only what is near has to be looked at.
+use crate::build::bentuk::tanpa_gelap;
 use crate::build::jalur::{jalur, rencana};
 use crate::build::land::Land;
 use crate::build::model::daftar;
@@ -166,7 +167,7 @@ pub fn desa() -> Desa {
             continue;
         }
         if berbentuk(&m.nama) {
-            let mesh = (m.f)(0);
+            let mesh = tanpa_gelap(|| (m.f)(0));
             let kaki = tapak(&mesh.v.borrow(), &mesh.i.borrow(), pita(&m.nama));
             assert!(!kaki.is_empty(), "{} has no foot", m.nama);
             l.iter().for_each(|q| things.extend(pasang(&kaki, [q.x, q.y, q.z], q.k, q.t)));

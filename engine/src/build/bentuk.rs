@@ -630,8 +630,19 @@ impl Default for Gelap {
         Gelap { cell: 0.0, reach: 2.2, rays: 14, floor: true, dark: 1.0 }
     }
 }
+thread_local!(static POLOS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+/// Builds without the shade below, for whoever only asks where things stand. That is most of the work of building.
+pub fn tanpa_gelap<T>(f: impl FnOnce() -> T) -> T {
+    let old = POLOS.replace(true);
+    let out = f();
+    POLOS.set(old);
+    out
+}
 /// How much of the sky each point of a thing sees past the thing itself and the ground it stands on, put into the fraction behind its material. Walked through small cells, so that fine models stay cheap.
 pub fn gelap(m: &Mesh, Gelap { cell, reach, rays, floor, dark }: Gelap) {
+    if POLOS.get() {
+        return;
+    }
     let mut v = m.v.borrow_mut();
     let tri = m.i.borrow();
     let (mut lo, mut hi) = ([1e9; 3], [-1e9; 3]);

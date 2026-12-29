@@ -152,7 +152,8 @@ fn jitter_is_absorbed_and_prediction_stops_during_an_outage() {
     for _ in 0..60 {
         prev = picture.present(&mut g, Masukan::default(), DT).time;
     }
-    assert!((prev - confirmed - 0.25).abs() < 1e-9);
+    // 100 ms of round trip and half a second to spare
+    assert!((prev - confirmed - 0.6).abs() < 1e-9, "stopped {:.2} s after the last packet", prev - confirmed);
     assert_eq!(g.time, confirmed);
     for _ in 0..60 {
         g.drive(&packet);
@@ -160,7 +161,7 @@ fn jitter_is_absorbed_and_prediction_stops_during_an_outage() {
     }
     let now = g.time;
     let resumed = picture.present(&mut g, Masukan::default(), DT).time;
-    assert!(resumed >= now && resumed < now + 0.25);
+    assert!(resumed >= now && resumed < now + 0.6);
 }
 
 #[test]
@@ -252,7 +253,7 @@ fn steering_responds_on_a_draw_between_network_ticks() {
     assert!(early.b.delta > 0.0);
     let first = early.time;
     let next = prediction.present(&mut g, input, 1.0 / 144.0);
-    assert_eq!(next.time, first);
+    assert!((next.time - first - 1.0 / 144.0).abs() < 1e-9, "the picture moves on between two ticks");
     assert_eq!(g.time, confirmed);
     assert_eq!(g.b.delta, 0.0);
 }
@@ -295,5 +296,162 @@ fn direct_controls_move_only_the_preview_and_expire_on_loss() {
         }
         assert_eq!(confirmed.rivals[0].b.delta, 0.0);
         assert_eq!(confirmed.standings(), board);
+    }
+}
+
+/// Keeps a car at a place, so that only the traffic round it is judged.
+fn hold(r: &mut Ride, s: f64, u: f64, v: f64) {
+    (r.s, r.u, r.psi, r.crash, r.fall) = (s, u, 0.0, 0.0, None);
+    (r.b.vx, r.b.vy, r.b.r) = (v, 0.0, 0.0);
+}
+
+const IDLE: [u8; 13] = [3, 128, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0];
+
+#[test]
+fn nobody_vanishes_before_a_driver_who_is_behind() {
+    for gap in [60.0, 120.0, 250.0] {
+        let mut g = Ride::grid(0, 3, 991);
+        let mut before: Vec<(i32, f64)> = vec![];
+        for tick in 0..60 * 60 {
+            let s = 900.0 + tick as f64 / 3.0;
+            hold(&mut g, s + gap, -1.6, 20.0);
+            hold(&mut g.rivals[0], s, -1.6, 20.0);
+            g.drive(&IDLE);
+            let now: Vec<_> = g.traffic.list.iter().map(|q| (q.id, q.s)).collect();
+            for (id, at) in before.iter().filter(|(_, at)| *at > s - 5.0 && *at < s + 300.0) {
+                assert!(now.iter().any(|q| q.0 == *id), "{id} vanished {:.0} m ahead, tick {tick}, gap {gap}", at - s);
+            }
+            before = now;
+        }
+    }
+}
+
+#[test]
+fn traffic_drives_on_after_a_crash_is_cleared() {
+    for seed in 1..=20 {
+        let mut g = Ride::grid(0, 3, seed * 77);
+        g.reset(1000.0, 38.0, -1.9, 0.0);
+        g.rivals[0].reset(960.0, 5.0, 1.7, 0.0);
+        let go = [3, 128, 255, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0];
+        let stay = [3, 128, 0, 255, 255, 128, 0, 255, 255, 0, 0, 0, 0];
+        for _ in 0..60 * 25 {
+            g.drive(&go);
+            if g.crash > 0.0 {
+                break;
+            }
+        }
+        for _ in 0..60 * 12 {
+            g.drive(&stay);
+        }
+        let cones = |q: &crate::game::Mobil| q.id >= 0 && g.traffic.cars.get(q.id as usize).is_some_and(|c| c.stand);
+        let stuck: Vec<_> = g.traffic.list.iter().filter(|q| q.stop && !q.lepas && !q.parked && !cones(q)).map(|q| q.id).collect();
+        assert!(stuck.is_empty(), "seed {seed}: {stuck:?} still stand");
+    }
+}
+
+#[test]
+fn a_long_field_never_draws_more_vehicles_than_the_shaders_carry() {
+    let mut g = Ride::grid(1, 3, 77);
+    let mut most = 0;
+    for tick in 0..60 * 100 {
+        let front = 900.0 + 24.0 * tick as f64 / 60.0;
+        hold(&mut g, (front - 1000.0).max(900.0), 1.6, 24.0);
+        hold(&mut g.rivals[0], front, -1.6, 24.0);
+        g.drive(&IDLE);
+        most = most.max(g.traffic.list.len());
+        if tick % 60 == 0 {
+            let seen = g.view().cars;
+            assert!(seen.len() <= 20, "{} vehicles drawn, tick {tick}", seen.len());
+        }
+    }
+    assert!(most > 20, "the field was too short to tell: {most}");
+}
+
+#[test]
+fn every_draw_moves_the_world_evenly_on_any_screen() {
+    for hz in [48.0, 60.0, 72.0, 120.0, 144.0, 240.0] {
+        let mut g = Ride::grid(0, 3, 9);
+        g.reset(900.0, 25.0, -1.6, 0.0);
+        g.rivals[0].reset(912.0, 25.0, 1.6, 0.0);
+        g.traffic = Default::default();
+        let mut picture = Prediction::default();
+        let go = Masukan { gas: 120.0 / 255.0, ..Default::default() };
+        let packet = [3, 128, 120, 0, 0, 128, 120, 0, 0, 0, 0, 0, 0];
+        let (mut sent, mut before) = (0, [0.0; 2]);
+        for draw in 1..=hz as usize * 5 {
+            while (sent as f64) < draw as f64 * 60.0 / hz {
+                g.drive(&packet);
+                picture.confirm(packet, 40.0);
+                sent += 1;
+            }
+            let p = picture.present(&mut g, go, 1.0 / hz);
+            let now = [p.s, p.rivals[0].s];
+            let even = [p.vs / hz, p.rivals[0].vs / hz];
+            if draw > hz as usize * 2 {
+                for i in 0..2 {
+                    let step = (now[i] - before[i]) / even[i];
+                    assert!((0.85..1.15).contains(&step), "{hz} Hz, draw {draw}, car {i}: moved {step:.2} of an even step");
+                }
+            }
+            before = now;
+        }
+    }
+}
+
+#[test]
+fn a_rival_glides_to_where_he_really_is() {
+    let mut g = Ride::grid(0, 3, 9);
+    g.reset(900.0, 28.0, -1.6, 0.0);
+    g.rivals[0].reset(915.0, 28.0, 1.6, 0.0);
+    g.traffic = Default::default();
+    let mut picture = Prediction::default();
+    let seen = |p: &Ride| p.rivals[0].lawan().r.p;
+    let mut before = [0.0; 3];
+    for tick in 0..260 {
+        // He brakes hard and swerves. With a round trip of 250 ms the picture has already sent him 15 ticks on.
+        let packet = if (120..150).contains(&tick) { [3, 128, 0, 0, 0, 90, 0, 255, 0, 0, 0, 0, 0] } else { [3, 128, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0] };
+        g.drive(&packet);
+        picture.confirm(packet, 250.0);
+        let p = picture.present(&mut g, Masukan::default(), 1.0 / 60.0);
+        let now = seen(p);
+        let moved = (now[0] - before[0]).hypot(now[1] - before[1]);
+        let off = (moved - p.rivals[0].v / 60.0).abs();
+        assert!(tick < 100 || off < 0.08, "tick {tick}: he jumped {off:.2} m");
+        before = now;
+        if tick == 259 {
+            let mut real = g.clone();
+            for _ in 0..15 {
+                real.drive(&packet);
+            }
+            let real = seen(&real);
+            let off = (now[0] - real[0]).hypot(now[1] - real[1]);
+            assert!(off < 0.02, "still {off:.2} m from where he is");
+        }
+    }
+}
+
+#[test]
+fn a_held_up_packet_does_not_freeze_the_picture() {
+    let mut g = Ride::grid(0, 3, 9);
+    g.reset(900.0, 28.0, -1.6, 0.0);
+    g.traffic = Default::default();
+    let mut picture = Prediction::default();
+    let packet = [3, 128, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0];
+    let mut before = 0.0;
+    for tick in 0..240 {
+        // Nothing arrives for 300 ms, then all of it at once.
+        let received = match tick {
+            120..138 => 0,
+            138 => 19,
+            _ => 1,
+        };
+        for _ in 0..received {
+            g.drive(&packet);
+            picture.confirm(packet, 40.0);
+        }
+        let p = picture.present(&mut g, Masukan::default(), 1.0 / 60.0);
+        let even = p.vs / 60.0;
+        assert!(tick < 100 || (0.9..1.1).contains(&((p.s - before) / even)), "tick {tick}: moved {:.2} of an even step", (p.s - before) / even);
+        before = p.s;
     }
 }

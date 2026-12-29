@@ -234,11 +234,22 @@ pub struct Traffic {
     pub turn: u32,
     /// Everybody else on the road. None: only those who are due somewhere.
     pub arus: Option<Arus>,
+    /// In a room: the metre of the last one still racing. Whoever the front has left behind, he has yet to meet.
+    pub akhir: Option<f64>,
 }
 impl Traffic {
+    /// Behind this metre nobody who races sees a vehicle any more.
+    fn ekor(&self, g: &Ride) -> f64 {
+        self.akhir.map_or(g.s, |a| min(a, g.s)) - 45.0
+    }
+    /// Those the front still has round it. In a room the rest is only there for whoever follows, and takes no place from them.
+    fn sekitar(&self, g: &Ride) -> impl Iterator<Item = &Mobil> {
+        let batas = if self.akhir.is_some() { g.s - 45.0 } else { f64::NEG_INFINITY };
+        self.list.iter().filter(move |q| q.s > batas)
+    }
     /// As many at a time as light.rs and the shaders carry, six of them due somewhere. One that has gone by makes way as soon as the next is due.
     fn room(&mut self, g: &Ride) -> bool {
-        if self.list.len() < CARS && self.list.iter().filter(|q| q.sopir.is_none()).count() < CARS - RAMAI {
+        if self.sekitar(g).count() < CARS && self.sekitar(g).filter(|q| q.sopir.is_none()).count() < CARS - RAMAI {
             return true;
         }
         if g.crash != 0.0 {
@@ -347,7 +358,8 @@ impl Traffic {
                 q.s += q.v * q.dir * dt;
             }
             g.papasan(q, b, v0, dt);
-            if q.s < g.s - 45.0 || q.s > g.path.len - 6.0 || q.s < 6.0 {
+            let di = q.s;
+            if di < self.ekor(g) || di > g.path.len - 6.0 || di < 6.0 {
                 self.list.remove(i);
             }
         }
@@ -382,7 +394,7 @@ impl Traffic {
         let lawan = g.mate.as_ref().map(|m| m.r.s).filter(|_| arus.isi);
         let jauh = max(0.0, lawan.map_or(0.0, |s| s - g.s - 420.0));
         // he who is behind sees the same road, as long as he is not far behind
-        let ekor = g.mate.as_ref().map(|m| m.r.s).filter(|s| *s > g.s - 220.0).map_or(g.s, |s| min(s, g.s)) - 45.0;
+        let ekor = g.mate.as_ref().map(|m| m.r.s).filter(|s| *s > g.s - 220.0).map_or(self.ekor(g), |s| min(s, g.s) - 45.0);
         let mut i = 0;
         while i < self.list.len() {
             let q = &mut self.list[i];
@@ -425,7 +437,7 @@ impl Traffic {
         if g.crash == 0.0 && g.done.is_none() {
             for d in [0, 1] {
                 let dir = [1.0, -1.0][d];
-                while self.list.iter().filter(|q| q.sopir.is_some()).count() < RAMAI {
+                while self.sekitar(g).filter(|q| q.sopir.is_some()).count() < RAMAI {
                     let akhir = self.list.iter().filter(|q| q.dir == dir && q.sopir.is_some()).map(|q| q.s).reduce(max);
                     // nobody comes into being in somebody else, among the cones or past the end of the road
                     let bebas = |s: f64| {
@@ -454,11 +466,20 @@ impl Traffic {
         }
         self.arus = Some(arus);
     }
-    /// Where each one stands in the world, the nearest to metre s first.
+    /// The road is clear again: whoever braked for a wreck drives on. Those who stand at cones or past the line stay.
+    pub fn lanjut(&mut self) {
+        for q in &mut self.list {
+            if !q.lepas && !q.parked && !self.cars.get(q.id as usize).is_some_and(|c| c.stand) {
+                q.stop = false;
+            }
+        }
+    }
+    /// Where each one stands in the world, the nearest to metre s first, as many as a picture carries.
     pub fn view(&self, path: &Path, s: f64) -> Vec<Lewat> {
         let mut l: Vec<_> = self.list.iter().collect();
         l.sort_by(|a, b| (a.s - s).abs().total_cmp(&(b.s - s).abs()));
         l.into_iter()
+            .take(CARS)
             .map(|q| {
                 let p = path.at(q.s);
                 let a = &ARMADA[q.jenis];
@@ -725,6 +746,8 @@ pub struct Ride {
     pub online: bool,
     pub slot: usize,
     pub rivals: Vec<Ride>,
+    /// How far from its true place a picture still shows this car: along the road, across it, and turned.
+    pub geser: V3,
     pub s: f64,
     pub u: f64,
     /// How fast it goes, and of that along the road and to the right across it.
@@ -834,6 +857,7 @@ impl Ride {
             online: false,
             slot: 0,
             rivals: vec![],
+            geser: [0.0; 3],
             s: 0.0,
             u: 0.0,
             v: 0.0,
@@ -1999,17 +2023,18 @@ impl Ride {
     /// Where the rider's own frame sits in the world.
     /// The three directions stand exactly at right angles. A fall keeps this frame while the body slides on, and half a degree off had put him 30 cm into the bank after 40 m.
     pub fn root(&self) -> Root {
-        let q = self.path.at(self.s);
-        let p = place(&self.path, self.s, self.u, tanah(self.s, self.u));
-        let h = q.h + self.psi;
-        let f = nrm([sin(h), cos(h), -q.g * cos(self.psi)]);
-        let up = nrm(cross(nrm([cos(h), -sin(h), q.g * sin(self.psi)]), f));
+        let [s, u, psi] = add([self.s, self.u, self.psi], self.geser);
+        let q = self.path.at(s);
+        let p = place(&self.path, s, u, tanah(s, u));
+        let h = q.h + psi;
+        let f = nrm([sin(h), cos(h), -q.g * cos(psi)]);
+        let up = nrm(cross(nrm([cos(h), -sin(h), q.g * sin(psi)]), f));
         let r = cross(f, up);
         let m = self.fall.as_ref().map_or_else(
             || [r[0], r[1], r[2], 0.0, f[0], f[1], f[2], 0.0, up[0], up[1], up[2], 0.0, p[0], p[1], p[2], 1.0].map(|x| x as f32 as f64),
             |f| f.root.m,
         );
-        Root { p, r, f, up, s: self.s, u: self.u, m }
+        Root { p, r, f, up, s, u, m }
     }
     /// On a steep road a camera that looks at the rider looks down the hill, the horizon leaves the picture and the road seems flat. It is turned back up by most of the slope,
     /// so that the rider stands low in the picture and the road falls away under the horizon.
