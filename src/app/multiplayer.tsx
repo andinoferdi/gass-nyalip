@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { connect, type Board, type Room, type Update } from "../engine/room";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { savedRace, type Saved } from "../engine/race-socket";
+import { connect, engineReady, type Board, type Room, type Update } from "../engine/room";
 import styles from "./multiplayer.module.css";
 
 const cars = [
@@ -19,6 +20,8 @@ function time(t: number) {
 export function Multiplayer() {
   const dialog = useRef<HTMLDialogElement>(null);
   const connection = useRef<ReturnType<typeof connect> | null>(null);
+  // Until when a notice stays, though the roster is sent again and again.
+  const notice = useRef(0);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -36,11 +39,24 @@ export function Multiplayer() {
     else if (!dialog.current?.open) dialog.current?.showModal();
   }
 
+  const rejoin = useEffectEvent((saved: Saved) => {
+    menu(true);
+    enter(null, saved);
+  });
+
   useEffect(() => {
     const button = document.getElementById("bersama")!;
     const open = () => menu(true);
     button.addEventListener("click", open);
+    // Back in the same seat after a reload, as soon as the game has loaded.
+    const saved = savedRace();
+    const wait = saved && window.setInterval(() => {
+      if (!engineReady()) return;
+      window.clearInterval(wait);
+      rejoin(saved);
+    }, 200);
     return () => {
+      window.clearInterval(wait);
       button.removeEventListener("click", open);
       connection.current?.close();
       document.body.classList.remove("di-ruang");
@@ -62,6 +78,11 @@ export function Multiplayer() {
     menu(!!reason);
   }
 
+  function say(reason: string) {
+    notice.current = performance.now() + 6000;
+    setMessage(reason);
+  }
+
   function receive(msg: Update) {
     switch (msg.type) {
       case "error":
@@ -73,7 +94,8 @@ export function Multiplayer() {
       case "room":
         setPending(false);
         setRoom(msg);
-        setMessage(msg.reason ?? "");
+        if (msg.reason) say(msg.reason);
+        else if (performance.now() > notice.current) setMessage("");
         if (msg.phase === "lobby") {
           setCount(null);
           setBoard(null);
@@ -84,6 +106,12 @@ export function Multiplayer() {
         setPing(null);
         setPending(true);
         setMessage("Menyiapkan garis start…");
+        break;
+      case "move":
+        if (msg.grid) {
+          setPending(true);
+          setMessage("Menyiapkan garis start…");
+        } else if (msg.reason) say(msg.reason);
         break;
       case "reconnecting":
         setReconnecting(msg.active);
@@ -107,11 +135,11 @@ export function Multiplayer() {
     }
   }
 
-  function enter(id: string | null) {
+  function enter(id: string | null, saved?: Saved) {
     setPending(true);
     setMessage("Menyambungkan…");
     try {
-      connection.current = connect(id, receive);
+      connection.current = connect(id, receive, saved);
     } catch {
       leave("Server balapan nggak bisa dihubungi.");
     }
@@ -132,7 +160,7 @@ export function Multiplayer() {
 
   const host = room?.host === slot;
   const players = room?.players ?? [];
-  const ready = players.length >= 2 && players.every((p) => p.ready);
+  const ready = players.length >= 2 && players.every((p) => p.ready && !p.away);
   const mine = board?.order.find((r) => r.slot === slot);
   const won = !!mine?.time && board?.order[0] === mine;
   const network = reconnecting ? "Menyambungkan kembali…" :
@@ -182,7 +210,7 @@ export function Multiplayer() {
                   <div className={styles.car} style={{ backgroundImage: `url(/muat/${car.image}.webp)` }} />
                   <b>{car.name}</b>
                   {room && <span style={{ color: car.color }}>{player ? (slot === i ? "Kamu" : room.host === i ? "Host" : "Pemain " + (i + 1)) : "Kosong"}</span>}
-                  {room && <small>{player && (player.ready ? "Siap" : "Memuat…")}</small>}
+                  {room && <small>{player && (player.away ? "Menyambung…" : player.ready ? "Siap" : "Memuat…")}</small>}
                 </div>
               );
             })}

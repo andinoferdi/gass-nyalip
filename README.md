@@ -85,8 +85,8 @@ Each driver gets the first free car, in order of arrival.
 Each room has its own traffic, collisions, countdown and standings. The server
 runs the same WebAssembly physics as the browsers. It accepts steering and pedal
 inputs and sets the race clock, order and finish times. A crash puts the driver
-back on the road after three seconds. There is no race time limit before
-the first finish. After that, the others get up to 45 seconds. Use **Main lagi** to reopen
+back on the road after three seconds. Apart from the [limit on Vercel](#running-the-room-server),
+there is no race time limit before the first finish. After that, the others get up to 45 seconds. Use **Main lagi** to reopen
 the room. **Keluar** leaves the room. If the host leaves, the next driver takes
 over. A race with only one remaining driver returns to the lobby.
 
@@ -108,8 +108,15 @@ of travel time. It starts the local clock during the final countdown so a
 control applied at the start can reach the server on its first tick. The
 camera, dashboard and engine sound follow local input. If a server frame
 differs, the browser replays pending inputs in batches of up to five ticks
-per draw. The room server still decides results. Longer stalls can exhaust
-the prediction buffer and pause the picture.
+per draw. The room server still decides results.
+
+Physics steps 60 times a second. Between two steps the picture moves on by the
+fraction that has passed, so it stays even on 144 Hz screens. When the server
+corrects another driver, their car glides to the right place instead of
+jumping. The picture keeps moving for about half a second when packets are
+late, and pauses after that.
+
+Traffic stays on the road until the last driver still racing has passed it.
 
 ### Running the room server
 
@@ -143,10 +150,27 @@ test WebSocket recovery alone on systems that block direct UDP.
 The timing samples measure input delivery, excluding rendering.
 
 WebSocket connections can expire even when the game is active. The browser
-opens a replacement connection after 210, 225 or 240 seconds depending on
-its seat. It keeps the old connection until the replacement takes over.
-Renewal repeats throughout the lobby, race and rematches. The project
-doesn't set a maximum function duration.
+opens a replacement connection and keeps the old one until the replacement
+takes over. Away from Vercel it does so after 210, 225 or 240 seconds, depending
+on its seat. When a connection drops, the room holds the seat for 60 seconds. A
+page that is reloaded within 45 seconds gets its seat back, also during a race.
+
+On Vercel's Hobby plan a function runs for 300 seconds at most. A room instance
+also stops answering new connections 300 seconds after it started, while its
+open connections live on. This was measured on the live site in December 2026 and
+is not in Vercel's documentation. The rooms therefore work around it:
+
+- Every race runs in an instance of its own, under the room code and a suffix, so
+  that a lost connection can return during the first 300 seconds.
+- The room asks browsers to renew their connection from second 225 on.
+- A lobby that gets older than 308 seconds starts over in a new instance.
+  The browsers bring the seats along, and players keep the same code.
+- A race that comes close to the end of its instance gets the usual 45-second
+  countdown, and ends with the standings after 510 seconds at the latest.
+- If Vercel loses an instance during a race, everybody returns to the lobby.
+
+The limits are in `vercelLease` in [server/rooms.mjs](server/rooms.mjs). Change
+them there if the plan or Vercel's behavior changes.
 
 After an unexpected disconnect the room holds the seat for 15 seconds.
 The same tab can reconnect using a private token and catch up from the

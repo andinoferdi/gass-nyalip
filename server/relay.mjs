@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { unstable_getAffinityHeaders } from "@vercel/functions";
 import { WebSocket } from "ws";
-import { missingRoom, newRoomCode, watchSocket } from "./rooms.mjs";
+import { maxBuffered, missingRoom, newRoomCode, roomId, watchSocket } from "./rooms.mjs";
 
 async function connectRoom(code) {
   // Only send the project's OIDC credentials to a deployment chosen by Vercel.
@@ -25,7 +25,7 @@ async function connectRoom(code) {
 
 function forward(destination, data, binary) {
   if (destination.readyState !== WebSocket.OPEN) return;
-  if (destination.bufferedAmount > 64 * 1024) return destination.terminate();
+  if (destination.bufferedAmount > maxBuffered) return destination.terminate();
   destination.send(data, { binary });
 }
 
@@ -47,7 +47,7 @@ export function relayPlayer(client, dial = connectRoom) {
     if (!["create", "join", "resume"].includes(type)) return client.close(1008);
     const requested = typeof message.code === "string" ? message.code.trim().toUpperCase() : "";
     const code = type === "create" ? newRoomCode() : requested;
-    if (!/^[A-Z2-9]{6}$/.test(code)) {
+    if (!roomId.test(code)) {
       client.send(JSON.stringify({ type: "error", reason: missingRoom }));
       return client.close();
     }

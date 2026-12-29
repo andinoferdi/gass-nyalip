@@ -1,8 +1,8 @@
-import { openRaceSocket } from "./race-socket";
+import { openRaceSocket, type Saved } from "./race-socket";
 import { directControls, type Signal } from "./direct";
 
 // The server owns the race clock. The browser predicts between ordered frames.
-export type Player = { slot: number; ready: boolean; peer?: string };
+export type Player = { slot: number; ready: boolean; peer?: string; away?: boolean };
 export type Room = {
   type: "room";
   code: string;
@@ -22,6 +22,7 @@ export type Update = Room | Board
   | { type: "seat"; slot: number }
   | { type: "grid"; seats: number; seed: number }
   | { type: "reconnecting"; active: boolean }
+  | { type: "move"; grid?: { seats: number }; reason?: string }
   | { type: "latency"; ms: number | null }
   | { type: "count"; n: number };
 
@@ -80,7 +81,10 @@ function streamControls(socket: ReturnType<typeof openRaceSocket>, ride: Ride, d
   };
 }
 
-export function connect(code: string | null, update: (message: Update) => void) {
+export const engineReady = () =>
+  !!engine() && !(document.getElementById("gas") as HTMLButtonElement).disabled;
+
+export function connect(code: string | null, update: (message: Update) => void, saved?: Saved) {
   const url = process.env.NEXT_PUBLIC_RACE_URL ||
     (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/race";
   let slot = -1;
@@ -136,16 +140,18 @@ export function connect(code: string | null, update: (message: Update) => void) 
     rtt = lastReply = 0;
     engine()?.exitRoom();
   }
-  function close() {
+  function close(reloading = false) {
     if (closed) return;
     closed = true;
     watch.disconnect();
     window.clearInterval(probe);
     stop();
     direct?.close();
-    socket.close();
-    window.removeEventListener("pagehide", close);
+    socket.close(reloading);
+    window.removeEventListener("pagehide", hide);
   }
+  // A closing page and a reloading one look the same. Keep the seat for a bit.
+  const hide = () => close(true);
   function fail(reason: string) {
     if (closed) return;
     close();
@@ -215,8 +221,9 @@ export function connect(code: string | null, update: (message: Update) => void) 
     (active) => update({ type: "reconnecting", active }),
     fail,
     !!direct,
+    saved,
   );
-  window.addEventListener("pagehide", close);
+  window.addEventListener("pagehide", hide);
   engine()?.wake();
-  return { send, close };
+  return { send, close: () => close() };
 }
