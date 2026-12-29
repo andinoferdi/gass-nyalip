@@ -26,9 +26,6 @@ export function Multiplayer() {
   const [slot, setSlot] = useState(-1);
   const [count, setCount] = useState<number | null>(null);
   const [ping, setPing] = useState<number | null>(null);
-  const [region, setRegion] = useState<string>();
-  const [consent, setConsent] = useState(false);
-  const [peers, setPeers] = useState<number[]>([]);
   const [reconnecting, setReconnecting] = useState(false);
   const [board, setBoard] = useState<Board | null>(null);
   const [copied, setCopied] = useState(false);
@@ -54,9 +51,6 @@ export function Multiplayer() {
     connection.current?.close();
     connection.current = null;
     setReconnecting(false);
-    setConsent(false);
-    setPeers([]);
-    setRegion(undefined);
     setPing(null);
     setSlot(-1);
     setRoom(null);
@@ -96,10 +90,6 @@ export function Multiplayer() {
         break;
       case "latency":
         setPing(msg.ms);
-        setRegion(msg.region);
-        break;
-      case "direct":
-        setPeers(msg.pings);
         break;
       case "count":
         menu(false);
@@ -121,7 +111,7 @@ export function Multiplayer() {
     setPending(true);
     setMessage("Menyambungkan…");
     try {
-      connection.current = connect(id, receive, consent);
+      connection.current = connect(id, receive);
     } catch {
       leave("Server balapan nggak bisa dihubungi.");
     }
@@ -145,10 +135,8 @@ export function Multiplayer() {
   const ready = players.length >= 2 && players.every((p) => p.ready);
   const mine = board?.order.find((r) => r.slot === slot);
   const won = !!mine?.time && board?.order[0] === mine;
-  const network = reconnecting ? "Menyambungkan kembali…" : [
-    "Ping server" + (region ? " " + region.toUpperCase() : "") + " " + (ping === null ? "–" : ping + " ms"),
-    peers.length ? "P2P " + peers.map((ms) => ms < 1 ? "<1" : Math.round(ms)).join(" / ") + " ms" : "",
-  ].filter(Boolean).join(" · ");
+  const network = reconnecting ? "Menyambungkan kembali…" :
+    ping === null ? "Ping –" : `Ping ${ping < 1 ? "<1" : Math.round(ping)} ms`;
 
   return (
     <>
@@ -203,10 +191,6 @@ export function Multiplayer() {
 
         {!room ? (
           <>
-            <label className={styles.direct}>
-              <input type="checkbox" checked={consent} disabled={pending} onChange={(e) => setConsent(e.target.checked)} />
-              <span><b>Koneksi langsung (P2P)</b> untuk respons lebih cepat. Alamat IP bisa terlihat oleh pemain lain yang ikut serta dan layanan STUN Cloudflare.</span>
-            </label>
             <button className="tombol" disabled={pending} onClick={() => enter(null)}>Buat ruang</button>
             <div className={styles.or}>atau</div>
             <form className={styles.join} onSubmit={(e) => { e.preventDefault(); if (code.length === 6 && !pending) enter(code); }}>

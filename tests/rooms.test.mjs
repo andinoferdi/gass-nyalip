@@ -61,7 +61,6 @@ test("separate gateways route a code to one room and release it after the last p
   const pong = await guest.next();
   assert.equal(pong.type, "pong");
   assert.equal(pong.sent, 123.5);
-  assert.equal(pong.region, process.env.VERCEL_REGION);
   guest.send("ready");
   // The latency probe goes to the room owner and back to its sender only.
   assert.equal((await host.next()).players[1].ready, true);
@@ -74,7 +73,7 @@ test("separate gateways route a code to one room and release it after the last p
   assert.match((await (await first(code)).next("error")).reason, /nggak ditemukan/);
 });
 
-test("only consenting players in the same room can exchange WebRTC signals", async (t) => {
+test("only clients advertising WebRTC support in the same room can exchange WebRTC signals", async (t) => {
   const connect = await setup(t);
   const host = await connect(null, true);
   const { code } = await host.next("room");

@@ -48,7 +48,7 @@ async function measure(fallbackOnly) {
         return channel;
       }
     };
-    const p = { input: 128, direct: new Map(), official: new Map(), pings: [] };
+    const p = { input: 128, direct: new Map(), official: new Map(), ping: null };
     w.RIDE = {
       wake() {}, grid() {}, predictStart() {}, exitRoom() {},
       controls: () => w.Uint8Array.of(p.input, 0, 0, 0),
@@ -65,9 +65,8 @@ async function measure(fallbackOnly) {
     };
     p.connection = w.connect(code, (msg) => {
       if (msg.type === "room") p.room = msg;
-      if (msg.type === "latency") p.server = msg.ms;
-      if (msg.type === "direct") p.pings = msg.pings;
-    }, true);
+      if (msg.type === "latency") p.ping = msg.ms;
+    });
     return p;
   }
 
@@ -76,8 +75,8 @@ async function measure(fallbackOnly) {
   const guest = await player(host.room.code);
   await until(() => host.room.players.length === 2 && host.room.players.every((p) => p.ready), "ready");
   host.connection.send("start");
-  await until(() => guest.official.size && guest.server, "race");
-  if (!fallbackOnly) await until(() => guest.pings.length, "direct link");
+  await until(() => guest.official.size && guest.ping !== null, "race");
+  if (!fallbackOnly) await until(() => guest.ping !== null && guest.ping < 245, "direct link");
   const samples = [];
   for (let i = 1; !fallbackOnly && i <= 12; i++) {
     const start = performance.now();
@@ -85,14 +84,14 @@ async function measure(fallbackOnly) {
     await until(() => guest.official.has(i) && guest.direct.has(i), "input " + i);
     samples.push([guest.direct.get(i) - start, guest.official.get(i) - start]);
   }
-  const p2p = guest.pings[0];
+  const p2p = fallbackOnly ? undefined : guest.ping;
   for (const peer of peers) peer.close();
-  await until(() => !guest.pings.length, "WebSocket fallback");
+  await until(() => guest.ping >= 245, "WebSocket fallback");
   host.change(42);
   await until(() => guest.official.has(42), "fallback input");
   guest.connection.close();
   host.connection.close();
-  return { samples, p2p, server: guest.server, fallback: !guest.direct.has(42), links: peers.length };
+  return { samples, p2p, server: guest.ping, fallback: !guest.direct.has(42), links: peers.length };
 }
 
 const fallbackOnly = process.argv.includes("--fallback");

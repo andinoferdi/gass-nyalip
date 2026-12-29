@@ -22,8 +22,7 @@ export type Update = Room | Board
   | { type: "seat"; slot: number }
   | { type: "grid"; seats: number; seed: number }
   | { type: "reconnecting"; active: boolean }
-  | { type: "latency"; ms: number | null; region?: string }
-  | { type: "direct"; pings: number[] }
+  | { type: "latency"; ms: number | null }
   | { type: "count"; n: number };
 
 type Ride = {
@@ -81,7 +80,7 @@ function streamControls(socket: ReturnType<typeof openRaceSocket>, ride: Ride, d
   };
 }
 
-export function connect(code: string | null, update: (message: Update) => void, consent = false) {
+export function connect(code: string | null, update: (message: Update) => void) {
   const url = process.env.NEXT_PUBLIC_RACE_URL ||
     (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/race";
   let slot = -1;
@@ -93,7 +92,7 @@ export function connect(code: string | null, update: (message: Update) => void, 
   const samples: number[] = [];
   let rtt = 0;
   let lastReply = 0;
-  const direct = consent && typeof RTCPeerConnection === "function" ? directControls(
+  const direct = typeof RTCPeerConnection === "function" ? directControls(
     (to, kind, value) => {
       const ws = socket.current;
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "signal", to, kind, value }));
@@ -102,10 +101,10 @@ export function connect(code: string | null, update: (message: Update) => void, 
     () => rtt,
   ) : undefined;
   const ping = () => {
-    if (direct) update({ type: "direct", pings: direct.probe() });
+    direct?.probe();
     if (lastReply && performance.now() - lastReply > 2500) {
       lastReply = 0;
-      update({ type: "latency", ms: null });
+      update({ type: "latency", ms: direct?.ping() ?? null });
     }
     const ws = socket.current;
     if (ws?.readyState === WebSocket.OPEN && !ws.bufferedAmount) {
@@ -152,7 +151,7 @@ export function connect(code: string | null, update: (message: Update) => void, 
     close();
     update({ type: "error", reason });
   }
-  function receive(msg: Update | Signal | { type: "pong"; sent: number; region?: string }) {
+  function receive(msg: Update | Signal | { type: "pong"; sent: number }) {
     if (msg.type === "signal") return direct?.receive(msg);
     if (msg.type === "room") direct?.roster(slot, msg.players);
     if (msg.type === "pong") {
@@ -160,12 +159,12 @@ export function connect(code: string | null, update: (message: Update) => void, 
       const sample = now - msg.sent;
       if (!Number.isFinite(sample) || sample < 0) return;
       lastReply = now;
-      // Show the real sample. Use a short median for prediction so one
-      // stalled browser frame doesn't change the car's projected time.
+      // Prediction follows the room clock even when the displayed ping
+      // comes from a faster direct link.
       samples.push(sample);
       if (samples.length > 3) samples.shift();
       rtt = [...samples].sort((a, b) => a - b)[Math.floor(samples.length / 2)];
-      update({ type: "latency", ms: Math.round(sample), region: msg.region });
+      update({ type: "latency", ms: direct?.ping() ?? sample });
       return;
     }
     if (msg.type === "error") return fail(msg.reason);

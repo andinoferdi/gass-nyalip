@@ -1,4 +1,4 @@
-// Optional, unordered control hints. A WebSocket always carries the official
+// Unordered control hints. A WebSocket always carries the official
 // inputs, race clock and results, even on a fast direct connection.
 export type Signal = { type: "signal"; from: string; kind: "sdp" | "ice"; value: string };
 type Peer = { peer?: string; slot: number };
@@ -117,6 +117,7 @@ export function directControls(
   serverPing: () => number,
 ) {
   const links = new Map<string, Link>();
+  let opponents = 0;
   let seed = 0;
   let sequence = 0;
   let refreshAt = 0;
@@ -130,6 +131,7 @@ export function directControls(
 
   return {
     roster(slot: number, players: Peer[]) {
+      opponents = players.length - 1;
       for (const [id, peer] of links) {
         if (players.some((player) => player.peer === id)) continue;
         peer.close();
@@ -177,13 +179,19 @@ export function directControls(
       last = input;
     },
     probe() {
-      const active: number[] = [];
+      for (const peer of links.values()) peer.probe();
+    },
+    ping() {
+      // A missing or slower link uses the room, so report the room ping
+      // unless all opponents are reached over faster direct links.
+      if (!links.size || links.size !== opponents) return null;
+      let slowest = 0;
       for (const peer of links.values()) {
         const ms = fastPing(peer);
-        if (ms !== null) active.push(ms);
-        peer.probe();
+        if (ms === null) return null;
+        slowest = Math.max(slowest, ms);
       }
-      return active;
+      return slowest;
     },
     close() {
       for (const peer of links.values()) peer.close();
