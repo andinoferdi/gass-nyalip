@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { savedRace, type Saved } from "../engine/race-socket";
 import { connect, engineReady, type Board, type Room, type Update } from "../engine/room";
+import { Soundboard, type SoundboardHandle } from "./soundboard";
 import styles from "./multiplayer.module.css";
 
 const cars = [
@@ -18,6 +19,7 @@ function time(t: number) {
 }
 
 export function Multiplayer() {
+  const soundboard = useRef<SoundboardHandle>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const connection = useRef<ReturnType<typeof connect> | null>(null);
   // Until when a notice stays, though the roster is sent again and again.
@@ -85,6 +87,9 @@ export function Multiplayer() {
 
   function receive(msg: Update) {
     switch (msg.type) {
+      case "reaction":
+        soundboard.current?.receive(msg);
+        break;
       case "error":
         leave(msg.reason);
         break;
@@ -168,6 +173,13 @@ export function Multiplayer() {
 
   return (
     <>
+      <Soundboard
+        ref={soundboard}
+        cars={cars}
+        slot={slot}
+        enabled={slot < 0 || (count === 0 && !reconnecting)}
+        send={(id) => connection.current?.react(id)}
+      />
       <dialog ref={dialog} className={styles.modal} aria-labelledby="ruang-judul"
         onCancel={(e) => { e.preventDefault(); leave(); }}>
         <div className={styles.top}>

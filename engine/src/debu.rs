@@ -1,12 +1,12 @@
 //! What is thrown up: by the wheels, by cars, by stones where they strike, and by a car that tumbles.
-use crate::chassis::xp;
-use crate::fx::{BATU, DEBU, Fx, KACA, RUMPUT, SERPIH, TANAH};
-use crate::game::{Lawan, Ride, View};
+pub(crate) mod air;
+use crate::chassis::{Motor, xp};
+use crate::fx::{BATU, DEBU, Fx, KACA, PIJAR, RUMPUT, SERPIH, TANAH};
+use crate::game::{Ride, View};
 use crate::math::*;
 use crate::rocks::Ketuk;
 use crate::rusak::Pecah;
 use crate::tumble::Benturan;
-use crate::world::Path;
 
 fn r(a: f64, b: f64) -> f64 {
     a + (b - a) * random()
@@ -19,12 +19,11 @@ pub struct Debu {
     pub fx: Fx,
     /// How fast the dust in front of the camera seems to move.
     pub cam_v: V3,
-    wake: f64,
     uap: f64,
 }
 impl Debu {
     /// What stones throw up where they strike: earth on the slope, a pale puff and splinters on the road.
-    fn knock(&mut self, q: &Ketuk) {
+    fn knock(&mut self, q: &Ketuk, hemat: bool) {
         let dust = &mut self.fx;
         let (v, k) = (q.v, q.k);
         let w = min(1.3, 0.55 + q.r * 1.6);
@@ -32,7 +31,8 @@ impl Debu {
         let out = |a: f64, b: f64, c: f64, up: f64| [v[0] * r(a, b) + r(-c, c), v[1] * r(a, b) + r(-c, c), max(0.0, v[2]) * r(a, b) + up];
         let times = |n: f64| 0..n.ceil() as i32;
         if q.road {
-            for _ in times(4.0 * k) {
+            let wet = air::splash(dust, q, hemat);
+            for _ in times(4.0 * k * (1.0 - wet)) {
                 dust.puff(
                     at(0.2, 0.08),
                     out(0.05, 0.5, 0.9, r(0.1, 0.8) * k),
@@ -70,67 +70,6 @@ impl Debu {
         if !q.roll || random() < 0.3 {
             for _ in times(5.0 * k) {
                 dust.puff(at(0.15, 0.05), out(0.3, 1.1, 1.4, r(0.6, 3.0) * k.sqrt()), r(0.007, 0.028), r(0.5, 1.3), 1.0, 0.0, 0.0, BATU);
-            }
-        }
-    }
-    /// The other rider's wheels in the dirt at the road's edge, when he has run wide: earth that hangs behind him, and grit that flies on ahead.
-    fn grit(&mut self, path: &Path, q: &Lawan, spots: &[V3; 6], dt: f64) {
-        let m = &q.r.m;
-        let h = path.at(q.s);
-        let v = [sin(h.h) * q.v, cos(h.h) * q.v, -h.g * q.v];
-        let at = || {
-            let w = spots[r(0.0, 4.0).floor() as usize];
-            [0, 1, 2].map(|i| m[i] * w[0] + m[4 + i] * w[1] + m[8 + i] * w[2] + m[12 + i] + if i < 2 { r(-0.08, 0.08) } else { r(-0.02, 0.04) })
-        };
-        let go = |a: f64, b: f64, c: f64, up: f64| [v[0] * r(a, b) + r(-c, c), v[1] * r(a, b) + r(-c, c), up];
-        let times = |n: f64| 0..n.floor() as i32 + (random() < n % 1.0) as i32;
-        for _ in times(70.0 * q.grit * dt) {
-            self.fx.puff(at(), go(0.06, 0.55, 0.6, r(0.15, 1.1)), r(0.09, 0.24), r(0.9, 2.1), r(0.1, 0.24), 0.0, r(0.7, 1.6), TANAH);
-        }
-        for _ in times(60.0 * q.grit * dt) {
-            self.fx.puff(at(), go(0.4, 1.05, 1.3, r(0.5, 2.6)), r(0.004, 0.014), r(0.4, 1.0), 1.0, 0.0, 0.0, BATU);
-        }
-    }
-    /// Cars drag the dust of the road along behind them, low and wide, and now and then a dry stalk. h points the way they drive.
-    fn wake(&mut self, cur: &View, near: V3, dt: f64) {
-        for q in &cur.cars {
-            if !(q.v > 6.0) {
-                continue;
-            }
-            let f = [sin(q.h), cos(q.h)];
-            let k = min(1.0, q.v / 20.0);
-            if hypot(&[q.p[0] - near[0], q.p[1] - near[1]]) > 95.0 {
-                continue;
-            }
-            let at = |x: f64, y: f64, z: f64| [q.p[0] + f[1] * x + f[0] * y, q.p[1] - f[0] * x + f[1] * y, q.p[2] - q.g * y + z];
-            let go = |a: f64, s: f64, up: f64| [f[0] * q.v * a + f[1] * s, f[1] * q.v * a - f[0] * s, -q.g * q.v * a + up];
-            self.wake += dt * (26.0 * k);
-            while self.wake > 1.0 {
-                self.wake -= 1.0;
-                let x = r(-0.95, 0.95);
-                if random() < 0.1 {
-                    self.fx.puff(
-                        at(x * 1.5, -2.2, 0.06),
-                        go(r(0.25, 0.6), r(-1.6, 1.6), r(0.6, 2.2)),
-                        r(0.01, 0.024),
-                        r(0.7, 1.6),
-                        1.0,
-                        0.0,
-                        0.0,
-                        RUMPUT,
-                    );
-                } else {
-                    self.fx.puff(
-                        at(x, r(-2.6, -2.1), r(0.05, 0.2)),
-                        go(r(0.18, 0.52), x * r(0.3, 1.3), r(0.05, 0.45)),
-                        r(0.12, 0.28),
-                        r(1.1, 2.4),
-                        r(0.03, 0.08) * k,
-                        0.0,
-                        r(0.45, 0.95),
-                        SERPIH,
-                    );
-                }
             }
         }
     }
@@ -217,10 +156,12 @@ impl Debu {
                     SERPIH,
                 );
             }
-            if q.k > 0.3 {
-                for _ in times(8.0 * k) {
-                    dust.puff(at(0.1, 0.02), out(0.4, 1.05, 1.2, r(0.4, 2.6) * k.sqrt()), r(0.0016, 0.0045), r(0.3, 0.8), 1.0, 1.0, 0.0, DEBU);
-                }
+            // Only a hard strike with sideways motion can shear off hot metal.
+            let scrape = sst(6.0, 18.0, hypot(&v[..2])) * sst(0.3, 0.9, q.k);
+            for _ in times(6.0 * scrape) {
+                let mut vel = out(0.35, 0.85, 1.2, 0.0);
+                vel[2] = r(0.35, 2.1);
+                dust.puff(at(0.08, 0.04), vel, r(0.002, 0.004), r(0.12, 0.28), 0.8 * scrape, PIJAR, 0.0, DEBU);
             }
             return;
         }
@@ -255,23 +196,32 @@ impl Debu {
             }
         }
     }
-    /// Everything of one picture. spots: where the wheels are, measured from the car. mate: whether the other rider is drawn.
-    pub fn smoke(&mut self, g: &mut Ride, cur: &View, spots: &[V3; 6], mate: bool, dt: f64) {
-        for o in cur.mate.iter().chain(&cur.third).filter(|o| mate && o.grit > 0.0) {
-            self.grit(&g.path, o, spots, dt);
-        }
-        let m = &cur.r.m;
-        let w = spots.map(|p| [0, 1, 2].map(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]));
+    /// Use each driver's own suspension and wheelbase, including the third seat online.
+    pub fn smoke(&mut self, g: &mut Ride, cur: &View, cars: &[Motor; 3], mate: bool, dt: f64, hemat: bool) {
+        let w = cars[g.slot].spots.map(|p| xp(&cur.r.m, p));
         let t = g.path.at(cur.r.s);
         let v = [sin(t.h) * cur.v, cos(t.h) * cur.v, -t.g * cur.v];
         self.cam_v = v;
         self.fx.step(dt, &w, v, if g.fall.is_some() { 0.0 } else { cur.depth }, if cur.depth > 0.05 { nz(cur.side, 1.0) } else { 0.0 }, cur.r.up);
         for q in g.rocks.hits.drain(..) {
-            self.knock(&q);
+            self.knock(&q, hemat);
         }
         if g.fall.is_none() {
-            self.wake(cur, w[0], dt);
+            air::tyres(&mut self.fx, t, cur.r.s, [w[2], w[3]], v, cur.v.abs(), cur.depth, 1.0, dt, hemat);
         }
+        if mate {
+            for (i, other) in [&cur.mate, &cur.third].into_iter().enumerate() {
+                let (Some(o), Some(r)) = (other, g.rival(i)) else { continue };
+                let dist = (o.r.s - cur.r.s).abs();
+                if r.fall.is_some() || dist > 85.0 {
+                    continue;
+                }
+                let rear = [2, 3].map(|j| xp(&o.r.m, cars[r.slot].spots[j]));
+                let v = mul(o.r.f, o.v);
+                air::tyres(&mut self.fx, g.path.at(o.r.s), o.r.s, rear, v, o.v.abs(), o.depth, sst(85.0, 25.0, dist), dt, hemat);
+            }
+        }
+        air::traffic(&mut self.fx, &g.path, cur, dt, hemat);
         self.bangkai(g, dt);
         for r in g.mate.iter_mut().map(|m| &mut m.r).chain(&mut g.rivals) {
             self.bangkai(r, dt);

@@ -529,9 +529,6 @@ pub struct Lawan {
     pub r: Root,
     pub life: Life,
     pub v: f64,
-    pub s: f64,
-    /// How much of it drives in the dirt beside the asphalt.
-    pub grit: f64,
     pub depth: f64,
 }
 
@@ -1165,8 +1162,6 @@ impl Ride {
             r: self.root(),
             life: self.fall.as_ref().map_or_else(|| self.life(), |f| f.life),
             v: self.v,
-            s: self.s,
-            grit: self.grit,
             depth: self.slide_w,
         }
     }

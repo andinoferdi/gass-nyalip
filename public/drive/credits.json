@@ -1123,6 +1123,61 @@
    "use": "motorbikes that come by, and one at the stalls",
    "note": "Made from the MP3 preview of the recording.",
    "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
+  },
+  {
+   "file": "celetuk_bakso.mp3",
+   "bytes": 66454,
+   "source": "https://elevenlabs.io/",
+   "credit": "ElevenLabs v4, Cak Otiv",
+   "license": "https://elevenlabs.io/terms-of-use",
+   "unresolved": false,
+   "use": "driver reaction",
+   "note": "Generated speech. Check the account plan before commercial use.",
+   "change": "Original audio, metadata removed."
+  },
+  {
+   "file": "celetuk_rem.mp3",
+   "bytes": 62274,
+   "source": "https://elevenlabs.io/",
+   "credit": "ElevenLabs v4, Cak Otiv",
+   "license": "https://elevenlabs.io/terms-of-use",
+   "unresolved": false,
+   "use": "driver reaction",
+   "note": "Generated speech. Check the account plan before commercial use.",
+   "change": "Original audio, metadata removed."
+  },
+  {
+   "file": "celetuk_numpang.mp3",
+   "bytes": 58513,
+   "source": "https://elevenlabs.io/",
+   "credit": "ElevenLabs v4, Cak Otiv",
+   "license": "https://elevenlabs.io/terms-of-use",
+   "unresolved": false,
+   "use": "driver reaction",
+   "note": "Generated speech. Check the account plan before commercial use.",
+   "change": "Original audio, metadata removed."
+  },
+  {
+   "file": "celetuk_ngeri.mp3",
+   "bytes": 78993,
+   "source": "https://elevenlabs.io/",
+   "credit": "ElevenLabs v4, Cak Otiv",
+   "license": "https://elevenlabs.io/terms-of-use",
+   "unresolved": false,
+   "use": "driver reaction",
+   "note": "Generated speech. Check the account plan before commercial use.",
+   "change": "Original audio, metadata removed."
+  },
+  {
+   "file": "celetuk_ngakak.mp3",
+   "bytes": 65200,
+   "source": "https://elevenlabs.io/",
+   "credit": "ElevenLabs v4, Cak Otiv",
+   "license": "https://elevenlabs.io/terms-of-use",
+   "unresolved": false,
+   "use": "driver reaction",
+   "note": "Generated speech. Check the account plan before commercial use.",
+   "change": "Original audio, metadata removed."
   }
  ]
 }

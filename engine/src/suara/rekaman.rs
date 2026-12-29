@@ -1,4 +1,5 @@
-//! The sounds in public/drive, made by scripts/suara/olah.py (see public/drive/credits.json). They come ready: here they are only fetched and decoded.
+//! Driver reactions and vehicle and environmental sounds from public/drive.
+//! See public/drive/credits.json for sources. Here they are only fetched and decoded.
 use crate::web::{Hasil, Kerja, salah, semua, tunggu, window};
 use std::collections::HashMap;
 use wasm_bindgen::JsCast;
@@ -15,7 +16,13 @@ pub enum Cara {
 }
 use Cara::*;
 #[rustfmt::skip]
-pub const BERKAS: [(&str, Cara); 57] = [
+pub const BERKAS: [(&str, Cara); 62] = [
+    // Driver reactions from ElevenLabs, shared by all three cars.
+    ("celetuk_bakso", Sekali),
+    ("celetuk_rem", Sekali),
+    ("celetuk_numpang", Sekali),
+    ("celetuk_ngeri", Sekali),
+    ("celetuk_ngakak", Sekali),
     // the engine: idling, let go, pulling, and pulling through Supri's exhaust (mesin.rs)
     ("diam", Putar(188856)), ("lepas_0", Putar(118580)), ("lepas_1", Putar(120192)), ("lepas_2", Putar(120770)), ("lepas_3", Putar(120648)),
     ("gas_0", Putar(143310)), ("gas_1", Putar(145044)), ("gas_2", Putar(144848)), ("gas_3", Putar(143990)), ("gas_4", Putar(144045)), ("gas_5", Putar(144000)),

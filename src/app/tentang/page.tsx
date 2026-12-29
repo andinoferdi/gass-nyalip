@@ -110,7 +110,8 @@ export default function Tentang() {
           <a href="https://polyhaven.com">Poly Haven</a>, rekaman suara dari{" "}
           <a href="https://freesound.org">Freesound</a>, badan pengemudi dari{" "}
           <a href="https://static.makehumancommunity.org">MakeHuman</a>, semuanya
-          CC0. Rinciannya ada di{" "}
+          CC0. Suara pengemudi dibuat dengan{" "}
+          <a href="https://elevenlabs.io/">ElevenLabs</a>. Rinciannya ada di{" "}
           <a href="/drive/credits.json">daftar sumber</a> dan{" "}
           <a href="https://github.com/andinoferdi/gass-nyalip/blob/main/LICENSE.md">
             berkas lisensi

@@ -362,6 +362,7 @@ struct Isi {
     nap: u32,
     /// When a stone was last heard.
     stone_at: f64,
+    voice: Option<Sekali>,
 }
 #[derive(Clone)]
 pub struct Sound(Rc<RefCell<Isi>>);
@@ -439,6 +440,7 @@ impl Sound {
         self.hush();
     }
     fn hush(&self) {
+        self.stop_voice();
         let mut q = self.0.borrow_mut();
         q.nap += 1;
         let Some((a, _)) = &q.a else { return };
@@ -458,10 +460,31 @@ impl Sound {
             });
         }
     }
-    pub fn mute(&self) {
+    /// Return the new mute state so the HUD can caption driver reactions.
+    pub fn mute(&self) -> bool {
+        self.stop_voice();
         let mut q = self.0.borrow_mut();
         q.off = !q.off;
         q.level(0.08);
+        q.off
+    }
+    /// The three cars share one soundboard. Only recordings in BERKAS can play.
+    pub fn say(&self, line: &str) {
+        let mut q = self.0.borrow_mut();
+        if q.off || q.still() {
+            return;
+        }
+        let key = format!("celetuk_{line}");
+        let Some((a, rec, o)) = q.stage() else { return };
+        let Some(voice) = sekali(a, rec, &key, &o.sum, 0.85, 1.0, 0.0, 0.0) else { return };
+        if let Some(previous) = q.voice.replace(voice) {
+            let _ = previous.s.stop();
+        }
+    }
+    pub fn stop_voice(&self) {
+        if let Some(voice) = self.0.borrow_mut().voice.take() {
+            let _ = voice.s.stop();
+        }
     }
     /// Somebody who is passed closely sounds the horn, which drops as they go by. Never two within three seconds. side: -1 left, 1 right.
     pub fn horn(&self, side: f64, k: f64, jenis: usize) {

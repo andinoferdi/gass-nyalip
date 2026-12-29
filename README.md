@@ -6,7 +6,11 @@ On the first solo race, watch for falling rocks near the 4.2 km mark. They fall
 from one bank at a time, leaving the opposite lane open. The side can change
 when you retry. Supri adapts his target time to your best finish on later races.
 It's 17.17 WIB on 23 December after a shower. Traffic keeps left, all three cars are
-right-hand drive and wet reflections leave tyre grip unchanged.
+right-hand drive and wet reflections leave tyre grip unchanged. Tyres kick up a low mist over wet
+asphalt, throw drops at the wet verge and send grit flying on the shoulder.
+The effect follows each rear wheel, including traffic and the other racers.
+A rock landing in water splashes, and a hard scrape on asphalt can throw
+a few sparks.
 
 The [road data](engine/src/jls_data.rs) lists the map and elevation sources.
 
@@ -194,12 +198,25 @@ server after recompiling the engine.
 | Space                 | handbrake                                         |
 | R                     | start over                                        |
 | M                     | sound on or off                                   |
+| V                     | open or close **Canda**, then choose 1–5          |
 | P or Esc              | pause                                             |
 | C                     | film a clip                                       |
 | Q                     | switch between sharper graphics and smoother play |
 | X                     | HDR on or off with WebGPU and an HDR screen       |
 | H                     | hide the texts                                    |
 | T                     | speed test                                        |
+
+Tap the waveform on the right or press **V** during a race to open **Canda**.
+Tap a line or press its number (1–5). The list closes on selection, on
+Escape or after four seconds of inactivity. The number keys keep their
+usual function when the list is closed.
+
+All three cars share five lighthearted reactions voiced by Cak Otiv on
+ElevenLabs. Solo reactions play locally. In multiplayer, the room broadcasts
+a preset ID with the sender’s car and allows one clip at a time. The icon
+matches the speaker’s car colour, with a small bar showing the time left.
+**M** mutes the audio and shows captions at the lower left. Reactions use
+the game mixer, so they also play in recorded clips.
 
 Pause, restart, recording and the speed test are available in solo play only.
 
@@ -243,7 +260,7 @@ Chrome, while `npm run start -- -p 3100` serves the build. Before a pull request
 | `scripts/uji-gpu.mjs`        | the checks that need a graphics card                                                                    |
 | `scripts/mobil`              | the models of the three racing cars, as Blender scripts                                                |
 | `scripts/orang`              | the two drivers, as Blender scripts                                                                     |
-| `scripts/suara`              | the script that makes every sound file                                                                  |
+| `scripts/suara`              | the script that makes the engine and environmental sounds                                              |
 | `scripts/merek`              | the script that draws the logo                                                                          |
 | `public/drive`               | textures, sky and sounds, with their sources in `credits.json`                                          |
 | `public/muat`, `public/ikon` | the loading pictures, the app icons                                                                     |
@@ -285,8 +302,15 @@ ASET_MAKEHUMAN=<folder of the assets> blender -b -P scripts/orang/kemas.py
 
 ### The sounds
 
-`scripts/suara/olah.py` makes all 57 sound files. It needs numpy, ffmpeg and a
-folder with these CC0 recordings from [Freesound](https://freesound.org), each
+The driver reactions in `public/drive/celetuk_*.mp3` are prerecorded with
+ElevenLabs. Their sources are listed in `public/drive/credits.json`.
+The game uses no speech service or microphone at runtime. The clip IDs,
+captions and cooldowns are in `src/engine/reactions.mjs`. Each ID maps to
+a one-shot recording in `engine/src/suara/rekaman.rs`.
+
+`scripts/suara/olah.py` makes the 57 vehicle and environmental sounds. It
+needs numpy, ffmpeg and a folder with these CC0 recordings from
+[Freesound](https://freesound.org), each
 as `<number>.mp3` (the preview files were used):
 
 | Recordings                             | By             | Used for                              |
@@ -350,7 +374,8 @@ files:**
    they are from.
 
 The three cars were modelled for this project. The bodies, hair and clothes of the
-drivers come from MakeHuman and the recordings from Freesound, all CC0. The
-ground, rock, road and bark textures come from
+drivers come from MakeHuman and the environmental recordings from Freesound,
+all CC0. The driver voices are subject to the ElevenLabs terms.
+The ground, rock, road and bark textures come from
 [Poly Haven](https://polyhaven.com) and are CC0 as well.
 `public/drive/credits.json` lists every file with its source.
