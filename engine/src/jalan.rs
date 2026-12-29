@@ -1,5 +1,5 @@
 //! Plays the ride on screen: keys, even frame pacing, the words that come and go, starting over.
-use crate::game::{Kejadian, Masukan, Ride, goal_for, goal_of, time_worth};
+use crate::game::{Kejadian, Masukan, Ride, bersama::Prediction, goal_for, goal_of, time_worth};
 use crate::jaga;
 use crate::js;
 use crate::klip::{Klip, clip};
@@ -196,6 +196,7 @@ pub struct Main {
     muat: Rc<Muat>,
     pub l: Perender,
     pub g: Ride,
+    prediction: Prediction,
     snd: Sound,
     e: Rupa,
     papan: Papan,
@@ -1012,7 +1013,9 @@ impl Main {
         if now - m.last_draw < (1.0 / m.rate - m.period * 0.5) * 1000.0 {
             return; // by the clock, not by counting refreshes: the browser leaves some out while the graphics card is busy
         }
-        if m.line.get() >= m.line_max {
+        // Avoid queuing extra pictures of old steering while the GPU is busy.
+        let in_flight = if m.g.online { m.line_max.min(2) } else { m.line_max };
+        if m.line.get() >= in_flight {
             m.penuh.set(nz(m.penuh.get(), now));
             // where the word that they are done never comes, the browser alone sets the pace, until one does come
             if now - m.penuh.get() < BISU {
@@ -1152,11 +1155,20 @@ impl Main {
             }
         }
         style(&m.e.tirai, "opacity", &if m.fade < 0.004 { 0.0 } else { m.fade }.to_string());
-        let v = m.g.view();
+        let picture = if m.g.online {
+            // Read the pad on the draw boundary as well as on the network
+            // timer. A late packet or a delayed poll must not gate steering.
+            m.own = m.input();
+            m.prediction.present(&mut m.g, m.own, dt)
+        } else {
+            &mut m.g
+        };
+        let v = picture.view();
         m.look = arah(v.c.f[0], v.c.f[1]);
-        m.papan.gerak(&m.g);
+        m.papan.gerak(picture);
         let ridden = kini() - begun;
-        let t = m.g.time;
+        let t = picture.time;
+        let motor = picture.b;
         let mata = [v.c.c, v.c.f];
         m.frame(v, dt, t, calm);
         m.line.set((m.line.get() + 1).min(m.line_max));
@@ -1166,7 +1178,7 @@ impl Main {
         {
             web_sys::console::error_1(&e);
         }
-        m.snd.set(&mut m.g, mata, dt, calm);
+        m.snd.set(&mut m.g, motor, mata, dt, calm);
         m.work = kini() - begun;
         if m.work > 30.0 {
             let sp = m.l.stats.borrow().split;
@@ -1801,6 +1813,7 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         road: 1,
         salt: 0.0,
         own: Masukan::default(),
+        prediction: Prediction::default(),
         ended: 0.0,
         panel: false,
         prep: false,
@@ -2187,6 +2200,7 @@ fn hook(me: &M) {
                 return;
             }
             m.g = Ride::grid(slot as usize, seats, seed);
+            m.prediction = Prediction::default();
             m.down.clear();
             m.pts.clear();
             m.mine = true;
@@ -2196,6 +2210,18 @@ fn hook(me: &M) {
             m.open();
             m.papan.tulis(&m.g, m.look);
             m.whole = false;
+        })
+        .into_js_value(),
+    );
+    let start = me.clone();
+    web::set(
+        &o,
+        "predictStart",
+        Closure::<dyn Fn(u8, f64)>::new(move |seats: u8, rtt: f64| {
+            let m = &mut *start.borrow_mut();
+            if m.g.online {
+                m.prediction.start(seats, rtt);
+            }
         })
         .into_js_value(),
     );
@@ -2211,15 +2237,35 @@ fn hook(me: &M) {
         })
         .into_js_value(),
     );
+    let peer = me.clone();
+    web::set(
+        &o,
+        "peerControls",
+        Closure::<dyn Fn(u8, js_sys::Uint8Array)>::new(move |slot: u8, data: js_sys::Uint8Array| {
+            let m = &mut *peer.borrow_mut();
+            if m.g.online && data.length() == 4 && m.g.rivals.iter().any(|r| r.slot == slot as usize) {
+                let mut packet = [0; 4];
+                data.copy_to(&mut packet);
+                m.prediction.peer(slot as usize, packet);
+            }
+        })
+        .into_js_value(),
+    );
     let drive = me.clone();
     web::set(
         &o,
         "drive",
-        Closure::<dyn Fn(js_sys::Uint8Array)>::new(move |packet: js_sys::Uint8Array| {
+        Closure::<dyn Fn(js_sys::Uint8Array, f64)>::new(move |packet: js_sys::Uint8Array, rtt: f64| {
             let m = &mut *drive.borrow_mut();
+            if !m.g.online || packet.length() != 13 {
+                return;
+            }
+            let mut frame = [0; 13];
+            packet.copy_to(&mut frame);
             let crash = m.g.crash;
             let count = m.g.rivals.len();
-            m.g.drive(&packet.to_vec());
+            m.g.drive(&frame);
+            m.prediction.confirm(frame, rtt);
             if crash > 0.0 && m.g.crash == 0.0 || count != m.g.rivals.len() {
                 m.l.cut();
             }
@@ -2242,6 +2288,7 @@ fn hook(me: &M) {
             m.touch();
             m.snd.rest(true);
             m.g = Ride::new(m.g.path.clone());
+            m.prediction = Prediction::default();
             m.g.pasang(m.l.tepi.clone());
             m.l.cut();
             m.fresh();

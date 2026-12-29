@@ -10,6 +10,7 @@ pub mod rekaman;
 pub mod telinga;
 
 use crate::game::{Kejadian, Ride};
+use crate::kendali::Badan;
 use crate::math::*;
 use crate::rocks::Ketuk;
 use crate::web::jeda;
@@ -83,7 +84,7 @@ impl Kendara {
         }
     }
     /// jauh: how loud it still is where the ear is. dop: how much higher it is heard. low: how slowly the world runs.
-    fn set(&mut self, a: &Alat, rec: &Kaset, r: &mut Ride, e: &Dengar, jauh: f64, dop: f64, low: f64, giliran: &mut Giliran, dt: f64) {
+    fn set(&mut self, a: &Alat, rec: &Kaset, r: &mut Ride, b: Badan, e: &Dengar, jauh: f64, dop: f64, low: f64, giliran: &mut Giliran, dt: f64) {
         let t = a.t();
         let ke = |p: &Option<Putar>, g: f64, r: f64, s: f64| {
             if let Some(p) = p {
@@ -92,7 +93,6 @@ impl Kendara {
             }
         };
         let hidup = r.crash == 0.0;
-        let b = r.b;
         // the clutch is down while the gear changes
         let oper = b.oper > 0.0;
         let gas = if oper { 0.0 } else { b.gas };
@@ -265,7 +265,7 @@ impl Panggung {
         }
     }
     /// mata: where the camera is and where it looks. slow: how fast the world runs, 1 is real time.
-    fn set(&mut self, a: &Alat, rec: &Kaset, g: &mut Ride, mata: [V3; 2], dt: f64, slow: f64) {
+    fn set(&mut self, a: &Alat, rec: &Kaset, g: &mut Ride, motor: Badan, mata: [V3; 2], dt: f64, slow: f64) {
         let t = a.t();
         let low = 0.5 + 0.5 * slow;
         // the ear moves with the camera. where the picture jumps, it stands still for a moment
@@ -279,7 +279,7 @@ impl Panggung {
         if !hidup && !self.aku.celaka {
             self.redam = 1.0;
         }
-        self.aku.set(a, rec, g, &e, 1.0, low, low, &mut self.giliran, dt);
+        self.aku.set(a, rec, g, motor, &e, 1.0, low, low, &mut self.giliran, dt);
         let mut others = g.mate.iter_mut().map(|m| &mut m.r).chain(&mut g.rivals);
         for (sound, pan, volume) in &mut self.rivals {
             let Some(r) = others.next() else {
@@ -297,7 +297,7 @@ impl Panggung {
                     sound.pukul(a, rec, &ketukan(k, jauh), &mut self.giliran, low);
                 }
             }
-            sound.set(a, rec, r, &e, jauh, e.dop(p, v) * low, low, &mut self.giliran, dt);
+            sound.set(a, rec, r, r.b, &e, jauh, e.dop(p, v) * low, low, &mut self.giliran, dt);
             pan.ke(letak(e.x, e.look, p)[1], t, 0.05);
         }
         self.lalu.set(a, rec, &self.sum, g, &e, low);
@@ -525,9 +525,9 @@ impl Sound {
             sekali(a, rec, salah_satu(&["kerucut_a", "kerucut_b"]), &o.sum, 0.8, 0.94 + 0.12 * random(), 0.1, 0.0);
         }
     }
-    pub fn set(&self, g: &mut Ride, mata: [V3; 2], dt: f64, slow: f64) {
+    pub fn set(&self, g: &mut Ride, motor: Badan, mata: [V3; 2], dt: f64, slow: f64) {
         if let Some((a, rec, o)) = self.0.borrow_mut().stage() {
-            return o.set(a, rec, g, mata, dt, slow);
+            return o.set(a, rec, g, motor, mata, dt, slow);
         }
         // nobody listens: what struck is forgotten
         for r in std::iter::once(&mut g.fall).chain(g.mate.iter_mut().map(|m| &mut m.r.fall)).chain(g.rivals.iter_mut().map(|r| &mut r.fall)) {

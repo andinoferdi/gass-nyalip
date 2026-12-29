@@ -14,6 +14,9 @@
 .modal h2 { font-size: clamp(2rem, 7vw, 3rem); }
 .modal p { color: #d2dadd; font-size: 0.95rem; }
 .modal button:disabled { opacity: 0.48; cursor: default; }
+.direct { display: flex; align-items: flex-start; gap: 10px; font-size: 0.8rem; color: #c2ced0; cursor: pointer; }
+.direct b { color: var(--putih); }
+.direct input { flex: none; margin: 1px 0 0; width: 18px; height: 18px; accent-color: var(--merah); }
 .top, .invite, .join, .actions, .label, .copy, .or, .results li {
   display: flex;
   align-items: center;

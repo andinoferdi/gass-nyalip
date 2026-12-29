@@ -16,10 +16,10 @@ async function setup(t, relay) {
     for (const ws of sockets.clients) ws.terminate();
     server.close();
   });
-  return async (code) => {
+  return async (code, direct = false) => {
     const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}/race`);
     const queue = [];
-    const send = (type) => ws.send(JSON.stringify({ type, code }));
+    const send = (type) => ws.send(JSON.stringify({ type, code, direct }));
     const next = async (type) => {
       while (true) {
         if (!queue.length) {
@@ -57,8 +57,14 @@ test("separate gateways route a code to one room and release it after the last p
   assert.equal((await guest.next("seat")).slot, 1);
   assert.deepEqual(routed, [code, code]);
   assert.deepEqual(await guest.next("room"), await host.next("room"));
+  guest.ws.send(JSON.stringify({ type: "ping", sent: 123.5 }));
+  const pong = await guest.next();
+  assert.equal(pong.type, "pong");
+  assert.equal(pong.sent, 123.5);
+  assert.equal(pong.region, process.env.VERCEL_REGION);
   guest.send("ready");
-  assert.equal((await host.next("room")).players[1].ready, true);
+  // The latency probe goes to the room owner and back to its sender only.
+  assert.equal((await host.next()).players[1].ready, true);
   await guest.next("room");
   host.ws.close();
   assert.equal((await guest.next("room")).host, 1);
@@ -66,6 +72,35 @@ test("separate gateways route a code to one room and release it after the last p
   guest.ws.close();
   await once(last, "close");
   assert.match((await (await first(code)).next("error")).reason, /nggak ditemukan/);
+});
+
+test("only consenting players in the same room can exchange WebRTC signals", async (t) => {
+  const connect = await setup(t);
+  const host = await connect(null, true);
+  const { code } = await host.next("room");
+  const guest = await connect(code, true);
+  await guest.next("room");
+  const third = await connect(code);
+  const { players: [a, b, c] } = await third.next("room");
+  await guest.next("room");
+  assert.ok(a.peer && b.peer && a.peer !== b.peer);
+  assert.equal(c.peer, undefined);
+  const signal = { type: "signal", kind: "sdp", value: "x".repeat(1024) };
+  host.ws.send(JSON.stringify({ ...signal, to: b.peer, from: "spoof" }));
+  assert.deepEqual(await guest.next(), { ...signal, from: a.peer });
+
+  third.ws.send(JSON.stringify({ ...signal, to: b.peer }));
+  third.send("ready");
+  assert.equal((await guest.next()).type, "room");
+  assert.equal((await third.next()).type, "room");
+
+  const other = await connect(null, true);
+  const outsider = (await other.next("room")).players[0];
+  host.ws.send(JSON.stringify({ ...signal, to: outsider.peer }));
+  host.send("ready");
+  assert.equal((await guest.next()).type, "room");
+  other.send("ready");
+  assert.equal((await other.next()).type, "room");
 });
 
 test("room codes, three distinct seats, capacity, host transfer and cleanup", async (t) => {
@@ -186,4 +221,94 @@ test("the host can reopen the same code for a rematch after the last finish", as
   }
   const c = await connect(code);
   assert.equal((await c.next()).slot, 2);
+});
+
+test("a resumable seat is private and released when its owner stays offline", async (t) => {
+  const owner = createRoomHandler({ graceMs: 150 });
+  const connect = await setup(t, (ws) => owner(ws));
+  const a = await connect();
+  const { code } = await a.next("room");
+  const b = new WebSocket(a.ws.url);
+  await once(b, "open");
+  b.send(JSON.stringify({ type: "join", code, resumable: true }));
+  const { token } = JSON.parse((await once(b, "message"))[0]);
+  assert.ok(token);
+  const roster = await a.next("room");
+  assert.ok(!JSON.stringify(roster).includes(token));
+  const other = new WebSocket(a.ws.url);
+  await once(other, "open");
+  other.send(JSON.stringify({ type: "resume", code, token: "wrong", tick: 0 }));
+  assert.equal(JSON.parse((await once(other, "message"))[0]).type, "error");
+  b.terminate();
+  assert.equal((await a.next("room")).players.length, 1);
+});
+
+test("browser renews through a gateway and recovers a broken socket without repeating a tick", { timeout: 25000 }, async (t) => {
+  // Run the browser transport with real sockets and trigger its renewal timer early.
+  const { readFileSync } = await import("node:fs");
+  const { runInNewContext } = await import("node:vm");
+  const { default: ts } = await import("typescript");
+  const source = readFileSync(new URL("../src/engine/race-socket.ts", import.meta.url), "utf8");
+  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } });
+  let renew;
+  const window = {
+    setInterval, clearInterval, clearTimeout,
+    setTimeout(fn, ms) {
+      if (ms > 180000 && ms < 300000) renew = fn;
+      return setTimeout(fn, ms);
+    },
+  };
+  const exports = {};
+  runInNewContext(js.outputText, { exports, WebSocket, window, performance, ArrayBuffer, Uint8Array });
+  const owner = createRoomHandler();
+  const upstream = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await once(upstream, "listening");
+  upstream.on("connection", (ws, req) => owner(ws, req.url.slice(1)));
+  t.after(() => upstream.close());
+  let dials = 0;
+  const connect = await setup(t, (ws) => relayPlayer(ws, async (code) => {
+    // Force overlap on planned renewal and missed frames on a network failure.
+    if (++dials > 2) await new Promise((resolve) => setTimeout(resolve, 130));
+    return new WebSocket(`ws://127.0.0.1:${upstream.address().port}/${code}`);
+  }));
+  const host = await connect();
+  const { code } = await host.next("room");
+  host.send("ready");
+  const expected = [];
+  host.ws.on("message", (data, binary) => {
+    if (binary) {
+      expected.push(data);
+      host.ws.send(Uint8Array.of(128, expected.length % 256, 0, 0));
+    }
+  });
+  let handoffs = 0;
+  const actual = [];
+  const guest = exports.openRaceSocket(host.ws.url, code, (msg) => {
+    if (msg.type === "seat") guest.current.send('{"type":"ready"}');
+    if (msg.type === "grid") guest.current.send('{"type":"loaded"}');
+    if (msg.type === "board") assert.equal(msg.remaining, null);
+  }, (frame) => actual.push(Buffer.from(frame)), (phase) => {
+    assert.equal(phase, "race");
+    handoffs++;
+  }, () => {}, assert.fail);
+  t.after(() => guest.close());
+  let ready;
+  do { ready = await host.next("room"); } while (ready.players.length !== 2 || !ready.players.every((p) => p.ready));
+  host.send("start");
+  await host.next("grid");
+  host.send("loaded");
+  await host.next("board");
+  renew();
+  while (handoffs < 1) await host.next("board");
+  guest.current.terminate();
+  while (handoffs < 2) await host.next("board");
+  await host.next("board");
+  const n = Math.min(expected.length, actual.length);
+  assert.ok(n > 12);
+  assert.ok(Math.abs(expected.length - actual.length) < 6);
+  assert.deepEqual(actual.slice(0, n), expected.slice(0, n));
+  guest.close();
+  let lobby;
+  do { lobby = await host.next("room"); } while (lobby.phase !== "lobby");
+  assert.equal(lobby.players.length, 1);
 });

@@ -5,6 +5,7 @@ use super::*;
 use crate::mobil::MOBIL;
 use crate::tepi::{Desa, desa};
 use std::cell::OnceCell;
+use std::collections::VecDeque;
 use wasm_bindgen::prelude::*;
 
 thread_local!(static COURSE: OnceCell<Desa> = const { OnceCell::new() });
@@ -31,6 +32,7 @@ impl Ride {
                 let build = |i: usize| {
                     let mut r = Ride::bare(road.path.clone(), false, false);
                     r.online = true;
+                    r.follow_camera = i == slot;
                     r.slot = i;
                     r.ukuran = MOBIL[i];
                     r.lembar = r.ukuran.lembar;
@@ -132,18 +134,213 @@ impl Ride {
     }
 }
 
+// A correction catches up to the visible ride over several draws. Its cursor
+// counts frames from the front of the (moving) unconfirmed input queue.
+struct Replay {
+    ride: Box<Ride>,
+    cursor: usize,
+}
+
+struct Pending {
+    frame: [u8; 13],
+    // Seats sampled locally or over a direct channel at this tick.
+    sampled: u8,
+}
+
+// Keep the confirmed ride untouched so replay cannot award points or play a
+// crash sound twice.
+#[derive(Default)]
+pub struct Prediction {
+    latest: [u8; 13],
+    pending: VecDeque<Pending>,
+    peers: [Option<([u8; 4], f64)>; 3],
+    preview: Option<Box<Ride>>,
+    replay: Option<Replay>,
+    dirty: bool,
+    starting: bool,
+    skew: f64,
+    horizon: f64,
+    target: f64,
+}
+
+impl Prediction {
+    // Unreliable peer inputs are hints for rendering only. The ordered room
+    // stream still determines the actual physics, collisions and finish.
+    pub fn peer(&mut self, slot: usize, controls: [u8; 4]) {
+        if let Some(peer) = self.peers.get_mut(slot) {
+            *peer = Some((controls, 0.18));
+        }
+    }
+
+    fn delay(rtt_ms: f64) -> f64 {
+        (rtt_ms.clamp(0.0, 600.0) * 0.06).max(1.0)
+    }
+
+    // The last countdown message lets us start when a new input will reach
+    // the server at tick one. Build the lead in real time, without jumping
+    // half a second down the road when the first packet arrives.
+    pub fn start(&mut self, seats: u8, rtt_ms: f64) {
+        if self.latest[0] != 0 {
+            return;
+        }
+        self.latest[0] = seats;
+        for seat in self.latest[1..].chunks_exact_mut(4) {
+            seat.copy_from_slice(&Masukan::default().packet());
+        }
+        self.target = Self::delay(rtt_ms);
+        self.starting = true;
+    }
+
+    pub fn confirm(&mut self, frame: [u8; 13], rtt_ms: f64) {
+        self.starting = false;
+        self.latest = frame;
+        self.target = Self::delay(rtt_ms);
+        self.skew -= 1.0;
+        if let Some(replay) = &mut self.replay {
+            if replay.cursor == 0 {
+                // A burst overtook the partial correction. Rebase at the next draw.
+                self.replay = None;
+                self.dirty = true;
+            } else {
+                replay.cursor -= 1;
+            }
+        }
+        if self.pending.pop_front().map(|p| p.frame) != Some(frame) {
+            self.dirty = true;
+        }
+        if self.pending.is_empty() && self.dirty {
+            self.preview = None;
+            self.replay = None;
+            self.dirty = false;
+        }
+    }
+
+    fn reconcile(&mut self, confirmed: &Ride) {
+        if self.dirty && self.replay.is_none() {
+            self.replay = Some(Replay { ride: Box::new(confirmed.clone()), cursor: 0 });
+            self.dirty = false;
+        }
+        let Some(replay) = &mut self.replay else { return };
+        // Even if a rival changes analog controls on every tick, don't run
+        // 30+ ticks of physics in one render. Keep driving the current copy
+        // until the replacement reaches the same instant.
+        let end = (replay.cursor + 5).min(self.pending.len());
+        for i in replay.cursor..end {
+            let pending = &mut self.pending[i];
+            pending.frame[0] = self.latest[0];
+            for (slot, input) in pending.frame[1..].chunks_exact_mut(4).enumerate() {
+                if pending.sampled & (1 << slot) == 0 {
+                    input.copy_from_slice(&self.latest[1 + slot * 4..5 + slot * 4]);
+                }
+            }
+            replay.ride.drive(&pending.frame);
+        }
+        replay.cursor = end;
+        if end == self.pending.len() {
+            self.preview = self.replay.take().map(|r| r.ride);
+        }
+    }
+
+    pub fn present<'a>(&'a mut self, confirmed: &'a mut Ride, controls: Masukan, dt: f64) -> &'a mut Ride {
+        if self.latest[0] == 0 {
+            return confirmed;
+        }
+        if confirmed.crash > 0.0 {
+            self.pending.clear();
+            self.preview = None;
+            self.replay = None;
+            self.dirty = false;
+            self.skew = 0.0;
+            self.horizon = 0.0;
+            return confirmed;
+        }
+
+        // Track network delay separately from clock drift. One early or late
+        // packet should leave the rate of the local clock unchanged.
+        if self.starting {
+            self.horizon += dt * 60.0;
+        } else {
+            self.horizon += (self.target - self.horizon).clamp(-3.0 * dt, 6.0 * dt);
+            self.horizon = self.horizon.max(1.0);
+            self.skew += dt * 60.0;
+        }
+        if self.skew < -self.horizon {
+            // After a long pause the server is already past the last picture.
+            self.skew = 0.0;
+        } else if self.skew.abs() > 1.0 {
+            self.skew -= self.skew.signum() * 2.0 * dt;
+        }
+        // Eight spare ticks for jitter. Ease out of a high-latency period
+        // instead of freezing while the old input history drains.
+        let limit = (self.target.ceil() + 8.0).max(15.0);
+        if self.starting {
+            self.horizon = self.horizon.min(limit);
+        }
+        let limit = limit.max(self.horizon.ceil());
+        let lead = (self.horizon + self.skew).clamp(1.0, limit);
+        self.skew = lead - self.horizon;
+        let offset = 1 + confirmed.slot * 4;
+        let seat = offset..offset + 4;
+        self.reconcile(confirmed);
+        let preview = self.preview.get_or_insert_with(|| Box::new(confirmed.clone()));
+        preview.rivals.retain(|r| self.latest[0] & (1 << r.slot) != 0);
+        let mut frame = self.latest;
+        let mut sampled = 1 << confirmed.slot;
+        for (slot, peer) in self.peers.iter_mut().enumerate() {
+            let Some((input, ttl)) = peer else { continue };
+            *ttl -= dt;
+            if *ttl <= 0.0 || frame[0] & (1 << slot) == 0 || slot == confirmed.slot {
+                *peer = None;
+                continue;
+            }
+            frame[1 + slot * 4..5 + slot * 4].copy_from_slice(input);
+            sampled |= 1 << slot;
+        }
+        frame[seat.clone()].copy_from_slice(&controls.packet());
+        // When the display refreshes between simulation ticks, or the measured
+        // RTT drops, don't make a fresh input wait for the next clock step.
+        // Borrow at most one tick, which the clock then catches up to.
+        let mut steps = lead.round() as usize;
+        if self.pending.len() == steps
+            && steps < limit as usize
+            && self.pending.back().is_some_and(|last| last.frame[seat.clone()] != frame[seat.clone()])
+        {
+            steps += 1;
+        }
+        while self.pending.len() < steps {
+            preview.drive(&frame);
+            self.pending.push_back(Pending { frame, sampled });
+        }
+        preview.events.clear();
+        preview
+    }
+}
+
 #[wasm_bindgen]
 pub struct RoomRace(Ride);
 
 #[wasm_bindgen]
 impl RoomRace {
+    pub fn warmup() {
+        synced(1, || {
+            COURSE.with(|cell| {
+                cell.get_or_init(desa);
+            })
+        });
+    }
+
     #[wasm_bindgen(constructor)]
     pub fn new(seats: u8, seed: u32) -> RoomRace {
-        RoomRace(Ride::grid(seats.trailing_zeros().min(2) as usize, seats, seed))
+        let mut race = Ride::grid(seats.trailing_zeros().min(2) as usize, seats, seed);
+        race.follow_camera = false;
+        RoomRace(race)
     }
-    pub fn advance(&mut self, frame: &[u8]) -> Vec<f64> {
+    pub fn step(&mut self, frame: &[u8]) {
         self.0.drive(frame);
         self.0.events.clear();
+    }
+    pub fn advance(&mut self, frame: &[u8]) -> Vec<f64> {
+        self.step(frame);
         let mut board = self.0.standings();
         if let Some(&seats) = frame.first() {
             for (i, pair) in board.chunks_mut(2).enumerate() {

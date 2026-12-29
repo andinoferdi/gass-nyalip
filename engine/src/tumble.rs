@@ -70,6 +70,7 @@ pub struct Pukulan {
     pub v: f64,
     pub x: V3,
 }
+#[derive(Clone)]
 pub struct Tumble {
     path: Rc<Path>,
     ukuran: &'static Ukuran,
