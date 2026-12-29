@@ -476,7 +476,8 @@ impl Sound {
         }
         let key = format!("celetuk_{line}");
         let Some((a, rec, o)) = q.stage() else { return };
-        let Some(voice) = sekali(a, rec, &key, &o.sum, 0.85, 1.0, 0.0, 0.0) else { return };
+        // Boost Canda by about 20 dB relative to the original 0.85 gain, before the master limiter.
+        let Some(voice) = sekali(a, rec, &key, &o.sum, 8.48, 1.0, 0.0, 0.0) else { return };
         if let Some(previous) = q.voice.replace(voice) {
             let _ = previous.s.stop();
         }
