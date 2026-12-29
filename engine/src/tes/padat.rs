@@ -1,10 +1,11 @@
 //! Nothing that stands beside the road can be driven through, except what gives way: people step aside, and grass and crops bend.
 use crate::armada::ARMADA;
+use crate::build::bentuk::tanpa_gelap;
 use crate::build::model::daftar;
 use crate::game::{Masukan, Ride};
 use crate::ground::BRIDGES;
 use crate::math::*;
-use crate::tapak::{berbentuk, padat, pita, raba};
+use crate::tapak::{berbentuk, padat, pita, raba, tapak};
 use crate::tepi::{Desa, desa};
 use crate::warga::{Ancaman, NAMA, Warga, langkah};
 use std::collections::BTreeMap;
@@ -163,4 +164,16 @@ fn people_get_out_of_the_way_of_any_car_and_come_back() {
             }
         }
     }
+}
+/// The room server leaves the shade out. What a car can run into is the same with it and without.
+#[test]
+fn a_thing_without_its_shade_stands_just_as_wide() {
+    let kaki = |m: &crate::build::alat::Mesh, n: &str| tapak(&m.v.borrow(), &m.i.borrow(), pita(n));
+    let mut beda = 0;
+    for m in daftar().iter().filter(|m| berbentuk(&m.nama)) {
+        let (penuh, polos) = ((m.f)(0), tanpa_gelap(|| (m.f)(0)));
+        beda += (*penuh.v.borrow() != *polos.v.borrow()) as usize;
+        assert_eq!(format!("{:?}", kaki(&penuh, &m.nama)), format!("{:?}", kaki(&polos, &m.nama)), "{}", m.nama);
+    }
+    assert!(beda > 3, "no shade was left out");
 }

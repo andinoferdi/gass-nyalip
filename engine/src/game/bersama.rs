@@ -72,6 +72,11 @@ impl Ride {
     }
 
     pub fn drive(&mut self, frame: &[u8]) {
+        self.advance(frame, 1.0 / 120.0);
+    }
+
+    /// Two steps of dt each. Only a throwaway picture takes shorter ones than the room.
+    fn advance(&mut self, frame: &[u8], dt: f64) {
         if !self.online || frame.len() != 13 {
             return;
         }
@@ -85,7 +90,6 @@ impl Ride {
             let tick = (first.time * 60.0).round() as u32;
             synced(tick, || {
                 for _ in 0..2 {
-                    let dt = 1.0 / 120.0;
                     for i in 0..cars.len() {
                         let r = &mut cars[i];
                         let q = Masukan::decode(&frame[1 + r.slot * 4..]);
@@ -93,10 +97,12 @@ impl Ride {
                         if r.crash > 3.0 {
                             let occupied: Vec<_> = cars.iter().map(|r| (r.s, r.u)).chain(traffic.list.iter().map(|q| (q.s, q.u))).collect();
                             cars[i].recover(&occupied);
+                            traffic.lanjut();
                         }
                     }
                     // Traffic follows the front of the pack and moves only once.
                     let front = (0..cars.len()).filter(|&i| cars[i].done.is_none()).max_by(|&a, &b| cars[a].s.total_cmp(&cars[b].s)).unwrap_or(0);
+                    traffic.akhir = cars.iter().filter(|r| r.done.is_none()).map(|r| r.s).reduce(min);
                     traffic.step(dt, cars[front]);
                     for (i, r) in cars.iter_mut().enumerate() {
                         if i != front && r.done.is_none() {
@@ -161,6 +167,12 @@ pub struct Prediction {
     skew: f64,
     horizon: f64,
     target: f64,
+    /// What the last draw showed: the preview, or in a crash the confirmed ride, driven on by the part of a tick since.
+    picture: Option<Box<Ride>>,
+    /// Ticks since the last confirmed one, for a crash.
+    waited: f64,
+    /// How far each rival is still drawn from where he is now known to be.
+    geser: [V3; 3],
 }
 
 impl Prediction {
@@ -196,6 +208,7 @@ impl Prediction {
         self.latest = frame;
         self.target = Self::delay(rtt_ms);
         self.skew -= 1.0;
+        self.waited = (self.waited - 1.0).max(0.0);
         if let Some(replay) = &mut self.replay {
             if replay.cursor == 0 {
                 // A burst overtook the partial correction. Rebase at the next draw.
@@ -212,6 +225,20 @@ impl Prediction {
             self.preview = None;
             self.replay = None;
             self.dirty = false;
+        }
+    }
+
+    // The new ride knows better where a rival is. Keep drawing him where he was
+    // seen last and let him glide over, instead of jumping.
+    fn settle(&mut self, old: &Ride, new: &Ride) {
+        for r in &new.rivals {
+            let Some(was) = old.rivals.iter().find(|q| q.slot == r.slot) else { continue };
+            let dt = new.time - old.time;
+            let turn = was.psi - r.psi;
+            let off = add(self.geser[r.slot], [was.s + was.vs * dt - r.s, was.u + was.vu * dt - r.u, turn - 2.0 * PI * round(turn / (2.0 * PI))]);
+            // a wreck, and whoever was put back on the road, are elsewhere at once
+            let same = was.crash == 0.0 && r.crash == 0.0 && off[0].abs() < 12.0;
+            self.geser[r.slot] = if same { off } else { [0.0; 3] };
         }
     }
 
@@ -237,13 +264,44 @@ impl Prediction {
         }
         replay.cursor = end;
         if end == self.pending.len() {
-            self.preview = self.replay.take().map(|r| r.ride);
+            let ride = self.replay.take().map(|r| r.ride);
+            if let (Some(old), Some(new)) = (self.preview.take(), &ride) {
+                self.settle(&old, new);
+            }
+            self.preview = ride;
         }
+    }
+
+    // The room moves in ticks, a screen may draw in between. Drive a copy on by
+    // the missing part of a tick with the controls held right now: the world
+    // moves on every draw, and nothing is shown later than it happened.
+    fn show(&mut self, base: &mut Ride, frame: &[u8; 13], part: f64) -> &mut Ride {
+        if let Some(last) = &self.picture {
+            // The camera remembers what it saw in the last picture.
+            base.cam.seen = last.cam.seen;
+            if let (Some(h), Some(was)) = (&mut base.cam.h, last.cam.h) {
+                (h.fit, h.more) = (was.fit, was.more);
+            }
+        }
+        let mut ride = Box::new(base.clone());
+        if part > 1e-3 {
+            ride.advance(frame, part / 120.0);
+        }
+        ride.events.clear();
+        for r in &mut ride.rivals {
+            r.geser = if r.crash == 0.0 { self.geser[r.slot] } else { [0.0; 3] };
+        }
+        self.picture.insert(ride)
     }
 
     pub fn present<'a>(&'a mut self, confirmed: &'a mut Ride, controls: Masukan, dt: f64) -> &'a mut Ride {
         if self.latest[0] == 0 {
             return confirmed;
+        }
+        // Slowly for a hand's breadth, faster for metres.
+        for off in &mut self.geser {
+            let far = off[0].hypot(off[1]);
+            *off = mul(*off, exp(-dt * mix(3.0, 10.0, sst(0.25, 1.0, far))));
         }
         if confirmed.crash > 0.0 {
             self.pending.clear();
@@ -252,8 +310,11 @@ impl Prediction {
             self.dirty = false;
             self.skew = 0.0;
             self.horizon = 0.0;
-            return confirmed;
+            self.waited = (self.waited + dt * 60.0).min(1.0);
+            let frame = self.latest;
+            return self.show(confirmed, &frame, self.waited);
         }
+        self.waited = 0.0;
 
         // Track network delay separately from clock drift. One early or late
         // packet should leave the rate of the local clock unchanged.
@@ -270,9 +331,10 @@ impl Prediction {
         } else if self.skew.abs() > 1.0 {
             self.skew -= self.skew.signum() * 2.0 * dt;
         }
-        // Eight spare ticks for jitter. Ease out of a high-latency period
+        // Half a second to spare: a lost packet holds up a TCP stream for up to
+        // 300 ms, and the controls go on. Ease out of a high-latency period
         // instead of freezing while the old input history drains.
-        let limit = (self.target.ceil() + 8.0).max(15.0);
+        let limit = self.target.ceil() + 30.0;
         if self.starting {
             self.horizon = self.horizon.min(limit);
         }
@@ -282,7 +344,13 @@ impl Prediction {
         let offset = 1 + confirmed.slot * 4;
         let seat = offset..offset + 4;
         self.reconcile(confirmed);
-        let preview = self.preview.get_or_insert_with(|| Box::new(confirmed.clone()));
+        let mut preview = self.preview.take().unwrap_or_else(|| {
+            if let Some(last) = self.picture.take() {
+                self.settle(&last, confirmed);
+                self.picture = Some(last);
+            }
+            Box::new(confirmed.clone())
+        });
         preview.rivals.retain(|r| self.latest[0] & (1 << r.slot) != 0);
         let mut frame = self.latest;
         let mut sampled = 1 << confirmed.slot;
@@ -296,23 +364,18 @@ impl Prediction {
             frame[1 + slot * 4..5 + slot * 4].copy_from_slice(input);
             sampled |= 1 << slot;
         }
-        frame[seat.clone()].copy_from_slice(&controls.packet());
-        // When the display refreshes between simulation ticks, or the measured
-        // RTT drops, don't make a fresh input wait for the next clock step.
-        // Borrow at most one tick, which the clock then catches up to.
-        let mut steps = lead.round() as usize;
-        if self.pending.len() == steps
-            && steps < limit as usize
-            && self.pending.back().is_some_and(|last| last.frame[seat.clone()] != frame[seat.clone()])
-        {
-            steps += 1;
-        }
+        frame[seat].copy_from_slice(&controls.packet());
+        let steps = (lead + 1e-6).floor() as usize;
         while self.pending.len() < steps {
             preview.drive(&frame);
             self.pending.push_back(Pending { frame, sampled });
         }
         preview.events.clear();
-        preview
+        // After a drop of the round trip the preview may be ahead: it waits there.
+        let part = if self.pending.len() == steps { lead - steps as f64 } else { 0.0 };
+        self.show(&mut preview, &frame, part);
+        self.preview = Some(preview);
+        self.picture.as_mut().unwrap()
     }
 }
 

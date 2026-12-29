@@ -239,6 +239,8 @@ test("a resumable seat is private and released when its owner stays offline", as
   other.send(JSON.stringify({ type: "resume", code, token: "wrong", tick: 0 }));
   assert.equal(JSON.parse((await once(other, "message"))[0]).type, "error");
   b.terminate();
+  // The others see at once that he is trying to get back in.
+  assert.equal((await a.next("room")).players[1].away, true);
   assert.equal((await a.next("room")).players.length, 1);
 });
 
@@ -310,4 +312,213 @@ test("browser renews through a gateway and recovers a broken socket without repe
   let lobby;
   do { lobby = await host.next("room"); } while (lobby.phase !== "lobby");
   assert.equal(lobby.players.length, 1);
+});
+
+// Behaves like Vercel as measured on the live site, only faster: an instance
+// answers no new connection once it is a life old, every connection ends when
+// it is a life old itself, and a new instance starts after all have let go.
+async function platform(t, life, lease) {
+  const instances = new Map();
+  const upstream = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await once(upstream, "listening");
+  t.after(() => {
+    for (const ws of upstream.clients) ws.terminate();
+    upstream.close();
+  });
+  const limit = (ws) => {
+    const end = setTimeout(() => ws.terminate(), life).unref();
+    ws.on("close", () => clearTimeout(end));
+  };
+  upstream.on("connection", (ws, req) => {
+    const id = req.url.slice(1);
+    let it = instances.get(id);
+    if (!it || it.dead || (performance.now() - it.born > life && !it.open && performance.now() - it.left > life / 30)) {
+      it = { born: performance.now(), open: 0, left: 0, accept: createRoomHandler({ lease, graceMs: 6000 }), started: (it?.started ?? 0) + 1 };
+      instances.set(id, it);
+    }
+    limit(ws);
+    if (performance.now() - it.born > life) return;
+    it.open++;
+    ws.on("close", () => {
+      it.open--;
+      it.left = performance.now();
+    });
+    it.accept(ws, id);
+  });
+  const connect = await setup(t, (ws) => {
+    limit(ws);
+    relayPlayer(ws, (id) => new WebSocket(`ws://127.0.0.1:${upstream.address().port}/${id}`));
+  });
+  return { connect, instances, upstream };
+}
+
+async function browserTransport() {
+  const { readFileSync } = await import("node:fs");
+  const { runInNewContext } = await import("node:vm");
+  const { default: ts } = await import("typescript");
+  const source = readFileSync(new URL("../src/engine/race-socket.ts", import.meta.url), "utf8");
+  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } });
+  const exports = {};
+  const window = { setInterval, clearInterval, setTimeout, clearTimeout };
+  const kept = new Map();
+  const sessionStorage = {
+    getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k),
+  };
+  runInNewContext(js.outputText, { exports, WebSocket, window, performance, ArrayBuffer, Uint8Array, sessionStorage });
+  return exports;
+}
+
+test("a room and its races outlive the instances they run in", { timeout: 60000 }, async (t) => {
+  const life = 7000;
+  const lease = { renew: 3500, gap: 400, closed: 6700, restart: 7200, last: 1e9 };
+  const { connect, instances, upstream } = await platform(t, life, lease);
+  const { advance } = RoomRace.prototype;
+  t.after(() => { RoomRace.prototype.advance = advance; });
+  let finish = false;
+  RoomRace.prototype.advance = function (frame) {
+    const board = advance.call(this, frame);
+    return finish ? board.map((v, i) => (i % 2 ? 60 : v)) : board;
+  };
+  const probe = await connect("AAAAAA");
+  const url = probe.ws.url;
+  probe.ws.close();
+  const { openRaceSocket: open } = await browserTransport();
+  const lost = [];
+  function player(code) {
+    const p = { ticks: [], grids: 0, waits: 0 };
+    p.socket = open(url, code, (msg) => {
+      if (msg.type === "seat") {
+        p.slot = msg.slot;
+        p.socket.current.send('{"type":"ready"}');
+      }
+      if (msg.type === "room") p.room = msg;
+      if (msg.type === "board") p.board = msg;
+      if (msg.type === "grid") {
+        p.grids++;
+        p.ticks = [];
+        p.socket.current.send('{"type":"loaded"}');
+      }
+    }, (frame) => p.ticks.push(Buffer.from(frame).toString("hex")), () => {}, (on) => { p.waits += on; },
+    (reason) => lost.push([p.slot, reason]));
+    t.after(() => p.socket.close());
+    return p;
+  }
+  const until = async (ok, what) => {
+    const end = performance.now() + 15000;
+    while (!ok()) {
+      assert.deepEqual(lost, [], "thrown out while waiting for " + what);
+      assert.ok(performance.now() < end, "no " + what);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const a = player(null);
+  await until(() => a.room, "room");
+  const { code } = a.room;
+  const b = player(code);
+  await until(() => a.room.players.length === 2 && a.room.players.every((p) => p.ready), "second player");
+
+  // They wait in the lobby for longer than one instance lives.
+  await pause(life * 1.7);
+  assert.deepEqual(lost, []);
+  assert.ok(instances.get(code).started > 1, "still the first instance");
+  const c = player(code);
+  await until(() => [a, b, c].every((p) => p.room?.players.length === 3 && p.room.players.every((q) => q.ready && !q.away)), "third player");
+  assert.deepEqual([a.slot, b.slot, c.slot, c.room.host], [0, 1, 2, 0]);
+  assert.equal(a.waits + b.waits, 0, "nobody saw a lost connection");
+
+  // Somebody loses his line in the middle of a race and comes back into it.
+  a.socket.current.send('{"type":"start"}');
+  await until(() => [a, b, c].every((p) => p.ticks.length > 60), "race");
+  b.socket.current.terminate();
+  const at = a.ticks.length;
+  await until(() => a.ticks.length > at + 60 && b.ticks.length > at + 60, "the rest of the race");
+  assert.equal(b.grids, 1);
+  // After the countdown of 3 s this is past the life of the instance.
+  await until(() => a.ticks.length > (life / 1000 - 1.5) * 60, "a long race");
+  const n = Math.min(a.ticks.length, b.ticks.length, c.ticks.length);
+  assert.deepEqual(b.ticks.slice(0, n), a.ticks.slice(0, n));
+  assert.deepEqual(c.ticks.slice(0, n), a.ticks.slice(0, n));
+  finish = true;
+  await until(() => [a, b, c].every((p) => p.board?.end), "results");
+  a.socket.current.send('{"type":"again"}');
+  await until(() => [a, b, c].every((p) => p.room.phase === "lobby" && p.room.players.length === 3 && p.room.players.every((q) => q.ready && !q.away)), "lobby");
+  assert.equal(a.room.code, code);
+
+  // The instance of the next race dies with everything it knew.
+  finish = false;
+  a.socket.current.send('{"type":"start"}');
+  await until(() => a.grids === 2 && a.ticks.length > 30, "second race");
+  for (const [id, it] of instances) if (id !== code) it.dead = true;
+  for (const ws of upstream.clients) ws.terminate();
+  await until(() => [a, b, c].every((p) => p.room.phase === "lobby" && p.room.players.length === 3 && p.room.players.every((q) => !q.away)), "lobby after a crash");
+  assert.deepEqual([a.slot, b.slot, c.slot, a.room.code], [0, 1, 2, code]);
+  assert.deepEqual(lost, []);
+});
+
+test("a race that would outlive its instance is brought to an end with standings", { timeout: 30000 }, async (t) => {
+  const { connect } = await platform(t, 60000, { renew: 30000, gap: 1000, closed: 50000, restart: 61000, last: 48000 });
+  const url = (await connect("AAAAAA")).ws.url;
+  const { openRaceSocket: open } = await browserTransport();
+  const boards = [];
+  let room;
+  const enter = (code) => {
+    const socket = open(url, code, (msg) => {
+      if (msg.type === "seat") socket.current.send('{"type":"ready"}');
+      if (msg.type === "grid") socket.current.send('{"type":"loaded"}');
+      if (msg.type === "room") room = msg;
+      if (msg.type === "board") boards.push(msg);
+    }, () => {}, () => {}, () => {}, assert.fail);
+    t.after(() => socket.close());
+    return socket;
+  };
+  const wait = async (ok) => { while (!ok()) await new Promise((resolve) => setTimeout(resolve, 20)); };
+  const host = enter(null);
+  await wait(() => room);
+  enter(room.code);
+  await wait(() => room.players.length === 2 && room.players.every((p) => p.ready));
+  host.current.send('{"type":"start"}');
+  await wait(() => boards.length);
+  assert.equal(boards[0].remaining, 45);
+});
+
+test("a page that is reloaded during a race gets its seat and the whole race back", { timeout: 30000 }, async (t) => {
+  const connect = await setup(t);
+  const host = await connect();
+  const { code } = await host.next("room");
+  host.send("ready");
+  const expected = [];
+  host.ws.on("message", (data, binary) => { if (binary) expected.push(data.toString("hex")); });
+  const { openRaceSocket, savedRace } = await browserTransport();
+  assert.equal(savedRace(), undefined);
+  const page = (id, saved) => {
+    const p = { ticks: [], got: [] };
+    p.socket = openRaceSocket(host.ws.url, id, (msg) => {
+      p.got.push(msg.type);
+      if (msg.type === "seat") {
+        p.slot = msg.slot;
+        p.socket.current.send('{"type":"ready"}');
+      }
+      if (msg.type === "grid") p.socket.current.send('{"type":"loaded"}');
+    }, (frame) => p.ticks.push(Buffer.from(frame).toString("hex")), () => {}, () => {}, assert.fail, false, saved);
+    t.after(() => p.socket.close());
+    return p;
+  };
+  const wait = async (ok) => { while (!ok()) await new Promise((resolve) => setTimeout(resolve, 10)); };
+  const before = page(code);
+  let room;
+  do { room = await host.next("room"); } while (room.players.length < 2 || !room.players.every((p) => p.ready));
+  host.send("start");
+  await host.next("grid");
+  host.send("loaded");
+  await wait(() => before.ticks.length > 60);
+  before.socket.close(true);
+  await wait(() => expected.length > 120);
+  const after = page(null, savedRace());
+  await wait(() => after.ticks.length > 150);
+  assert.equal(after.slot, 1);
+  assert.deepEqual(after.got.slice(0, 3), ["seat", "room", "grid"]);
+  const n = Math.min(after.ticks.length, expected.length);
+  assert.deepEqual(after.ticks.slice(0, n), expected.slice(0, n));
+  assert.equal(savedRace(), undefined, "a seat is only given back once");
 });
