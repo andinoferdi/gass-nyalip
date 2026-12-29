@@ -86,7 +86,7 @@ class Room {
     const target = Array.from(this.players.values()).find((p) => p.peer === msg.to);
     if (!target || target === ws) return;
     if (msg.kind !== "sdp" && msg.kind !== "ice") return;
-    // Only an opted-in pair can exchange descriptions. Tie the sender to
+    // Only a WebRTC-capable pair can exchange descriptions. Tie the sender to
     // the authenticated socket, even when the client supplies a 'from'.
     send(target, { type: "signal", from: ws.peer, kind: msg.kind, value: msg.value });
   }
@@ -262,7 +262,7 @@ export function createRoomHandler({ graceMs = 15000 } = {}) {
       }
       if (ws.room && msg?.type === "signal") return ws.room.signal(ws, msg);
       if (ws.room && msg?.type === "ping" && Number.isFinite(msg.sent)) {
-        return send(ws, { type: "pong", sent: msg.sent, region: process.env.VERCEL_REGION });
+        return send(ws, { type: "pong", sent: msg.sent });
       }
       if (ws.room && msg?.type === "leave") {
         leave();

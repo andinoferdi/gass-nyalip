@@ -40,11 +40,13 @@ test("direct input requires a fresh faster link, current race and increasing seq
   }
   direct.race(8);
   probe(150);
+  assert.equal(direct.ping(), null);
   direct.controls(Uint8Array.of(128, 0, 0, 0));
   deliver(packets.pop());
   assert.equal(applied.length, 0);
   now += 1000;
   probe(20);
+  assert.equal(direct.ping(), 20);
   direct.controls(Uint8Array.of(129, 0, 0, 0));
   const older = packets.pop();
   direct.controls(Uint8Array.of(130, 0, 0, 0));
@@ -55,9 +57,23 @@ test("direct input requires a fresh faster link, current race and increasing seq
   direct.race(9);
   deliver(latest);
   now += 3000;
+  assert.equal(direct.ping(), null);
   direct.controls(Uint8Array.of(131, 0, 0, 0));
   deliver(packets.pop());
   assert.deepEqual(applied, [[0, 130, 0, 0, 0]]);
   direct.roster(1, [local]);
   assert.equal(channel.readyState, "closed");
+
+  // A three-player room shows the slower direct link, or the server
+  // reading if either opponent is using the fallback.
+  const host = { slot: 2, peer: "third" };
+  direct.roster(2, [remote, { slot: 1 }, host]);
+  probe(30);
+  assert.equal(direct.ping(), null);
+  direct.roster(2, [remote, local, host]);
+  probe(12);
+  assert.equal(direct.ping(), 30);
+  direct.roster(2, [local, host]);
+  assert.equal(direct.ping(), 12);
+  direct.close();
 });

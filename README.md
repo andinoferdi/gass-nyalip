@@ -90,22 +90,20 @@ the first finish. After that, the others get up to 45 seconds. Use **Main lagi**
 the room. **Keluar** leaves the room. If the host leaves, the next driver takes
 over. A race with only one remaining driver returns to the lobby.
 
-For quicker reactions between nearby drivers, both players can tick
-**Koneksi langsung (P2P)** before creating or joining a room. It defaults
-to off. WebRTC can expose your public IP address to other participating
-drivers in the room and to Cloudflare's STUN service. Only pairs that opt
-in try a direct connection. The data channel carries control inputs and
-ping probes. It does not request camera or microphone access.
+When you create or join a room, the browser automatically tries to connect
+to other drivers over WebRTC. This can expose your public IP address to
+other drivers in the room and to Cloudflare's STUN service. The data channel
+carries control inputs and ping probes. It does not request camera or
+microphone access.
 
-**Ping server** shows the latest round trip to the room, including the
-Vercel gateway and time spent waiting for the browser or server to handle
-the message. The browser probes once per second. **P2P** shows separate
-round trips for faster direct links. These links let the browser predict
-another car's movement before the next server update arrives. The
-WebSocket stays active for all drivers. If direct packets stop arriving,
-the browser goes back to server inputs after 180 ms of simulation time.
+**Ping** shows one round-trip time in the lobby and during the race.
+When all opponents have faster direct links, it shows the slowest of those
+links. Otherwise it shows the room server round trip, including the Vercel
+gateway. The browser probes once per second. WebSocket stays active for
+all drivers. If direct packets stop arriving, the browser goes back to
+server inputs after 180 ms of simulation time.
 
-The browser uses the median of the last three samples to predict up to 600 ms
+The browser uses the median of the last three server samples to predict up to 600 ms
 of travel time. It starts the local clock during the final countdown so a
 control applied at the start can reach the server on its first tick. The
 camera, dashboard and engine sound follow local input. If a server frame
