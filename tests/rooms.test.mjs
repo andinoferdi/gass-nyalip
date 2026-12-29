@@ -27,6 +27,8 @@ async function setup(t, relay) {
           await once(ws, "message", { signal });
         }
         const msg = queue.shift();
+        // The browser consumes heartbeats before delivering room messages.
+        if (msg.type === "beat" && type !== "beat") continue;
         if (type === undefined || msg.type === type) return msg;
       }
     };
@@ -521,4 +523,40 @@ test("a page that is reloaded during a race gets its seat and the whole race bac
   const n = Math.min(after.ticks.length, expected.length);
   assert.deepEqual(after.ticks.slice(0, n), expected.slice(0, n));
   assert.equal(savedRace(), undefined, "a seat is only given back once");
+});
+
+test("only live drivers can broadcast a preset reaction, once per speaking turn", async (t) => {
+  const connect = await setup(t);
+  const host = await connect();
+  const { code } = await host.next("room");
+  const guest = await connect(code);
+  const blue = await connect(code);
+  const players = [host, guest, blue];
+  const heard = players.map(() => []);
+  players.forEach(({ ws }, i) => ws.on("message", (data, binary) => {
+    if (binary) return;
+    const msg = JSON.parse(data);
+    if (msg.type === "reaction") heard[i].push(msg);
+  }));
+  const say = (player, id) => player.ws.send(JSON.stringify({ type: "reaction", slot: 0, id, url: "ignored" }));
+  say(guest, "rem");
+  for (const player of players) player.send("ready");
+  while (!(await host.next("room")).players.every((p) => p.ready)) { /* wait for the full grid */ }
+  host.send("start");
+  await host.next("grid");
+  for (const player of players) player.send("loaded");
+  await blue.next("count");
+  say(blue, "bakso");
+  while ((await blue.next("count")).n !== 0) { /* countdown */ }
+  say(blue, "unknown");
+  say(blue, ["rem"]);
+  say(blue, "rem");
+  say(blue, "bakso");
+  await host.next("reaction");
+  say(host, "bakso");
+  // A pong marks the end of all previous messages on that connection.
+  host.ws.send(JSON.stringify({ type: "ping", sent: 1 }));
+  await host.next("pong");
+  await Promise.all([blue.next("reaction"), guest.next("reaction")]);
+  for (const messages of heard) assert.deepEqual(messages, [{ type: "reaction", slot: 2, id: "rem" }]);
 });

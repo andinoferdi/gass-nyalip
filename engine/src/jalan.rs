@@ -461,7 +461,7 @@ impl Main {
                 return;
             }
             if code == "KeyM" {
-                m.snd.mute();
+                class(&body(), "senyap", m.snd.mute());
                 return;
             }
             m.hold(false);
@@ -499,7 +499,7 @@ impl Main {
             }
             "KeyM" => {
                 m.snd.wake();
-                m.snd.mute();
+                class(&body(), "senyap", m.snd.mute());
             }
             "KeyP" | "Escape" => {
                 if m.live && !m.testing && !m.prep {
@@ -672,6 +672,7 @@ impl Main {
     // ---------- a ride begins and ends
     /// What a new ride clears away.
     fn fresh(&mut self) {
+        self.snd.stop_voice();
         self.ended = 0.0;
         self.seen_at = self.g.s;
         self.word = None;
@@ -2293,6 +2294,21 @@ fn hook(me: &M) {
             m.l.cut();
             m.fresh();
             class(&m.e.muat, "lewat", false);
+        })
+        .into_js_value(),
+    );
+    let talk = me.clone();
+    web::set(
+        &o,
+        "say",
+        Closure::<dyn Fn(u8, String)>::new(move |slot: u8, line: String| {
+            let m = talk.borrow();
+            if m.live && !m.paused && slot < 3 && (m.g.online || slot == 0) {
+                if slot as usize == m.g.slot {
+                    m.snd.wake();
+                }
+                m.snd.say(&line);
+            }
         })
         .into_js_value(),
     );

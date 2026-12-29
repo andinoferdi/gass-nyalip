@@ -17,7 +17,8 @@ export type Board = {
   end: boolean;
   remaining: number | null;
 };
-export type Update = Room | Board
+export type Reaction = { type: "reaction"; slot: number; id: string };
+export type Update = Room | Board | Reaction
   | { type: "error"; reason: string }
   | { type: "seat"; slot: number }
   | { type: "grid"; seats: number; seed: number }
@@ -32,11 +33,16 @@ type Ride = {
   peerControls: (slot: number, data: Uint8Array) => void;
   controls: () => Uint8Array;
   drive: (data: Uint8Array, rtt: number) => void;
+  say: (slot: number, id: string) => void;
   wake: () => void;
   exitRoom: () => void;
 };
 
 const engine = () => (window as Window & { RIDE?: Ride }).RIDE;
+
+export function playReaction({ slot, id }: Reaction) {
+  engine()?.say(slot, id);
+}
 
 function streamControls(socket: ReturnType<typeof openRaceSocket>, ride: Ride, direct?: ReturnType<typeof directControls>) {
   let last: Uint8Array | undefined;
@@ -225,5 +231,9 @@ export function connect(code: string | null, update: (message: Update) => void, 
   );
   window.addEventListener("pagehide", hide);
   engine()?.wake();
-  return { send, close: () => close() };
+  function react(id: string) {
+    const ws = socket.current;
+    if (seats && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "reaction", id }));
+  }
+  return { send, react, close: () => close() };
 }

@@ -34,13 +34,17 @@ struct Serangga {
     g: bool,
     e: f64,
 }
+/// Additive streak, distinct from the two existing kinds (dust streaks and motes).
+pub const PIJAR: f64 = 3.0;
 /// What a puff is made of: pale dust, the same in torn shreds, dry earth, a clod or stone, a torn blade of grass, a crumb of glass.
+pub const KABUT: f64 = -1.0; // a fine mist behind a tyre
 pub const DEBU: f64 = 0.0;
 pub const SERPIH: f64 = 0.3;
 pub const TANAH: f64 = 1.0;
 pub const BATU: f64 = 2.0;
 pub const RUMPUT: f64 = 3.0;
 pub const KACA: f64 = 4.0;
+pub const TETES: f64 = 5.0; // individual drops
 
 pub struct Fx {
     p: Vec<Butir>,
@@ -225,7 +229,9 @@ impl Fx {
                 return false;
             }
             let heavy = p.k != 0.0 || p.m > 1.0;
-            let dr = exp(-(if p.m == RUMPUT {
+            let dr = exp(-(if p.m == TETES {
+                2.6
+            } else if p.m == RUMPUT {
                 3.5
             } else if heavy {
                 1.2
@@ -236,7 +242,16 @@ impl Fx {
             }) * dt);
             p.v[0] *= dr;
             p.v[1] *= dr;
-            p.v[2] = p.v[2] * dr - if heavy { if p.m == RUMPUT { 6.0 } else { 9.8 } } else { -0.12 } * dt;
+            p.v[2] = p.v[2] * dr
+                - if p.m == KABUT {
+                    0.8
+                } else if p.m == RUMPUT {
+                    6.0
+                } else if heavy {
+                    9.8
+                } else {
+                    -0.12
+                } * dt;
             for j in 0..3 {
                 p.x[j] += p.v[j] * dt;
             }

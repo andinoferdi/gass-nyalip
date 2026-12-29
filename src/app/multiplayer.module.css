@@ -123,6 +123,10 @@
 @media (pointer: coarse) {
   .exit { top: calc(var(--atas) + 95px); }
 }
+@media (pointer: coarse) and (max-height: 560px) {
+  /* Leave the space above the pedals for the compact reaction menu. */
+  .exit { top: var(--atas); right: calc(var(--kanan) + 148px); }
+}
 @media (max-width: 420px) {
   .modal[open] { gap: 12px; }
   .modal p, .results { font-size: 0.85rem; }

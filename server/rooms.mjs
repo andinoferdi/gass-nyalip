@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { WebSocket, WebSocketServer } from "ws";
+import { reactions } from "../src/engine/reactions.mjs";
 import { initSync, RoomRace } from "../src/engine/pkg/mesin.js";
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -178,6 +179,15 @@ class Room {
     return true;
   }
 
+  // Ephemeral, never part of a physics frame or a replay on reconnect.
+  react(ws, id) {
+    if (this.phase !== "race" || this.players.get(ws.slot) !== ws || performance.now() < this.nextReaction) return;
+    const reaction = reactions.find((item) => item.id === id);
+    if (!reaction) return;
+    this.nextReaction = performance.now() + reaction.ms;
+    this.broadcast({ type: "reaction", slot: ws.slot, id });
+  }
+
   signal(ws, msg) {
     if (!ws.peer || typeof msg.to !== "string" || typeof msg.value !== "string") return;
     const target = Array.from(this.players.values()).find((p) => p.peer === msg.to);
@@ -225,6 +235,7 @@ class Room {
   }
 
   prepare(seed) {
+    this.nextReaction = 0;
     this.grid = { type: "grid", seats: this.frame[0], seed };
     this.board = null;
     this.phase = "grid";
@@ -399,6 +410,7 @@ export function createRoomHandler({ graceMs = 60000, awayMs = 45000, lease } = {
       } catch {
         return ws.close(1007);
       }
+      if (ws.room && msg?.type === "reaction") return ws.room.react(ws, msg.id);
       if (ws.room && msg?.type === "signal") return ws.room.signal(ws, msg);
       if (ws.room && msg?.type === "ping" && Number.isFinite(msg.sent)) {
         return send(ws, { type: "pong", sent: msg.sent });

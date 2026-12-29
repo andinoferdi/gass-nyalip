@@ -1,0 +1,130 @@
+.board,
+.caption {
+  position: fixed;
+  pointer-events: none;
+  text-shadow: var(--tepi);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+:global(.polos) .board,
+:global(.polos) .caption { display: none; }
+.board {
+  right: var(--kanan);
+  top: calc(var(--atas) + 44px);
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.board button {
+  pointer-events: auto;
+  touch-action: manipulation;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  border: 0;
+  padding: 4px 9px;
+  background: transparent;
+  color: white;
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+.board button:enabled:is(:focus-visible, :active) {
+  background: var(--merah);
+  text-shadow: none;
+}
+@media (hover: hover) {
+  .choices button:hover {
+    background: var(--merah);
+    text-shadow: none;
+  }
+  .trigger:enabled:hover { color: #ff846e; }
+}
+.board kbd {
+  min-width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 0.6875rem;
+  border-width: 1px;
+}
+.trigger {
+  position: relative;
+  min-width: 44px;
+}
+.trigger svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.trigger:disabled { cursor: default; }
+.trigger i {
+  position: absolute;
+  bottom: 4px;
+  inset-inline: 10px;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  animation: wait linear forwards;
+}
+@keyframes wait { to { transform: scaleX(0); } }
+.choices {
+  display: grid;
+  gap: 1px;
+}
+.choices button {
+  background: rgb(13 17 19 / 68%);
+  justify-content: flex-start;
+  min-width: 96px;
+}
+
+/* The icon takes the speaker's colour. Show the words only when muted,
+   keeping the live region available to assistive technology either way. */
+.caption {
+  left: var(--kiri);
+  bottom: var(--bawah);
+  max-width: min(18rem, 45vw);
+  line-height: 1.35;
+}
+.caption span { display: block; }
+:global(body:not(.senyap)) .caption {
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+@media (pointer: coarse) {
+  .board { top: auto; bottom: calc(var(--bawah) + min(19vw, 84px) + 15px); }
+  .board button { min-height: 44px; }
+  .board kbd { display: none; }
+  .choices { grid-row: 1; }
+  .choices button { min-width: 72px; justify-content: center; }
+  /* Keep even the muted transcript below the steering and brake symbols. */
+  .caption {
+    bottom: max(4px, env(safe-area-inset-bottom));
+    max-width: calc(100vw - var(--kiri) - var(--kanan));
+    font-size: 0.75rem;
+  }
+  .caption span { display: inline; margin-right: 8px; }
+}
+/* Keep the close button under the same thumb, including on short phones. */
+@media (pointer: coarse) and (max-height: 560px) {
+  .choices {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    grid-template-columns: 1fr 1fr;
+  }
+  .trigger { z-index: 1; }
+}
+@media (pointer: fine) and (max-height: 380px) {
+  .board { top: var(--atas); right: calc(var(--kanan) + 72px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trigger i { animation: none; }
+}

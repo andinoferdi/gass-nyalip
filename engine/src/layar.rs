@@ -927,7 +927,7 @@ impl Perender {
     pub fn smoke(&mut self, g: &mut Ride, cur: &View, dt: f64) {
         self.pose(g, cur, dt);
         let mate = self.on("MATE");
-        self.debu.smoke(g, cur, &self.motor[g.slot].spots, mate, dt);
+        self.debu.smoke(g, cur, &self.motor, mate, dt, self.mutu.hemat);
     }
     fn eyed(&self, g: &Ride, cur: &mut View) {
         let Some((at, to, fov, mate)) = self.eye.filter(|_| self.q.step) else { return };

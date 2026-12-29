@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { reactions } from "../src/engine/reactions.mjs";
 import { initSync, kerja } from "../src/engine/pkg/mesin.js";
 
 const root = new URL("../", import.meta.url);
@@ -59,5 +60,15 @@ test("the only model files are those of our own cars and drivers, and every asse
   for (const a of assets) {
     assert.equal(statSync(new URL(a.file, dir)).size, a.bytes, a.file);
     assert.ok(a.license ? a.source && a.credit : a.unresolved, a.file);
+  }
+});
+
+test("each soundboard button has a unique local clip and a caption", () => {
+  const files = readdirSync(new URL("public/drive/", root)).filter((file) => file.startsWith("celetuk_"));
+  assert.deepEqual(reactions.map(({ id }) => `celetuk_${id}.mp3`).sort(), files.sort());
+  assert.ok(reactions.length > 0 && reactions.length <= 9);
+  for (const item of reactions) {
+    assert.ok(item.label && item.text && item.ms > 0);
+    assert.match(item.id, /^[a-z]+$/);
   }
 });
