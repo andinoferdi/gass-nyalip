@@ -475,16 +475,29 @@ pub fn lukis(make: &dyn Fn(u32) -> Result<OffscreenCanvas, JsValue>) -> Result<[
         fill(g, "#f7cf12", w, h);
         text(g, "DILARANG MELINTAS", w / 2.0, h / 2.0 + 3.0, 46.0, "#111", Huruf { max: w - 12.0, ..HURUF });
     });
-    for [n, s, c, k] in
-        [["plat", "AG 8127 RT", "#f4f4ee", "#15171a"], ["plat2", "AG 2946 SK", "#f4f4ee", "#15171a"], ["plat3", "AG 7305 UT", "#f2c21b", "#15171a"]]
-    {
+    for [n, s, c, k] in [
+        ["plat", "AG 8127 RT", "#f4f4ee", "#15171a"],
+        ["plat2", "AG 2946 SK", "#f4f4ee", "#15171a"],
+        ["plat3", "AG 7305 UT", "#f2c21b", "#15171a"],
+        ["platKapsul", "AG 1684 SR", "#f4f4ee", "#15171a"],
+    ] {
         on(n, &|g: &Kuas, w: f64, h: f64| {
             fill(g, c, w, h);
             frame(g, w, h, k, 3.0, 2.0);
-            text(g, s, w / 2.0, h / 2.0 - 3.0, 46.0, k, Huruf { font: ROAD, bold: "bold", max: w - 20.0, ..HURUF });
-            text(g, "11·29", w / 2.0, h - 8.0, 12.0, k, Huruf { font: ROAD, bold: "bold", ..HURUF });
+            text(g, s, w / 2.0, h / 2.0 - 3.0, 46.0, k, Huruf { font: ROAD, bold: "bold", max: w * 236.0 / 256.0, ..HURUF });
+            text(g, "11·29", w / 2.0, h - 8.0, 12.0, k, Huruf { font: ROAD, bold: "bold", max: w * 0.2, ..HURUF });
         });
     }
+    on("minaSine", &|g: &Kuas, w: f64, h: f64| {
+        fill(g, "#10212e", w, h);
+        let _ = g.0.scale(w / 256.0, 1.0);
+        // Painted fish and lettering on the tailgate at Pantai Sine.
+        poly(g, &[[9., 15.], [26., 24.], [42., 17.], [55., 19.], [68., 29.], [52., 36.], [36., 36.], [26., 31.], [9., 41.], [14., 28.]], "#51cbef");
+        disc(g, 54., 25., 2.6, "#10212e");
+        poly(g, &[[9., 50.], [38., 40.], [71., 45.], [33., 46.]], "#fdb541");
+        text(g, "MINA SINE", 159., 25., 39., "#faf5e4", Huruf { max: 171., bold: "bold", ..HURUF });
+        text(g, "IKAN SEGAR", 159., 50., 16., "#fdb541", Huruf { max: 164., bold: "bold", ..HURUF });
+    });
     on("botol", &|g: &Kuas, _w: f64, h: f64| {
         let C = ["#c4120c", "#13803a", "#e56a10", "#0d6bb0"];
         for (i, c) in C.tiap().enumerate() {

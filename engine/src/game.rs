@@ -368,7 +368,7 @@ impl Traffic {
         if g.s > run().finish - SIGHT && self.room(g) && !self.list.iter().any(|q| q.parked) {
             let [s, u] = run().park;
             let q = Mobil { id: -1, s, u, dir: 1.0, col: [0.42, 0.4, 0.34], parked: true, stop: true, ..Mobil::default() };
-            self.join(q, &Janji { kind: Some("angkot"), ..Janji::default() });
+            self.join(q, &Janji { kind: Some("kapsul"), ..Janji::default() });
         }
     }
     /// The stream of everybody else goes on.

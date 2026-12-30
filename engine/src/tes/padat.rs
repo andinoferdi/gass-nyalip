@@ -112,7 +112,7 @@ fn a_car_stops_at_the_end_of_a_parked_truck_and_at_the_legs_of_the_gate() {
     let d = desa();
     assert!(ARMADA.iter().any(|a| a.nama == "truk0"));
     // straight along the road into what stands beside it: the corner that sticks out furthest toward the road
-    for (k, ujung) in [("truk0", 2.6), ("dump", 2.4), ("angkot", 1.6), ("pikapB", 1.8), ("gapura", 0.0), ("gerobak", 0.5)] {
+    for (k, ujung) in [("truk0", 2.6), ("dump", 2.4), ("kapsul", 2.0), ("pikapIkan", 1.8), ("pikapB", 1.8), ("gapura", 0.0), ("gerobak", 0.5)] {
         for q in &d.kelompok[k] {
             let u = if k == "gapura" { 4.6 } else { q.u };
             let mut dekat = f64::MAX;

@@ -23,7 +23,7 @@ pub fn padat(k: &str) -> bool {
 }
 /// Vehicles, buildings and whatever else is larger than its middle. Trunks and poles stay the plain cylinders they are.
 pub fn berbentuk(k: &str) -> bool {
-    const AWAL: [&str; 9] = ["rumah", "truk", "angkot", "pikap", "motor", "arah", "batas", "iklan", "umbul"];
+    const AWAL: [&str; 9] = ["rumah", "truk", "kapsul", "pikap", "motor", "arah", "batas", "iklan", "umbul"];
     const NAMA: [&str; 24] = [
         "limas",
         "musholla",
