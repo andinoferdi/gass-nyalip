@@ -184,12 +184,12 @@ class Room {
     if (this.phase !== "race" || this.players.get(ws.slot) !== ws) return;
     const now = performance.now();
     if (id === horn.id) {
-      if (now < this.nextHorn) return;
-      this.nextHorn = now + horn.ms;
+      if (now < this.nextHorn[ws.slot]) return;
+      this.nextHorn[ws.slot] = now + horn.ms;
     } else {
       const reaction = reactions.find((item) => item.id === id);
-      if (!reaction || now < this.nextReaction) return;
-      this.nextReaction = now + reaction.ms;
+      if (!reaction || now < this.nextReaction[ws.slot]) return;
+      this.nextReaction[ws.slot] = now + reaction.ms;
     }
     this.broadcast({ type: "reaction", slot: ws.slot, id });
   }
@@ -241,8 +241,8 @@ class Room {
   }
 
   prepare(seed) {
-    this.nextReaction = 0;
-    this.nextHorn = 0;
+    this.nextReaction = [0, 0, 0];
+    this.nextHorn = [0, 0, 0];
     this.grid = { type: "grid", seats: this.frame[0], seed };
     this.board = null;
     this.phase = "grid";

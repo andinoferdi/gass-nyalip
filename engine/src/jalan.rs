@@ -451,7 +451,7 @@ impl Main {
             }
             return;
         }
-        if m.g.online && matches!(code.as_str(), "KeyP" | "Escape" | "KeyR" | "KeyO" | "KeyT" | "Enter" | "KeyC") {
+        if m.g.online && matches!(code.as_str(), "KeyP" | "Escape" | "KeyR" | "KeyO" | "KeyT" | "Enter") {
             return;
         }
         if m.paused {
@@ -487,11 +487,7 @@ impl Main {
         }
         let open = !m.e.ukur.hidden();
         match code.as_str() {
-            "KeyR" => {
-                m.restart();
-                m.snd.wake();
-            }
-            "KeyH" => {
+            "KeyK" => {
                 let _ = body().class_list().toggle("polos");
             }
             "KeyF" => {
@@ -544,7 +540,7 @@ impl Main {
                 let t = format!("target {} fps", m.rate);
                 m.pop(if m.way == SMOOTH { "Lebih mulus" } else { "Lebih tajam" }, &t, 1300.0, 0.0);
             }
-            "KeyC" => Main::film(me, m),
+            "KeyR" => Main::film(me, m),
             "KeyX" if m.l.bright(&m.tanya) && m.filming.is_none() => {
                 m.hdr = !m.hdr;
                 if let Ok(Some(s)) = window().local_storage() {
@@ -1255,7 +1251,7 @@ impl Main {
         )
     }
 
-    // ---------- film a clip: C starts the ride over and records the live picture and sound at 1920 x 1080. C again, or the end of the road, stops it
+    // ---------- R starts or stops a clip of the current ride.
     fn film(me: &M, m: &mut Main) {
         match m.filming.clone() {
             Some(Rekam::Bakal) => {}
@@ -1290,12 +1286,7 @@ impl Main {
                 }
                 m.fit();
                 style(&m.l.cv, "object-fit", "contain");
-                m.g.start(0.0);
                 m.l.cut();
-                m.fade = 0.0;
-                m.fade_to = 0.0;
-                m.last_near = -9.0;
-                m.fresh();
                 m.e.klip.set_hidden(false);
                 text(&m.e.klip_isi, "Menyiapkan rekaman");
                 m.e.simpan.set_disabled(true);
@@ -1629,25 +1620,16 @@ async fn roll(me: M, au: Option<MediaStream>) {
             return;
         }
     }
-    // the frames just before the opening are drawn but not kept: the first one of the clip is already steady, and the encoder is up to speed
+    // Warm the encoder on the current picture without advancing the simulation.
     let lead = if rec.is_some() { me.borrow().tanya.num("lead", 24.0) } else { 8.0 };
-    {
-        let m = &mut *me.borrow_mut();
-        m.g.start(lead / 30.0);
-        m.l.cut();
-    }
     let n = lead as i32;
     for i in 0..n {
         {
             let m = &mut *me.borrow_mut();
-            for _ in 0..2 {
-                let a = autopilot(&m.g);
-                m.g.step(1.0 / 60.0, a);
-            }
             if i == n - 1 {
                 rec.iter().for_each(|r| r.roll());
             }
-            m.draw(1.0 / 30.0);
+            m.draw(0.0);
             if let Some(r) = &rec {
                 let _ = r.grab(1.0 / 30.0);
             }
@@ -1655,7 +1637,6 @@ async fn roll(me: M, au: Option<MediaStream>) {
         card_done(&me).await;
     }
     let m = &mut *me.borrow_mut();
-    m.g.events.clear();
     if let Some(r) = rec {
         m.filming = Some(Rekam::Klip(r));
     } else if let Some(r) = old {
@@ -1665,7 +1646,7 @@ async fn roll(me: M, au: Option<MediaStream>) {
     m.resume();
     m.rolled = m.last;
     m.prep = false;
-    text(&m.e.klip_isi, "Merekam. Tekan C untuk berhenti");
+    text(&m.e.klip_isi, "Merekam. Tekan R untuk berhenti");
 }
 async fn recorder(me: &M, au: Option<&MediaStream>) -> Hasil<Option<JsValue>> {
     let kind = global("MediaRecorder");
@@ -2309,7 +2290,7 @@ fn hook(me: &M) {
                 if slot as usize == m.g.slot {
                     m.snd.wake();
                 }
-                m.snd.say(&line);
+                m.snd.say(slot as usize, &line);
             }
         })
         .into_js_value(),

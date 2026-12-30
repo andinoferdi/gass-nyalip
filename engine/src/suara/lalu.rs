@@ -111,11 +111,11 @@ impl Lalu {
             };
             if let Some(p) = &s.mesin {
                 p.r.ke(rate * dop, t, 0.03);
-                p.g.ke(keras * far * hidup, t, 0.05);
+                p.volume(keras * far * hidup, t, 0.05);
             }
             if let Some(p) = &s.ban {
                 p.r.ke((0.8 + 0.012 * laju) * dop, t, 0.03);
-                p.g.ke(1.5 * ban * far * pow(laju / 20.0, 1.3), t, 0.04);
+                p.volume(1.5 * ban * far * pow(laju / 20.0, 1.3), t, 0.04);
             }
             if q.stop && !s.rem && laju > 6.0 {
                 sekali(a, rec, "decit_jauh", to, 1.3 * far, 0.95 + 0.1 * random(), arah, 0.0);

@@ -499,7 +499,7 @@
   },
   {
    "file": "angin.mp3",
-   "bytes": 99116,
+   "bytes": 185570,
    "source": "scripts/suara/olah.py",
    "credit": "made for this project",
    "license": "same as this repository",
@@ -510,7 +510,7 @@
   },
   {
    "file": "aspal.mp3",
-   "bytes": 75212,
+   "bytes": 139634,
    "source": "scripts/suara/olah.py",
    "credit": "made for this project",
    "license": "same as this repository",
@@ -521,7 +521,7 @@
   },
   {
    "file": "batu_a.mp3",
-   "bytes": 1772,
+   "bytes": 8546,
    "source": "https://freesound.org/s/637162/",
    "credit": "kyles",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -532,7 +532,7 @@
   },
   {
    "file": "batu_b.mp3",
-   "bytes": 1772,
+   "bytes": 8618,
    "source": "https://freesound.org/s/637162/",
    "credit": "kyles",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -543,7 +543,7 @@
   },
   {
    "file": "batu_c.mp3",
-   "bytes": 1772,
+   "bytes": 8738,
    "source": "https://freesound.org/s/637162/",
    "credit": "kyles",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -554,7 +554,7 @@
   },
   {
    "file": "batu_d.mp3",
-   "bytes": 2060,
+   "bytes": 9074,
    "source": "https://freesound.org/s/637162/",
    "credit": "kyles",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -565,7 +565,7 @@
   },
   {
    "file": "decit_a.mp3",
-   "bytes": 23948,
+   "bytes": 43010,
    "source": "https://freesound.org/s/71741/",
    "credit": "audible-edge",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -576,7 +576,7 @@
   },
   {
    "file": "decit_b.mp3",
-   "bytes": 20492,
+   "bytes": 37778,
    "source": "https://freesound.org/s/71738/",
    "credit": "audible-edge",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -587,7 +587,7 @@
   },
   {
    "file": "decit_jauh.mp3",
-   "bytes": 16172,
+   "bytes": 30866,
    "source": "https://freesound.org/s/737192/",
    "credit": "Sadiquecat",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -598,7 +598,7 @@
   },
   {
    "file": "diesel.mp3",
-   "bytes": 27116,
+   "bytes": 63554,
    "source": "https://freesound.org/s/401556/",
    "credit": "GiocoSound",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -862,7 +862,7 @@
   },
   {
    "file": "tabrak_c.mp3",
-   "bytes": 4364,
+   "bytes": 11330,
    "source": "https://freesound.org/s/332056/",
    "credit": "qubodup",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -873,7 +873,7 @@
   },
   {
    "file": "diam.mp3",
-   "bytes": 50444,
+   "bytes": 79130,
    "source": "https://freesound.org/s/522221/",
    "credit": "Nox_Sound",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -884,7 +884,7 @@
   },
   {
    "file": "gas_0.mp3",
-   "bytes": 38924,
+   "bytes": 55298,
    "source": "https://freesound.org/s/183654/",
    "credit": "dezoris",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -895,7 +895,7 @@
   },
   {
    "file": "gas_1.mp3",
-   "bytes": 39500,
+   "bytes": 55874,
    "source": "https://freesound.org/s/183654/",
    "credit": "dezoris",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -906,7 +906,7 @@
   },
   {
    "file": "gas_2.mp3",
-   "bytes": 39500,
+   "bytes": 47666,
    "source": "https://freesound.org/s/183654/",
    "credit": "dezoris",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -917,7 +917,7 @@
   },
   {
    "file": "gas_3.mp3",
-   "bytes": 39212,
+   "bytes": 47546,
    "source": "https://freesound.org/s/183654/",
    "credit": "dezoris",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -928,7 +928,7 @@
   },
   {
    "file": "gas_4.mp3",
-   "bytes": 39212,
+   "bytes": 47762,
    "source": "https://freesound.org/s/183654/",
    "credit": "dezoris",
    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -1125,8 +1125,8 @@
    "change": "python scripts/suara/olah.py (README.md, \"The sounds\")"
   },
   {
-   "file": "minggir.mp3",
-   "bytes": 122005,
+   "file": "../soundboard/minggir.mp3",
+   "bytes": 144123,
    "source": "Project upload: minggir.mp3",
    "credit": null,
    "license": null,
@@ -1136,8 +1136,8 @@
    "change": "none"
   },
   {
-   "file": "ngakak.mp3",
-   "bytes": 58233,
+   "file": "../soundboard/ngakak.mp3",
+   "bytes": 65077,
    "source": "Project upload: ngakak.mp3",
    "credit": null,
    "license": null,
@@ -1147,8 +1147,8 @@
    "change": "none"
   },
   {
-   "file": "gak-respect.mp3",
-   "bytes": 82603,
+   "file": "../soundboard/gak-respect.mp3",
+   "bytes": 78018,
    "source": "Project upload: gak-respect.mp3",
    "credit": null,
    "license": null,
@@ -1158,8 +1158,8 @@
    "change": "none"
   },
   {
-   "file": "nyocot.mp3",
-   "bytes": 145492,
+   "file": "../soundboard/nyocot.mp3",
+   "bytes": 139621,
    "source": "Project upload: nyocot.mp3",
    "credit": null,
    "license": null,
@@ -1169,8 +1169,8 @@
    "change": "First six seconds with a 15 ms fade-out, encoded as a 192 kbps MP3."
   },
   {
-   "file": "pujian.mp3",
-   "bytes": 162453,
+   "file": "../soundboard/pujian.mp3",
+   "bytes": 209162,
    "source": "Project upload: pujian.mp3",
    "credit": null,
    "license": null,
@@ -1180,8 +1180,8 @@
    "change": "none"
   },
   {
-   "file": "takutnye.mp3",
-   "bytes": 35509,
+   "file": "../soundboard/takutnye.mp3",
+   "bytes": 47500,
    "source": "Project upload: takutnye.mp3",
    "credit": null,
    "license": null,
@@ -1191,8 +1191,8 @@
    "change": "none"
   },
   {
-   "file": "hihuu.mp3",
-   "bytes": 13753,
+   "file": "../soundboard/hihuu.mp3",
+   "bytes": 18714,
    "source": "Project upload: hihuu.mp3",
    "credit": null,
    "license": null,
