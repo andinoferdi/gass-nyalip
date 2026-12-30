@@ -200,14 +200,23 @@ impl Debu {
     pub fn smoke(&mut self, g: &mut Ride, cur: &View, cars: &[Motor; 3], mate: bool, dt: f64, hemat: bool) {
         let w = cars[g.slot].spots.map(|p| xp(&cur.r.m, p));
         let t = g.path.at(cur.r.s);
-        let v = [sin(t.h) * cur.v, cos(t.h) * cur.v, -t.g * cur.v];
+        let v = g.arah();
+        let wheels = air::contacts(t, cur.r.s, std::array::from_fn(|i| w[i]));
         self.cam_v = v;
-        self.fx.step(dt, &w, v, if g.fall.is_some() { 0.0 } else { cur.depth }, if cur.depth > 0.05 { nz(cur.side, 1.0) } else { 0.0 }, cur.r.up);
+        self.fx.step(
+            dt,
+            &w,
+            v,
+            if g.fall.is_some() { 0.0 } else { cur.depth },
+            if cur.depth > 0.05 { nz(cur.side, 1.0) } else { 0.0 },
+            cur.r.up,
+            wheels.map(|q| q.surface.lepas == 0.),
+        );
         for q in g.rocks.hits.drain(..) {
             self.knock(&q, hemat);
         }
         if g.fall.is_none() {
-            air::tyres(&mut self.fx, t, cur.r.s, [w[2], w[3]], v, cur.v.abs(), cur.depth, 1.0, dt, hemat);
+            air::tyres(&mut self.fx, t, wheels, v, cur.v.abs(), cur.depth.max(g.b.kunci), 1.0, dt, hemat);
         }
         if mate {
             for (i, other) in [&cur.mate, &cur.third].into_iter().enumerate() {
@@ -216,9 +225,9 @@ impl Debu {
                 if r.fall.is_some() || dist > 85.0 {
                     continue;
                 }
-                let rear = [2, 3].map(|j| xp(&o.r.m, cars[r.slot].spots[j]));
-                let v = mul(o.r.f, o.v);
-                air::tyres(&mut self.fx, g.path.at(o.r.s), o.r.s, rear, v, o.v.abs(), o.depth, sst(85.0, 25.0, dist), dt, hemat);
+                let road = g.path.at(o.r.s);
+                let wheels = air::contacts(road, o.r.s, std::array::from_fn(|j| xp(&o.r.m, cars[r.slot].spots[j])));
+                air::tyres(&mut self.fx, road, wheels, r.arah(), o.v.abs(), o.depth.max(r.b.kunci), sst(85.0, 25.0, dist), dt, hemat);
             }
         }
         air::traffic(&mut self.fx, &g.path, cur, dt, hemat);

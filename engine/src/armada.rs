@@ -17,7 +17,7 @@ pub struct Kendaraan {
 }
 #[rustfmt::skip]
 pub const ARMADA: [Kendaraan; 13] = [
-    Kendaraan { nama: "", half: [0.8, 2.07], lane: 0.0, berat: 1.0, a: [0.85, -2.29, 2.31, 0.15, 0.92], b: [0.7, -1.9, 0.9, 0.92, 1.42], roda: [1.36, -1.32, 0.27, 0.735, 0.085] },
+    Kendaraan { nama: "", half: [0.8, 2.07], lane: 0.0, berat: 1.0, a: [0.85, -2.29, 2.31, 0.15, 0.92], b: [0.7, -1.9, 0.9, 0.92, 1.42], roda: [1.36, -1.32, 0.318, 0.735, 0.098] },
     Kendaraan { nama: "truk0", half: [1.02, 3.04], lane: 0.05, berat: 4.0, a: [1.05, -3.02, 1.32, 0.92, 2.34], b: [0.9, 1.42, 3.02, 0.55, 2.16], roda: [2.02, -1.45, 0.39, 0.74, 0.19] },
     Kendaraan { nama: "truk1", half: [1.02, 3.04], lane: 0.05, berat: 4.0, a: [1.05, -3.02, 1.32, 0.92, 2.5], b: [0.9, 1.42, 3.02, 0.55, 2.16], roda: [2.02, -1.45, 0.39, 0.74, 0.19] },
     Kendaraan { nama: "dump", half: [1.0, 2.95], lane: 0.05, berat: 5.0, a: [1.0, -2.8, 1.3, 0.94, 2.02], b: [0.9, 1.42, 3.02, 0.55, 2.16], roda: [2.02, -1.3, 0.39, 0.74, 0.19] },
@@ -31,6 +31,20 @@ pub const ARMADA: [Kendaraan; 13] = [
     Kendaraan { nama: "motor3", half: [0.55, 1.0], lane: 0.5, berat: 0.25, a: [0.54, -0.98, -0.2, 0.4, 1.5], b: [0.22, -0.42, 0.22, 0.72, 1.62], roda: [0.62, -0.62, 0.285, 0.0, 0.042] },
     Kendaraan { nama: "motor4", half: [0.34, 0.92], lane: 0.62, berat: 0.2, a: [0.11, -0.85, 0.75, 0.24, 0.82], b: [0.22, -0.42, 0.22, 0.72, 1.64], roda: [0.62, -0.62, 0.285, 0.0, 0.042] },
 ];
+impl Kendaraan {
+    /// A sphere about the road contact centre, allowing for the antenna, load,
+    /// body movement and the lean of a bike. Only used for drawing, never hits.
+    pub fn radius_gambar(&self) -> f64 {
+        if self.roda[3] == 0. {
+            2.4
+        } else if self.berat >= 4. {
+            4.55
+        } else {
+            3.35
+        }
+    }
+}
+
 /// The place of a kind in the fleet; the first where nobody is called that.
 pub fn ke(kind: &str) -> usize {
     ARMADA.iter().rposition(|a| a.nama == kind).unwrap_or(0)

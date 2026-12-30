@@ -12,7 +12,13 @@ pub const NM: usize = 4 * 220;
 fn rnd(a: f64, b: f64) -> f64 {
     a + (b - a) * random()
 }
+/// Local ground plane for a pebble. Each bounce loses vertical and rolling energy.
+struct Pantul {
+    z: f64,
+    slope: V2,
+}
 struct Butir {
+    floor: Option<Pantul>,
     x: V3,
     v: V3,
     s: f64,
@@ -123,7 +129,24 @@ impl Fx {
     }
     pub fn puff(&mut self, p: V3, v: V3, size: f64, life: f64, a: f64, kind: f64, grow: f64, m: f64) {
         if self.p.len() < NP - NMOTE {
-            self.p.push(Butir { x: p, v, s: size, g: grow, t: 0.0, l: life, a, k: kind, m, e: random() });
+            self.p.push(Butir { floor: None, x: p, v, s: size, g: grow, t: 0.0, l: life, a, k: kind, m, e: random() });
+        }
+    }
+    pub fn kerikil(&mut self, p: V3, v: V3, size: f64, slope: V2) {
+        if self.p.len() < NP - NMOTE {
+            self.p.push(Butir {
+                floor: Some(Pantul { z: p[2] - 0.028, slope }),
+                x: p,
+                v,
+                s: size,
+                g: 0.,
+                t: 0.,
+                l: rnd(0.52, 0.90),
+                a: 1.,
+                k: 0.,
+                m: BATU,
+                e: random(),
+            });
         }
     }
     fn mark(&mut self, l: [f64; 4], p: V3, a: f64) {
@@ -164,7 +187,7 @@ impl Fx {
         n
     }
     /// pts: world positions of the four wheels, then the left and right rear again. vel: the car's velocity. d: how far into the slide, 0 to 1. side: which way it is thrown.
-    pub fn step(&mut self, dt: f64, pts: &[V3; 6], vel: V3, d: f64, side: f64, up: V3) {
+    pub fn step(&mut self, dt: f64, pts: &[V3; 6], vel: V3, d: f64, side: f64, up: V3, asphalt: [bool; 4]) {
         self.room = min(14.0, self.room + 26.0 * dt);
         self.ring = min(3.0, self.ring + 2.5 * dt);
         let v = hypot(&vel);
@@ -175,6 +198,10 @@ impl Fx {
         let fling = |f: f64, w: f64, lo: f64, hi: f64| [vel[0] * f + rnd(-w, w), vel[1] * f + rnd(-w, w), vel[2] * f + rnd(lo, hi)];
         if d > 0.25 {
             for i in 0..4 {
+                if !asphalt[i] {
+                    self.last[i] = None;
+                    continue;
+                }
                 let q = pts[i];
                 let c = [q[0] - up[0] * 0.033, q[1] - up[1] * 0.033, q[2] - up[2] * 0.033 + 0.004];
                 for _ in 0..self.emit(i, 64.0 * d * k, dt) {
@@ -183,17 +210,12 @@ impl Fx {
                     let p = jit([c[0] - vel[0] * t, c[1] - vel[1] * t, c[2] - vel[2] * t], 0.03);
                     self.puff(p, fling(f, 0.9, 0.05, 0.75), rnd(0.025, 0.075), rnd(0.4, 1.0), rnd(0.006, 0.026) * d, 0.0, rnd(0.35, 1.0), DEBU);
                 }
-                // behind the wheels a low veil of dust stays over the road, and grit skips along in it
+                // A thin veil of tyre smoke stays over the asphalt.
                 for _ in 0..self.emit(i, if i > 1 { 46.0 * d * k } else { 16.0 * d * k }, dt) {
                     let f = rnd(0.02, 0.22);
                     let t = random() * dt;
                     let p = jit(back(c, t, 0.02), 0.07);
                     self.puff(p, fling(f, 0.55, 0.02, 0.28), rnd(0.05, 0.12), rnd(0.8, 1.7), rnd(0.014, 0.04) * d, 0.0, rnd(0.45, 1.05), SERPIH);
-                }
-                if random() < 14.0 * dt * d * k {
-                    let p = jit(c, 0.03);
-                    let w = [vel[0] * rnd(0.35, 0.95) + rnd(-1.1, 1.1), vel[1] * rnd(0.35, 0.95) + rnd(-1.1, 1.1), vel[2] * 0.6 + rnd(0.5, 2.1)];
-                    self.puff(p, w, rnd(0.0022, 0.0052), rnd(0.35, 0.8), 1.0, 0.0, 0.0, BATU);
                 }
                 let a = min(1.0, d * k);
                 match self.last[i] {
@@ -208,7 +230,7 @@ impl Fx {
         } else {
             self.last = [None; 4];
         }
-        if d > 0.62 && side != 0.0 {
+        if d > 0.62 && side != 0.0 && asphalt[if side > 0. { 3 } else { 2 }] {
             let q = pts[if side > 0.0 { 5 } else { 4 }];
             if q[2] < pts[0][2] + 0.1 {
                 for _ in 0..self.emit(4, 55.0 * k, dt) {
@@ -254,6 +276,18 @@ impl Fx {
                 } * dt;
             for j in 0..3 {
                 p.x[j] += p.v[j] * dt;
+            }
+            if let Some(ground) = &mut p.floor {
+                let grade = p.v[0] * ground.slope[0] + p.v[1] * ground.slope[1];
+                ground.z += grade * dt;
+                if p.x[2] < ground.z + p.s {
+                    let impact = grade - p.v[2];
+                    if impact < 0.48 {
+                        return false;
+                    }
+                    p.x[2] = ground.z + p.s;
+                    p.v = [p.v[0] * 0.63, p.v[1] * 0.63, grade * 0.63 + impact * 0.36];
+                }
             }
             p.s += p.g * dt;
             true

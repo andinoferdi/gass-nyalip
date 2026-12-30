@@ -575,16 +575,64 @@ fn air(P:vec3f)->bool{return sin(P.x*2.1+1.6*sin(P.y*1.7+P.z*.6))*sin(P.z*2.3+1.
  let sh=o.l.w;let am=alb*mix(o.l.rgb,env(normalize(S+vec3f(0.,0.,.35)),0)*clamp(lum3(o.l.rgb)/up0(),.35,1.3),.5)*ao;let back=pow(sat(dot(-V,L)),5.);let thin=smoothstep(.30,.92,1.-abs(dot(C,V)));
  let c=(alb*sat(nl*.85+.15)+alb*vec3f(.98,1.12,.55)*lf*(mix(.16,.34,thin)*sat(-nl*.7+.3)+mix(.14,1.15,thin)*back))/PI*E*sh*(.30+.70*smoothstep(-.70,.40,dot(C,L)))*(.20+.80*ao)+am;var fo:FO;fo.v=vel(o,1.,0.);fo.v.z=.97;fo.c=vec4f(fog(c,o.w),1.);return fo;}
 // ---------- the MPV and the goods truck: everything on the shell is drawn from where the point sits on the car
-struct CV{@builtin(position) p:vec4f,@location(0) w:vec3f,@location(1) n:vec3f,@location(2) r:vec3f,@location(3) rn:vec3f,@location(4) c:vec4f,@location(5) q:vec4f,@location(6) @interpolate(flat) k:vec2f};
+struct CV{@builtin(position) p:vec4f,@location(0) w:vec3f,@location(1) n:vec3f,@location(2) r:vec3f,@location(3) rn:vec3f,@location(4) c:vec4f,@location(5) q:vec4f,@location(6) @interpolate(flat) k:vec3f};
 fn carW(a:vec4f,g:f32,p:vec3f)->vec3f{let s=sin(a.w);let c=cos(a.w);let f=normalize(vec3f(s,c,-g));let r=vec3f(c,-s,0.);return a.xyz+r*p.x+f*p.y+cross(r,f)*p.z;}
-@vertex fn vsCar(v:VI,@builtin(instance_index) ii:u32)->CV{var o:CV;let i=i32(ii);let a=F.carA[i];let g=F.carC[i].w;let W=vec4f(carW(a,g,v.p),1.);o.w=W.xyz;o.p=F.vp*W;o.c=F.vpN*W;o.q=F.vpP*vec4f(carW(F.carB[i],g,v.p),1.);o.n=carW(vec4f(0.,0.,0.,a.w),g,v.n);o.r=v.p;o.rn=v.n;o.k=vec2f(v.a.x,f32(i));return o;}
-// trucks, vans, pickups and motorbikes (build/kendaraan.rs). they were built facing -y. what has a hundred on its material turns with the nearer wheel, a bike leans about the line its tyres stand on, and tail lamps flare up while it brakes
-fn rangka(v:VI,ii:u32)->VO{let i=i32(ii&31u);let a=F.carA[i];let C=F.carC[i];let R=F.rig[i*4+2];let r=F.rig[i*4+3].x;
- var p=vec3f(-v.p.xy,v.p.z);var n=vec3f(-v.n.xy,v.n.z);var m=v.a;let stop=step(1.,C.x);
- if(m.z>99.5){m.z-=100.;let y=select(R.w,R.z,abs(p.y-R.z)<abs(p.y-R.w));let s=sin(C.y);let c=cos(C.y);let q=vec2f(p.y-y,p.z-r);p=vec3f(p.x,y+q.x*c+q.y*s,r+q.y*c-q.x*s);n=vec3f(n.x,n.y*c+n.z*s,n.z*c-n.y*s);}
- let k=C.x-2.*stop;let s=sin(k);let c=cos(k);p=vec3f(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3f(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
+// Work in vehicle space (+y forward). Only the sprung body pitches and rolls.
+// Bike frames and wheels bank together about the line through the contact patches.
+struct AxlePose {p:vec3f,n:vec3f};
+fn axlePose(i:i32,pos:vec3f,normal:vec3f,wheel:bool)->AxlePose{
+ let snA=F.suspension[2*i];let csA=F.suspension[2*i+1];let axle=F.rig[i*4+2].zw;let tyre=F.rig[i*4+3].xy;let bike=tyre.y<.01;
+ var p=pos;var n=normal;
+ if(wheel){
+  let front=abs(p.y-axle.x)<abs(p.y-axle.y);
+  let hub=vec3f(sign(p.x)*tyre.y,select(axle.y,axle.x,front),tyre.x);
+  p-=hub;
+  let c=csA.w;let s=snA.w;
+  p=vec3f(p.x,p.y*c+p.z*s,p.z*c-p.y*s);n=vec3f(n.x,n.y*c+n.z*s,n.z*c-n.y*s);
+  if(front){
+   let cs=csA.x;let sn=snA.x;
+   p=vec3f(p.x*cs+p.y*sn,p.y*cs-p.x*sn,p.z);n=vec3f(n.x*cs+n.y*sn,n.y*cs-n.x*sn,n.z);
+  }
+  p+=hub;
+ }else{
+  let c=csA.y;let s=snA.y;
+  p=vec3f(p.x,p.y*c+(p.z-tyre.x)*s,tyre.x+(p.z-tyre.x)*c-p.y*s);n=vec3f(n.x,n.y*c+n.z*s,n.z*c-n.y*s);
+ }
+ if(bike||!wheel){
+  let h=select(tyre.x,0.,bike);let s=snA.z;let c=csA.z;
+  p=vec3f(p.x*c+(p.z-h)*s,p.y,h+(p.z-h)*c-p.x*s);n=vec3f(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
+ }
+ return AxlePose(p,n);
+}
+fn trafficFade(ii:u32)->f32{
+ let much=ii>>5u;
+ if(much==0u){return 1.;}
+ return f32(much&127u)/127.*select(1.,-1.,much>127u);
+}
+@vertex fn vsCar(v:VI,@builtin(instance_index) ii:u32)->CV{
+ var o:CV;let i=i32(ii&31u);let a=F.carA[i];let g=F.carC[i].w;
+ let pose=axlePose(i,v.p,v.n,v.a.x==1.);
+ let W=vec4f(carW(a,g,pose.p),1.);o.w=W.xyz;o.p=F.vp*W;o.c=F.vpN*W;o.q=F.vpP*vec4f(carW(F.carB[i],g,pose.p),1.);
+ o.n=carW(vec4f(0.,0.,0.,a.w),g,pose.n);o.r=v.p;o.rn=v.n;o.k=vec3f(v.a.x,f32(i),trafficFade(ii));return o;
+}
+// The roadside models are built facing -y. A hundred added to the material tags a wheel.
+fn rangka(v:VI,ii:u32)->VO{
+ let i=i32(ii&31u);let a=F.carA[i];let C=F.carC[i];let stop=step(1.,C.x);
+ var m=v.a;let wheel=m.z>99.5;if(wheel){m.z-=100.;}
+ var local=vec3f(-v.p.xy,v.p.z);
+ // Loose fodder tips trail and flutter, with no motion under the lashings.
+ if(m.z>35. && m.z<35.5){
+  let loose=(m.z-35.)/.375;
+  let speed=smoothstep(0.,18.,C.y);
+  let phase=F.t.x*(4.+speed*9.)+dot(v.p,vec3f(7.,3.,5.));
+  let flutter=sin(phase)+.37*sin(phase*1.67);
+  local+=loose*vec3f(.011*flutter*(speed+.2),-.033*speed,.018*flutter*(speed+.15));
+  m.z=35.;
+ }
+ let pose=axlePose(i,local,vec3f(-v.n.xy,v.n.z),wheel);
+ let p=pose.p;let n=pose.n;
  if(m.z>7.9&&m.z<8.9&&m.x>.2&&m.y<.05){m=vec4f(m.xy*mix(.55,3.4,stop),m.z,m.w*mix(.55,3.4,stop));}
- var o=fin(carW(a,C.w,p),carW(vec4f(0.,0.,0.,a.w),C.w,n),m,vec3f(F.rig[i*4+3].w,1.,-1.-f32(i)),vec4f(vec3f(up0()),1.));o.q=F.vpP*vec4f(carW(F.carB[i],C.w,p),1.);let much=ii>>5u;if(much>0u){o.fd=f32(much&127u)/127.*select(1.,-1.,much>127u);}return o;}
+ var o=fin(carW(a,C.w,p),carW(vec4f(0.,0.,0.,a.w),C.w,n),m,vec3f(F.rig[i*4+3].w,1.,-1.-f32(i)),vec4f(vec3f(up0()),1.));o.q=F.vpP*vec4f(carW(F.carB[i],C.w,p),1.);o.fd=trafficFade(ii);return o;}
 @vertex fn vsRig(v:VI,@builtin(instance_index) ii:u32)->VO{return rangka(v,ii);}
 // vs, vsI and vsRig in one, for WebGL: there every pair of vertices and dots is compiled by itself, and fsMisc, which all three draw with, is the slowest of all (KEMBAR in shaders.ts)
 @vertex fn vsSemua(v:VI,i:IN,@builtin(instance_index) ii:u32,@location(15) cara:f32)->VO{if(cara<.5){return fin(v.p,v.n,v.a,vec3f(0.),i.l);}if(cara<1.5){var o=things(v,i);o.fd=i.fd;return o;}return rangka(v,ii);}
@@ -625,7 +673,7 @@ fn hollow(p:vec2f)->vec3f{let D=.046*F.hurt.z;let q=p-F.hurt.xy+(vec2f(vn2(p*4.3
  // its rim runs out softly on one side and stands as an edge on the other. one crease goes on from there toward the wing
  let so=mix(.004,.030,smoothstep(-.12,.16,q.x*.8-q.y*.6));let f=vec2f(dot(q,vec2f(.86,.51)),dot(q,vec2f(-.51,.86))+.03);let r=smoothstep(-.005,.005,f.y)*2.-1.;
  return vec3f(g/k*smoothstep(0.,so,D-m)-vec2f(-.51,.86)*r*exp(-abs(f.y)*24.)*smoothstep(.16,.26,f.x)*smoothstep(.62,.30,f.x)*F.hurt.z*.075,max(D-m,0.));}
-@fragment fn fsCar(o:CV,@builtin(front_facing) ff_:bool)->FO{let r=o.r;let ax=abs(r.x);var rn=normalize(o.rn);let kd=i32(o.k.x+.5);let ff=ff_;let ci=i32(o.k.y+.5);let yw=select(-1.32,1.36,r.y>0.);let wd=length(vec2f(r.y-yw,r.z-.318));
+@fragment fn fsCar(o:CV,@builtin(front_facing) ff_:bool)->FO{if(gone(o.k.z,o.p.xy)){discard;}let r=o.r;let ax=abs(r.x);var rn=normalize(o.rn);let kd=i32(o.k.x+.5);let ff=ff_;let ci=i32(o.k.y+.5);let yw=select(-1.32,1.36,r.y>0.);let wd=length(vec2f(r.y-yw,r.z-.318));
  let V=normalize(F.cam.xyz-o.w);let L=F.sun.xyz;let E=F.sunE.rgb;var N=normalize(o.n);if(!ff){N=-N;}let e=distance(F.cam.xyz,o.w)*F.cR.w+.0004;near_(F.prb[ci*12+38].w,.5);if(kd==0&&ax>.50&&r.z<.72&&wd<.366&&ff){discard;} // the far side stays whole seen from within, or one looks through both wheel arches at the road beyond
  let stp=step(1.5,F.carC[ci].r);var alb=F.carC[ci].rgb-vec3f(2.*stp,0.,0.);var rg=.40;var film=0.;var f0=vec3f(.04);var coat=1.;var emi=vec3f(0.);var occ=mix(.62,1.,smoothstep(.10,.80,r.z));var flat_=vec4f(0.);var thru=vec3f(0.);var gl=0.;
  if(kd==0){let side=smoothstep(.45,.65,abs(rn.x));let spl=smoothstep(.80,.25,wd)*step(r.y,yw+.1)+smoothstep(.55,.20,abs(r.z-.36))*.4;let dn=fb2(r.yz*vec2f(2.2,8.)+vec2f(r.x,f32(ci)*7.));alb*=.78;let dirt=sat(smoothstep(.80,.22,r.z)*(.25+.95*dn)*.85+spl*side*(.35+.6*fb2(r.yz*vec2f(6.,17.)+3.))*.55+.16*fb2(r.yx*5.)*(1.-side)+.10*vn2(r.yz*90.)*side);alb=mix(alb,vec3f(.27,.215,.150),dirt*.52);rg=mix(.38,.78,sat(dirt));coat=1.-.8*sat(dirt);

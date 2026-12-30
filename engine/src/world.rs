@@ -5,6 +5,35 @@ pub use crate::run_coast::{hill_at, profile, run, use_run};
 /// Half width of the asphalt, metres.
 pub const RHW: f64 = 3.75;
 
+/// The same contact patch drives tyre forces, sound and the visible wake.
+/// The outer strip of the road mesh is broken gravel. Beyond it, sand and
+/// loose earth build up unevenly along the shoulder. Bridge decks stay hard.
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Bahu {
+    pub lepas: f64,
+    pub pasir: f64,
+}
+pub fn bahu(s: f64, u: f64) -> Bahu {
+    let d = u.abs() - RHW;
+    if d <= 0.0 || crate::ground::on_bridge(s) {
+        return Bahu::default();
+    }
+    let lepas = sst(0.0, 0.17, d);
+    let depth = sst(crate::ground::EDGE - RHW, 1.25, d);
+    let pasir = if depth > 0.0 { depth * (0.72 + 0.28 * noise(s * 0.13, u * 0.75)) } else { 0.0 };
+    Bahu { lepas, pasir }
+}
+impl Bahu {
+    /// Rolling resistance grows as the tyre pushes a wedge of loose soil ahead.
+    pub fn seret(self, speed: f64) -> f64 {
+        let v = sst(1.0, 28.0, speed.abs());
+        self.lepas * mix(0.78 + 0.98 * v, 2.0 + 2.6 * v, self.pasir)
+    }
+    pub fn grip(self) -> f64 {
+        1.0 - self.lepas * (0.29 + 0.25 * self.pasir)
+    }
+}
+
 // ---------- noise
 fn h2(i: i32, j: i32) -> f64 {
     let x = i.wrapping_mul(374761393).wrapping_add(j.wrapping_mul(668265263));

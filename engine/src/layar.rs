@@ -17,7 +17,7 @@ use crate::noise::NOISE;
 use crate::orang;
 use crate::panggung::{Bahan, Benda, Panggung};
 use crate::rocks::KINDS;
-use crate::see::{CAP, Jarak, KELUAR, Mata, See, versi};
+use crate::see::{CAP, Jarak, KELUAR, Mata, See, versi, versi_jarak};
 use crate::tepi::Tepi;
 use crate::tubuh::TITIK;
 use crate::warga::Kerumunan;
@@ -39,7 +39,8 @@ const LENSA: f64 = 1.45;
 /// Where in Frame (common.wgsl) the traffic begins: place now, place before, paint, then four for its shade and wheels.
 const LALU: usize = 348;
 const RIG: usize = LALU + CARS * 12;
-const BDY: usize = RIG + CARS * 16;
+const SUSPENSI: usize = RIG + CARS * 16;
+const BDY: usize = SUSPENSI + CARS * 8;
 /// Numbers in the frame's own buffer, and after them the noise and the soft light.
 const THIRD: usize = BDY + 32;
 const FL: usize = THIRD + 16;
@@ -217,8 +218,7 @@ pub struct Perender {
     /// Whoever sits in them: who, fine and plain. The cars: whose, fine and plain, body and glass.
     orang: [[Geo; 2]; 2],
     mobil: [[[Geo; 2]; 2]; 3],
-    car: Geo,
-    rigs: Vec<Option<[Geo; 3]>>,
+    rigs: Vec<[Geo; 3]>,
     // buffers
     f_b: GpuBuffer,
     f_m: [GpuBuffer; 2],
@@ -642,13 +642,9 @@ impl Perender {
         let mobil = tiga(|i| dua(|l| dua(|g| k.geo_potong(&isi.mb, &isi.mobil[i][l][g], mobil::SUDUT))))?;
         let made =
             |(v, i): (Vec<f32>, Vec<u32>)| -> Hasil<Geo> { Ok(Geo { vb: k.buf(&v, BU::VERTEX)?, ib: k.buf(&i, BU::INDEX)?, n: i.len() as u32 }) };
-        let car = made(wagon(false))?;
         let rigs = ARMADA
             .iter()
-            .map(|q| {
-                let g = |l: usize| b.geo(k, &crate::build::model::nama(q.nama, l));
-                Ok(if q.nama.is_empty() { None } else { Some([g(0)?, g(1)?, g(2)?]) })
-            })
+            .map(|q| if q.nama.is_empty() { tiga(|l| made(wagon(false, l))) } else { tiga(|l| b.geo(k, &crate::build::model::nama(q.nama, l))) })
             .collect::<Hasil<Vec<_>>>()?;
         let mut geo = KINDS.iter().map(|n| b.geo_batu(k, n)).collect::<Hasil<Vec<_>>>()?;
         let mut kinds: Vec<Rupa> = KINDS.iter().map(|n| Rupa { s: shape(&b.pts_batu(n).unwrap_or_default()), sit: true, n: 0, at: 0 }).collect();
@@ -702,7 +698,6 @@ impl Perender {
             gulls: camar(k, &path)?,
             orang,
             mobil,
-            car,
             rigs,
             f_b,
             f_m,
@@ -1087,8 +1082,12 @@ impl Perender {
             let stop = if a.stop { 2.0 } else { 0.0 };
             self.put(
                 LALU + CARS * 8 + i * 4,
-                &if a.jenis > 0 { [a.lean + stop, a.spin, -1.0 - a.jenis as f64, a.g] } else { [a.col[0] + stop, a.col[1], a.col[2], a.g] },
+                &if a.jenis > 0 { [stop, a.v, -1.0 - a.jenis as f64, a.g] } else { [a.col[0] + stop, a.col[1], a.col[2], a.g] },
             );
+            // Reuse the same rotations for all vertices and shadow samples.
+            let angles = [a.steer, a.pitch, a.lean, a.spin];
+            self.put(SUSPENSI + i * 8, &angles.map(sin));
+            self.put(SUSPENSI + i * 8 + 4, &angles.map(cos));
             let k = &ARMADA[a.jenis];
             self.put(RIG + i * 16, &k.a);
             self.put(RIG + 5 + i * 16, &k.b);
@@ -1298,16 +1297,20 @@ impl Perender {
             for i in (0..3).filter(|&i| visible(i)) {
                 mobil(&mut j, i, 0);
             }
-            let rigs_to = Jarak { to: vec![60.0, 165.0, 1e9], thin: 0.0 };
             if on("CAR") {
                 for (i, a) in cur.cars.iter().enumerate() {
+                    let vehicle = &ARMADA[a.jenis];
+                    // The full list still supplies light, shadows and traffic simulation.
+                    if !j.see.ball(a.p[0], a.p[1], a.p[2], vehicle.radius_gambar()) {
+                        continue;
+                    }
                     let d = hypot(&sub(a.p, c.c)) / mata.lens;
-                    let (p, l) = match &self.rigs[a.jenis] {
-                        Some(r) => (self.x.rig, versi(&rigs_to, d, 0.5, &self.mutu).map(|v| v.map(|(l, f)| (&r[l], f * a.muncul as f32)))),
-                        None => (self.x.car, [Some((&self.car, 1.0)), None]),
-                    };
+                    let to = if vehicle.roda[3] == 0. { &[31., 88., 1e9] } else { &[46., 126., 1e9] };
+                    let p = if vehicle.nama.is_empty() { self.x.car } else { self.x.rig };
                     k.set_pipeline(&self.pipa[p]);
-                    for (car, f) in l.into_iter().flatten() {
+                    for (l, fade) in versi_jarak(to, 0., d, 0.5, &self.mutu).into_iter().flatten() {
+                        let car = &self.rigs[a.jenis][l];
+                        let f = fade * a.muncul as f32;
                         mesh(&k, car);
                         // which car it is, and above that how much of it shows
                         banyak(&k, car.n, 1, 0, i as u32 | bagian(f) << 5);

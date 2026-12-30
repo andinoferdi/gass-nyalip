@@ -292,6 +292,10 @@ pub fn tangan(l: usize, a: Warna, g: f64) -> Mesh {
 /// the ankle at the origin, sole at z = -0.075, toes towards -y
 pub fn kaki(l: usize, a: Warna, alas: &str, c: Warna) -> Mesh {
     bikin(|m| {
+        if l > 1 {
+            balok(m, 0., -0.046, 0., 0.09, 0.227, 0.07, c, 0.);
+            return;
+        }
         if alas == "sepatu" {
             let R = [
                 [0.07, 0.022, 0.03],
@@ -432,8 +436,14 @@ pub const UBAN: [f64; 4] = cat(0.23, 0.22, 0.21);
 pub fn kepala(l: usize, a: Warna, o: Kepala) -> Mesh {
     let Kepala { tua, rambut, kumis, gaya, tutup, warna, wanita, .. } = o;
     bikin(|m| {
-        let nu = if l != 0 { 16 } else { 64 };
-        let nv = if l != 0 { 12 } else { 58 };
+        // Only a small part of a rider's face is visible through the helmet.
+        let (nu, nv) = match (tutup, l) {
+            ("helm", 0) => (42, 38),
+            ("helm", 1) => (12, 8),
+            ("helm", _) => (7, 5),
+            (_, 0) => (64, 58),
+            _ => (16, 12),
+        };
         let lip = cat(a[0] * (if wanita != 0.0 { 1.25 } else { 0.95 }), a[1] * 0.62, a[3] * 0.62);
         let EL = |v: f64| if l != 0 { mix(-1.5, 1.5, v) } else { baca(&[[0.0, -1.52], [0.14, -0.92], [0.76, 0.42], [1.0, 1.52]], v, 1) };
         let AZ = |u: f64| {
@@ -598,7 +608,13 @@ pub fn kepala(l: usize, a: Warna, o: Kepala) -> Mesh {
     })
 }
 pub fn tutupan(m: &Mesh, l: usize, kind: &str, c: Option<Warna>) {
-    let n = if l != 0 { 12 } else { 36 };
+    let n = match (kind, l) {
+        ("helm", 0) => 28,
+        ("helm", 1) => 10,
+        ("helm", _) => 7,
+        (_, 0) => 36,
+        _ => 12,
+    };
     let warna = c;
     let c = c.unwrap_or(RAMBUT);
     if kind == "caping" {
@@ -713,7 +729,11 @@ pub fn tutupan(m: &Mesh, l: usize, kind: &str, c: Option<Warna>) {
             m,
             F,
             n,
-            if l != 0 { 6 } else { 18 },
+            match l {
+                0 => 15,
+                1 => 5,
+                _ => 4,
+            },
             |u: f64, _v: f64| if !(l != 0) && (u * 4.0 % 1.0 - 0.5).abs() < 0.05 { WARNA.putih } else { c },
             true,
         );
@@ -838,8 +858,16 @@ impl Rangka {
 pub fn orang(l: usize, o: &Orang) -> Mesh {
     let mesh = Mesh::new();
     let m = &mesh;
-    let k = if l != 0 { 0.5 } else { 1.0 };
-    let N = |v: f64| max(5.0, round(v * k)) as usize;
+    // Riders share the same articulated pose at each distance. Thin out the
+    // circumferences and lengthwise sections without changing those joints.
+    let (k, minimum) = match (o.kepala.tutup, l) {
+        ("helm", 0) => (0.88, 5.),
+        ("helm", 1) => (0.36, 4.),
+        ("helm", _) => (0.20, 3.),
+        (_, 0) => (1., 5.),
+        _ => (0.5, 5.),
+    };
+    let N = |v: f64| max(minimum, round(v * k)) as usize;
     let a = o.kulit;
     let f = o.gemuk;
     let w = o.wanita;

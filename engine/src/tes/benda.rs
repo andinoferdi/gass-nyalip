@@ -51,6 +51,12 @@ fn distant_road_strips_share_seam_vertices_and_include_the_final_partial_row() {
     see.camera([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0], 1.0, 1.0, 1080.0);
     assert!(see.ball(104.0, 100.0, 0.0, 0.1));
     assert!(!see.ball(124.0, 100.0, 0.0, 0.1));
+    for vehicle in ARMADA {
+        let radius = vehicle.radius_gambar();
+        // Keep the rider or load visible even after the centre leaves the screen.
+        assert!(see.ball(109., 100., 0., radius));
+        assert!(!see.ball(0., -6., 0., radius));
+    }
 }
 
 /// The file the two drivers come in is what the engine takes it for: whole, and laid on the very points the crash moves (tubuh.rs), or arms and legs would tear away from them.
@@ -150,7 +156,7 @@ fn the_three_cars_are_as_big_as_the_ride_believes() {
 #[test]
 fn traffic_includes_both_a_full_height_mpv_and_a_cargo_bed() {
     for pickup in [true, false] {
-        let (v, i) = wagon(pickup);
+        let (v, i) = wagon(pickup, 0);
         assert!(v.iter().all(|x| x.is_finite()) && i.iter().all(|&n| 10 * (n as usize) < v.len()));
         let (mut rear, mut cab) = (0f32, 0f32);
         for c in v.chunks_exact(10) {
@@ -163,6 +169,25 @@ fn traffic_includes_both_a_full_height_mpv_and_a_cargo_bed() {
         }
         assert!(cab > 1.6 && if pickup { rear < 1.54 } else { rear > 1.6 }, "cab {cab}, rear {rear}");
     }
+}
+
+#[test]
+fn family_car_keeps_its_wheels_and_outline_as_distance_increases() {
+    let mut previous = usize::MAX;
+    for l in 0..=2 {
+        let (v, i) = wagon(false, l);
+        assert!(i.len() < previous && !i.is_empty() && i.iter().all(|&n| 10 * (n as usize) < v.len()));
+        previous = i.len();
+        assert!(v.iter().all(|x| x.is_finite()));
+        let radius = ARMADA[0].radius_gambar() as f32;
+        assert!(v.chunks_exact(10).all(|p| p[0] * p[0] + p[1] * p[1] + p[2] * p[2] <= radius * radius));
+        for axle in [1.36f32, -1.32] {
+            for side in [-1., 1.] {
+                assert!(v.chunks_exact(10).any(|p| p[6] == 1. && p[0] * side > 0.6 && (p[1] - axle).abs() < 0.11 && p[2] < 0.02));
+            }
+        }
+    }
+    assert!(previous / 3 < 2000);
 }
 
 /// Names of things that may reach over the road, or are looked at elsewhere.
@@ -206,6 +231,14 @@ fn the_roadside_has_valid_near_and_far_meshes_clear_shoulders_and_boats_in_water
                     assert!(has.contains(&(id as i64)), "{key} material {id}");
                 }
                 assert!(l == 0 || i.len() < mesh_n, "{key}");
+                let radius = ARMADA.iter().find(|a| a.nama == key).unwrap().radius_gambar();
+                assert!(
+                    v.chunks_exact(10).all(|p| p[0] * p[0] + p[1] * p[1] + p[2] * p[2] <= radius * radius),
+                    "{key} LOD {l} outside camera bounds"
+                );
+                if l == 2 {
+                    assert!(i.len() * 6 < mesh_n, "{key} distant geometry too heavy");
+                }
             }
         }
         let v = mesh.v.borrow();
@@ -257,7 +290,7 @@ fn the_roadside_has_valid_near_and_far_meshes_clear_shoulders_and_boats_in_water
 
 #[test]
 fn coastal_traffic_matches_its_axles_and_bumpers_at_every_distance() {
-    for name in ["kapsul", "pikapIkan"] {
+    for name in ["kapsul", "pikapIkan", "pikapA", "pikapB"] {
         let car = ARMADA.iter().find(|a| a.nama == name).unwrap();
         let model = daftar().into_iter().find(|m| m.nama == name).unwrap();
         let [front, rear, radius, track, rubber] = car.roda;
@@ -345,4 +378,33 @@ fn river_water_sinks_into_the_sea_at_the_shore() {
     }
     // and it does reach down below the sea, at both mouths
     assert!(v.chunks_exact(10).filter(|p| p[2] < SEA).count() >= 10);
+}
+
+#[test]
+fn fodder_is_strapped_above_the_wheel_and_free_at_the_tips() {
+    let model = daftar().into_iter().find(|m| m.nama == "motor2").unwrap();
+    for lod in 0..=model.sifat.lod.len() {
+        let mesh = crate::build::bentuk::tanpa_gelap(|| (model.f)(lod));
+        let mut tips = [0; 3];
+        let mut bound = 0;
+        for v in mesh.v.borrow().chunks_exact(10) {
+            if v[8].floor() != ID.daun {
+                continue;
+            }
+            let [x, y, z] = [v[0], v[1], v[2]];
+            // Even with the tips moving in the slipstream there is room
+            // over the road and around the wheel and rear lighting.
+            assert!(z > 0.15 && (z > 0.79 || x.abs() > 0.088), "lod {lod} at {x:.3} {y:.3} {z:.3}");
+            let weight = (v[8] - ID.daun) / 0.375;
+            assert!((0.0..=1.0).contains(&weight));
+            if weight == 0. {
+                bound += 1;
+            }
+            if weight > 0.99 {
+                let group = if y < 0.89 && z > 0.8 { 2 } else { usize::from(x > 0.) };
+                tips[group] += 1;
+            }
+        }
+        assert!(tips.iter().all(|&n| n > 0) && bound > tips.iter().sum::<usize>());
+    }
 }

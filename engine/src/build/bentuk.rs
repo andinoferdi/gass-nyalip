@@ -85,7 +85,7 @@ pub fn balok(m: &Mesh, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, a: Warna,
     let c = min(min(min(e, X * 0.45), Y * 0.45), Z * 0.45);
     let o = [x, y, z + Z];
     let H = [X, Y, Z];
-    if e <= 0.0 {
+    if c <= m.min_bevel {
         return m.kotak(x - X, x + X, y - Y, y + Y, z, z + h, a);
     }
     let p = |q: V3| [o[0] + q[0], o[1] + q[1], o[2] + q[2]];
