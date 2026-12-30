@@ -1159,14 +1159,14 @@
   },
   {
    "file": "nyocot.mp3",
-   "bytes": 190044,
+   "bytes": 145492,
    "source": "Project upload: nyocot.mp3",
    "credit": null,
    "license": null,
    "unresolved": true,
    "use": "driver reaction",
    "note": "Original creator and licence not specified.",
-   "change": "none"
+   "change": "First six seconds with a 15 ms fade-out, encoded as a 192 kbps MP3."
   },
   {
    "file": "pujian.mp3",

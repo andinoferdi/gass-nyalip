@@ -303,7 +303,7 @@ fn satukan(l: Vec<Uint8Array>) -> Uint8Array {
 }
 
 // ---------- everything the page needs, with a percentage on screen. a file that stops arriving is asked for again, and only the third failure is an error
-const FILES: f64 = 30.28e6;
+const FILES: f64 = 32.85e6;
 /// How far the bar on the sheet has come when the world is built, when it lies on the card, and when all is ready to draw. The rest is the warm-up, which takes longest on a slow card.
 pub const DIBANGUN: f64 = 0.35;
 pub const DITATA: f64 = 0.4;
@@ -438,16 +438,21 @@ impl Muat {
         go.await
     }
     pub async fn bytes(&self, n: &str) -> Hasil<Uint8Array> {
-        Ok(satukan(self.parts(n).await?))
+        Ok(satukan(self.parts(n, None).await?))
+    }
+    /// A truncated MP3 can still decode successfully. Retry before handing it to the decoder.
+    pub async fn exact_bytes(&self, n: &str, length: usize) -> Hasil<Uint8Array> {
+        Ok(satukan(self.parts(n, Some(length)).await?))
     }
     /// A file as it arrived, in pieces.
-    async fn parts(&self, n: &str) -> Hasil<Vec<Uint8Array>> {
+    async fn parts(&self, n: &str, length: Option<usize>) -> Hasil<Vec<Uint8Array>> {
         let _giliran = self.antre.masuk().await;
         let mut t = 1;
         loop {
             let got = Cell::new(0.0);
             let e = match self.once(n, t > 1, &got).await {
-                Ok(o) => return Ok(o),
+                Ok(o) if length.is_none_or(|size| size as f64 == got.get()) => return Ok(o),
+                Ok(_) => salah("unexpected file size"),
                 Err(e) => e,
             };
             self.progress(-got.get());
@@ -460,7 +465,7 @@ impl Muat {
         }
     }
     pub async fn blob(&self, n: &str) -> Hasil<JsValue> {
-        let b = self.parts(n).await?;
+        let b = self.parts(n, None).await?;
         let t = if n.ends_with("png") {
             "image/png"
         } else if n.ends_with("webp") {

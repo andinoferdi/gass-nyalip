@@ -309,11 +309,13 @@ ASET_MAKEHUMAN=<folder of the assets> blender -b -P scripts/orang/kemas.py
 
 ### The sounds
 
-The seven driver reactions and the horn in `public/drive/` are the original
-uploaded MP3s. Their names and sizes are listed in `public/drive/credits.json`.
-The game uses no speech service or microphone at runtime. The clip IDs,
-captions and cooldowns are in `src/engine/reactions.mjs`. Each ID maps to
-a one-shot recording in `engine/src/suara/rekaman.rs`.
+The seven driver reactions and the horn in `public/drive/` come from uploaded
+MP3s. Nyocot uses the first six seconds with a 15 ms fade at the end.
+The game downloads and decodes all 65 sounds during loading. It checks the
+size of each driver clip before decoding and retries incomplete downloads.
+When replacing a clip, update its byte count in `public/drive/credits.json`
+and `engine/src/suara/rekaman.rs`, then check its caption and cooldown in
+`src/engine/reactions.mjs`. The game uses no speech service or microphone.
 
 `scripts/suara/olah.py` makes the 57 vehicle and environmental sounds. It
 needs numpy, ffmpeg and a folder with these CC0 recordings from
