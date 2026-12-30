@@ -296,6 +296,12 @@ for car in mpv hatch sedan; do
 done
 ```
 
+The [coastal traffic models](engine/src/build/kendaraan/pesisir.rs) include a
+two-tone, three-row family MPV with a 2.65 m wheelbase and a cab-over pickup
+carrying insulated fish boxes near the Sine fish auction. These use the same
+meshes in traffic and when parked. Keep their axle positions and collision
+dimensions in [armada.rs](engine/src/armada.rs) in sync when changing their shape.
+
 All other shapes are computed in Web Workers, once for every version of the game.
 
 ### The drivers

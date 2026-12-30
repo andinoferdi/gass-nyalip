@@ -1,7 +1,7 @@
 //! Every painted picture of the world on two sheets: shop signs, road signs and banners on the first, batik, sarongs, woven bamboo and truck paintings on the second.
 pub const SIZE: f64 = 2048.0;
 #[rustfmt::skip]
-const PLACE: [(&str, [f64; 5]); 50] = [
+const PLACE: [(&str, [f64; 5]); 52] = [
     ("gapura", [0.0, 0.0, 0.0, 1280.0, 256.0]),
     ("warung", [0.0, 1280.0, 0.0, 768.0, 256.0]),
     ("kopi", [0.0, 0.0, 256.0, 768.0, 256.0]),
@@ -33,6 +33,8 @@ const PLACE: [(&str, [f64; 5]); 50] = [
     ("botol", [0.0, 1280.0, 1920.0, 256.0, 128.0]),
     ("jendela", [0.0, 1536.0, 1920.0, 256.0, 128.0]),
     ("plat3", [0.0, 1792.0, 1920.0, 256.0, 64.0]),
+    ("minaSine", [0.0, 1792.0, 1984.0, 144.0, 64.0]),
+    ("platKapsul", [0.0, 1936.0, 1984.0, 112.0, 64.0]),
     ("kawung", [1.0, 0.0, 0.0, 512.0, 512.0]),
     ("parang", [1.0, 512.0, 0.0, 512.0, 512.0]),
     ("mega", [1.0, 1024.0, 0.0, 512.0, 512.0]),

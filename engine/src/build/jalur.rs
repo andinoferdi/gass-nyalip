@@ -421,16 +421,20 @@ pub fn jalur(near: Dekat, set: &mut dyn FnMut(&str, Vec<Titik>, bool), path: &Pa
     // cars and trucks that somebody left standing
     for (name, s, u, yaw) in [
         ("pikapA", 430.0, -6.9, PI),
-        ("angkot", 636.0 - 13.0, 6.9, 0.0),
+        ("kapsul", 2496.0, -6.65, PI),
         ("pikapB", 866.0, 7.3, 0.0),
-        ("angkotB", 2030.5, -7.4, PI),
+        ("pikapB", 2030.5, -7.4, PI),
         ("pikapA", 2526.0, -8.2, sea + 0.2),
         ("truk0", 3728.0, -8.2, PI),
         ("truk1", 4826.5 - 9.0, -7.9, PI),
-        ("pikapB", 4859.0, -8.4, PI),
-        ("angkot", 5176.0, -7.2, PI),
+        ("pikapIkan", 4859.0, -8.4, PI),
+        ("kapsul", 3715.0, -6.65, PI),
     ] {
-        put(name, s, u, 1.0, yaw, 0.02, Lain::default());
+        if matches!(name, "kapsul" | "pikapIkan") {
+            row(name, s, u, yaw == PI, 0.01);
+        } else {
+            put(name, s, u, 1.0, yaw, 0.02, Lain::default());
+        }
     }
     // ---------- where the slope is still being cut back: digger, dump truck, the crew
     for (name, s, u, yaw) in [

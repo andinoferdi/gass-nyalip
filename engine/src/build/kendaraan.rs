@@ -1,9 +1,12 @@
-//! What drives, stands and floats along the south coast: the step-through motorbikes and their riders, the painted truck, the tipper, the angkot, the pickup with green coconuts, the digger of the road works, the food cart and the outrigger boats.
+//! What drives, stands and floats along the south coast: the step-through motorbikes and their riders, the painted truck, the tipper, the family wagon, the pickups with fish or fruit, the digger of the road works, the food cart and the outrigger boats.
 //! Metres, z up, the front towards -y, wheels on z = 0. l 0: everything, l 1: from about fifty metres, l 2: from far away.
 #![allow(non_snake_case)]
 use crate::build::alat::*;
 use crate::build::orang::{Bahan, Bawah, KULIT, Kaki, Pengendara, Tangan, pengendara};
 use crate::build::perabot::*;
+
+mod pesisir;
+pub use pesisir::{kapsul, pikap_ikan};
 
 #[derive(Clone, Copy)]
 pub struct Tempel {
@@ -919,150 +922,47 @@ pub fn NOSE(y0: f64) -> impl Fn(f64) -> f64 {
             + 0.12 * sq(clamp((z - 1.68) / 0.12, 0.0, 1.0))
     }
 }
-/// the village minibus: yellow with a green band, dark glass, a rack on the roof with what does not fit inside
-pub fn angkot(l: usize, v: usize) -> Mesh {
-    selesai(
-        l,
-        |m| {
-            let y0 = -1.82;
-            let y1 = 1.82;
-            let dasar = if v != 0 { otomotif(0.02, 0.2, 0.35) } else { otomotif(0.74, 0.44, 0.02) };
-            let pita = if v != 0 { otomotif(0.66, 0.66, 0.62) } else { otomotif(0.02, 0.25, 0.08) };
-            let S = Bodi {
-                bawah: 0.28,
-                depan: 0.3,
-                belakang: 0.32,
-                sabuk: 1.0,
-                naik: &if l != 0 { vec![1.55, 1.78] } else { vec![1.08, 1.2, 1.34, 1.48, 1.6, 1.69, 1.75, 1.78] },
-                kubah: 0.05,
-                w: &|z: f64| {
-                    0.78 - 0.02 * clamp((0.5 - z) / 0.2, 0.0, 1.0)
-                        - 0.09 * pow(clamp((z - 0.95) / 0.8, 0.0, 1.0), 1.2)
-                        - 0.09 * sq(clamp((z - 1.62) / 0.16, 0.0, 1.0))
-                },
-                f: &NOSE(y0),
-                b: &|z: f64| y1 - 0.05 * clamp((z - 1.0) / 0.7, 0.0, 1.0) - 0.1 * sq(clamp((z - 1.62) / 0.16, 0.0, 1.0)),
-                r: &|z: f64| 0.14 + 0.02 * z,
-                bow: 0.09,
-                roda: &[[-1.0, 0.29, 0.355], [1.05, 0.29, 0.355]],
-                dalam: 0.28,
-                pita: Some((0.63, 0.85, pita)),
-                ..Default::default()
-            };
-            let B = badan(m, &S, dasar, l);
-            let k = if l != 0 { 1 } else { 4 };
-            tempel(
-                m,
-                &tumpul(&[[-0.6, 1.04], [0.6, 1.04], [0.54, 1.62], [-0.54, 1.62]], 0.08, k),
-                B.depan(),
-                TEMBUS,
-                Tempel { karet: 0.013, l, ..Default::default() },
-            );
-            tempel(
-                m,
-                &tumpul(&[[-0.55, 1.04], [0.55, 1.04], [0.5, 1.6], [-0.5, 1.6]], 0.08, k),
-                B.belakang(),
-                TEMBUS,
-                Tempel { karet: 0.013, way: -1.0, l, ..Default::default() },
-            );
-            for s in [-1.0, 1.0] {
-                for P in [
-                    [[-1.18, 1.04], [-0.56, 1.04], [-0.56, 1.58], [-0.86, 1.58]],
-                    [[-0.44, 1.04], [0.42, 1.04], [0.42, 1.58], [-0.44, 1.58]],
-                    [[0.54, 1.04], [1.52, 1.04], [1.46, 1.58], [0.54, 1.58]],
-                ] {
-                    tempel(m, &tumpul(&P, 0.06, k), B.sisi(s), TEMBUS, Tempel { karet: 0.011, way: s, l, ..Default::default() });
-                }
-                if !(l != 0) {
-                    tempel(
-                        m,
-                        &tumpul(&[[-1.24, 1.0], [-0.62, 0.62], [-0.62, 0.36], [-0.5, 0.36], [-0.5, 1.63], [-0.9, 1.63]], 0.04, 4),
-                        B.sisi(s),
-                        dasar,
-                        Tempel { karet: 0.003, way: s, isi: false, ..Default::default() },
-                    );
-                    tempel(
-                        m,
-                        &tumpul(&persegi(-0.47, 0.36, 0.48, 1.63), 0.05, 4),
-                        B.sisi(s),
-                        dasar,
-                        Tempel { karet: 0.003, way: s, isi: false, ..Default::default() },
-                    );
-                    balok(m, s * 0.782, -0.6, 0.86, 0.025, 0.11, 0.03, KROM, 0.006);
-                    balok(m, s * 0.782, -0.38, 0.86, 0.025, 0.11, 0.03, KROM, 0.006);
-                    pipa(m, [[s * 0.77, 0.55, 0.92], [s * 0.77, 1.5, 0.92]], 0.006, BESI, 5);
-                    spion(m, s, 0.74, -1.28, 1.18, 1);
-                }
-                lampudepan(m, s * 0.54, y0 + 0.055, 0.72, 0.2, 0.15, l);
-                balok(m, s * 0.7, y0 + 0.13, 0.645, 0.08, 0.1, 0.14, SEIN, 0.02);
-                lampubelakang(m, s * 0.63, y1 - 0.05, 0.62, 0.13, 0.34);
-                for y in [-1.0, 1.05] {
-                    roda4(m, s * 0.67, y, 0.285, 0.285, 0.16, s, "pelek", l);
-                }
+
+fn bak_pikap(m: &Mesh, l: usize, warna: Warna, A: f64, Z: f64, zf: f64, H: f64) {
+    let gelapan = tone(warna, 0.82);
+    // the bed: floor, ribbed sides, the gate at the back, the rail behind the cab
+    balok(m, 0.0, (A + Z) / 2.0, zf - 0.07, 1.68, Z - A, 0.07, gelapan, 0.008);
+    for s in [-1.0, 1.0] {
+        balok(m, s * 0.83, (A + Z) / 2.0, zf - 0.02, 0.035, Z - A, H, warna, 0.006);
+        balok(m, s * 0.835, (A + Z) / 2.0, zf + H - 0.05, 0.06, Z - A, 0.05, warna, 0.012);
+        if l == 0 {
+            for i in 0..9 {
+                balok(m, s * 0.852, mix(A + 0.16, Z - 0.16, (i as f64) / 8.0), zf + 0.03, 0.014, 0.05, H - 0.1, gelapan, 0.005);
             }
-            balok(m, 0.0, y0 + 0.02, 0.32, 1.5, 0.12, 0.16, BESI, 0.03);
-            balok(m, 0.0, y1 - 0.01, 0.32, 1.5, 0.1, 0.15, BESI, 0.03);
-            poster(m, "plat2", 0.0, y0 - 0.045, 0.35, 0.4, 0.11, 0.0);
-            belakang(m, "plat2", 0.0, y1 + 0.045, 0.62, 0.4, 0.11, 0.0);
-            if l < 2 {
-                for i in 0..4 {
-                    balok(m, 0.0, y0 + 0.045, 0.655 + (i as f64) * 0.035, 0.82, 0.02, 0.012, KROM, 0.0);
-                }
-                // name of the line over the windscreen, rack and load on the roof
-                tempel(
+            for i in 0..6 {
+                pipa(
                     m,
-                    &tumpul(&[[-0.42, 1.63], [0.42, 1.63], [0.4, 1.72], [-0.4, 1.72]], 0.02, 2),
-                    B.depan(),
-                    pita,
-                    Tempel { karet: 0.0, l: 1, e: 0.006, ..Default::default() },
-                );
-                for s in [-1.0, 1.0] {
-                    pipa(m, [[s * 0.52, -0.75, 1.94], [s * 0.52, 1.45, 1.94]], 0.014, KROM, 6);
-                }
-                for i in 0..6 {
-                    pipa(m, [[-0.52, -0.7 + (i as f64) * 0.42, 1.94], [0.52, -0.7 + (i as f64) * 0.42, 1.94]], 0.011, KROM, 6);
-                }
-                for s in [-1.0, 1.0] {
-                    for y in [-0.7, 0.3, 1.35] {
-                        pipa(m, [[s * 0.52, y, 1.8], [s * 0.52, y, 1.94]], 0.012, KROM, 5);
-                    }
-                }
-            }
-            // sacks, a basket and green bananas up there
-            for [x, y, w] in [[-0.18, -0.25, 0.36], [0.2, 0.32, 0.34]] {
-                kain(
-                    m,
-                    "karung",
-                    |a, b| {
-                        let t = a * TAU;
-                        let q = max(0.0, 1.0 - pow(2.0 * b - 1.0, 6.0)).sqrt();
-                        [x + (b - 0.5) * 2.0 * w, y + 0.23 * cos(t) * (0.6 + 0.4 * q), 2.09 + 0.14 * sin(t) * q]
-                    },
-                    if l != 0 { 8 } else { 16 },
-                    if l != 0 { 3 } else { 8 },
-                    [2.0, 1.0],
-                    0.3,
-                    false,
+                    [
+                        [s * 0.87, mix(A + 0.2, Z - 0.2, (i as f64) / 5.0) - 0.04, zf - 0.03],
+                        [s * 0.89, mix(A + 0.2, Z - 0.2, (i as f64) / 5.0), zf - 0.05],
+                        [s * 0.87, mix(A + 0.2, Z - 0.2, (i as f64) / 5.0) + 0.04, zf - 0.03],
+                    ],
+                    0.006,
+                    BESI,
+                    5,
                 );
             }
-            if !(l != 0) {
-                bubut(m, -0.12, 0.98, 1.95, [[0.2, 0.0], [0.29, 0.26], [0.3, 0.28], [0.27, 0.26], [0.2, 0.05]], 16, BAMBU, 1.0, 1.0);
-                for i in 0..9 {
-                    bola(
-                        m,
-                        -0.12 + 0.16 * cos((i as f64) * 2.4),
-                        0.98 + 0.16 * sin((i as f64) * 2.4),
-                        2.2,
-                        0.075,
-                        if i % 3 != 0 { daun(0.1, 0.3, 0.04) } else { daun(0.55, 0.06, 0.03) },
-                        9,
-                        1.0,
-                    );
-                }
-            }
-        },
-        None,
-    )
+        }
+    }
+    balok(m, 0.0, Z, zf - 0.02, 1.66, 0.035, H, warna, 0.006);
+    balok(m, 0.0, Z + 0.005, zf + H - 0.05, 1.7, 0.055, 0.05, warna, 0.012);
+    if l < 2 {
+        for i in 0..5 {
+            balok(m, -0.6 + (i as f64) * 0.3, Z + 0.022, zf + 0.03, 0.05, 0.014, H - 0.1, gelapan, 0.005);
+        }
+        for s in [-1.0, 1.0] {
+            pipa(m, [[s * 0.76, A + 0.05, zf], [s * 0.76, A + 0.05, zf + 0.95]], 0.02, BESI, 7);
+        }
+        for z in [0.6, 0.94] {
+            pipa(m, [[-0.76, A + 0.05, zf + z], [0.76, A + 0.05, zf + z]], 0.018, BESI, 7);
+        }
+    }
+    balok(m, 0.0, A, zf - 0.02, 1.66, 0.035, H, warna, 0.006);
 }
 /// the workhorse with a flat bed. muat: "degan" green coconuts, "pisang", "" empty
 pub fn pikap(l: usize, paint: Warna, muat: &str) -> Mesh {
@@ -1098,7 +998,6 @@ pub fn pikap(l: usize, paint: Warna, muat: &str) -> Mesh {
             };
             let B = badan(m, &S, warna, l);
             let k = if l != 0 { 1 } else { 4 };
-            let gelapan = tone(warna, 0.82);
             tempel(
                 m,
                 &tumpul(&[[-0.65, 1.1], [0.65, 1.1], [0.59, 1.69], [-0.59, 1.69]], 0.08, k),
@@ -1170,44 +1069,7 @@ pub fn pikap(l: usize, paint: Warna, muat: &str) -> Mesh {
             balok(m, 0.0, y0 + 0.02, 0.38, 1.62, 0.13, 0.17, WARNA.putih, 0.03);
             poster(m, "plat", 0.0, y0 - 0.05, 0.42, 0.4, 0.11, 0.0);
             pipa(m, [[-0.62, 1.12, 0.31], [0.62, 1.12, 0.31]], 0.05, BESI, if l != 0 { 5 } else { 9 });
-            // the bed: floor, ribbed sides, the gate at the back, the rail behind the cab
-            balok(m, 0.0, (A + Z) / 2.0, zf - 0.07, 1.68, Z - A, 0.07, gelapan, 0.008);
-            for s in [-1.0, 1.0] {
-                balok(m, s * 0.83, (A + Z) / 2.0, zf - 0.02, 0.035, Z - A, H, warna, 0.006);
-                balok(m, s * 0.835, (A + Z) / 2.0, zf + H - 0.05, 0.06, Z - A, 0.05, warna, 0.012);
-                if !(l != 0) {
-                    for i in 0..9 {
-                        balok(m, s * 0.852, mix(A + 0.16, Z - 0.16, (i as f64) / 8.0), zf + 0.03, 0.014, 0.05, H - 0.1, gelapan, 0.005);
-                    }
-                    for i in 0..6 {
-                        pipa(
-                            m,
-                            [
-                                [s * 0.87, mix(A + 0.2, Z - 0.2, (i as f64) / 5.0) - 0.04, zf - 0.03],
-                                [s * 0.89, mix(A + 0.2, Z - 0.2, (i as f64) / 5.0), zf - 0.05],
-                                [s * 0.87, mix(A + 0.2, Z - 0.2, (i as f64) / 5.0) + 0.04, zf - 0.03],
-                            ],
-                            0.006,
-                            BESI,
-                            5,
-                        );
-                    }
-                }
-            }
-            balok(m, 0.0, Z, zf - 0.02, 1.66, 0.035, H, warna, 0.006);
-            balok(m, 0.0, Z + 0.005, zf + H - 0.05, 1.7, 0.055, 0.05, warna, 0.012);
-            if l < 2 {
-                for i in 0..5 {
-                    balok(m, -0.6 + (i as f64) * 0.3, Z + 0.022, zf + 0.03, 0.05, 0.014, H - 0.1, gelapan, 0.005);
-                }
-                for s in [-1.0, 1.0] {
-                    pipa(m, [[s * 0.76, A + 0.05, zf], [s * 0.76, A + 0.05, zf + 0.95]], 0.02, BESI, 7);
-                }
-                for z in [0.6, 0.94] {
-                    pipa(m, [[-0.76, A + 0.05, zf + z], [0.76, A + 0.05, zf + z]], 0.018, BESI, 7);
-                }
-            }
-            balok(m, 0.0, A, zf - 0.02, 1.66, 0.035, H, warna, 0.006);
+            bak_pikap(m, l, warna, A, Z, zf, H);
             for s in [-1.0, 1.0] {
                 lampubelakang(m, s * 0.66, Z - 0.06, 0.5, 0.28, 0.12);
             }

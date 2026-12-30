@@ -255,6 +255,34 @@ fn the_roadside_has_valid_near_and_far_meshes_clear_shoulders_and_boats_in_water
     }
 }
 
+#[test]
+fn coastal_traffic_matches_its_axles_and_bumpers_at_every_distance() {
+    for name in ["kapsul", "pikapIkan"] {
+        let car = ARMADA.iter().find(|a| a.nama == name).unwrap();
+        let model = daftar().into_iter().find(|m| m.nama == name).unwrap();
+        let [front, rear, radius, track, rubber] = car.roda;
+        for lod in 0..=model.sifat.lod.len() {
+            let mesh = crate::build::bentuk::tanpa_gelap(|| (model.f)(lod));
+            let v = mesh.v.borrow();
+            let mut wheels = [false; 4];
+            let mut ends = [0.0; 2];
+            for p in v.chunks_exact(10) {
+                // The mesh faces -y, the traffic rig faces +y. Only rolling parts have 100 added to the material.
+                let [x, y, z] = [p[0], -p[1], p[2]];
+                let axle = (y < 0.0) as usize;
+                ends[axle] = max(ends[axle], y.abs());
+                if p[8] == 100.0 + ID.ban {
+                    let r = hypot(&[y - [front, rear][axle], z - radius]);
+                    assert!(r <= radius + 0.001 && (x.abs() - track).abs() <= rubber + 0.004, "{name} lod {lod}");
+                    wheels[2 * axle + (x > 0.0) as usize] |= (r - radius).abs() < 0.001;
+                }
+            }
+            assert!(wheels.iter().all(|&present| present), "{name} lod {lod}");
+            assert!(ends.iter().all(|&end| (end - car.half[1]).abs() < 0.05), "{name} lod {lod}: {ends:?}");
+        }
+    }
+}
+
 /// How much of each version of a thing shows from a distance.
 fn tampak(j: &Jarak, d: f64, dice: f64, m: &Mutu) -> [f64; 4] {
     let mut o = [0.0; 4];

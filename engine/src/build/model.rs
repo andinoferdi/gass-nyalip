@@ -58,8 +58,8 @@ pub fn daftar() -> Vec<Model> {
     put("truk0", Box::new(|l| truk(l, 0)), k(&[1.25, 2.4]), 2);
     put("truk1", Box::new(|l| truk(l, 1)), k(&[1.25, 2.4]), 2);
     put("dump", Box::new(dumptruk), k(&[1.25, 2.4]), 2);
-    put("angkot", Box::new(|l| angkot(l, 0)), k(&[0.95, 1.9]), 2);
-    put("angkotB", Box::new(|l| angkot(l, 1)), k(&[0.95, 1.9]), 2);
+    put("kapsul", Box::new(kapsul), k(&[0.95, 1.75]), 2);
+    put("pikapIkan", Box::new(pikap_ikan), k(&[0.95, 1.85]), 2);
     put("pikapA", Box::new(|l| pikap(l, cat(0.62, 0.62, 0.6), "degan")), k(&[0.95, 1.7]), 2);
     put("pikapB", Box::new(|l| pikap(l, cat(0.03, 0.05, 0.09), "pisang")), k(&[0.95, 1.7]), 2);
     for v in 0..6 {
