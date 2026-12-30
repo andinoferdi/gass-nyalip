@@ -240,6 +240,7 @@ pub struct Main {
     seen_at: f64,
     /// Which way the picture looks on the map, in degrees.
     look: f64,
+    rear: bool,
     /// Supri was beaten, so another ride comes.
     next: bool,
     told: (String, f64),
@@ -672,7 +673,7 @@ impl Main {
     // ---------- a ride begins and ends
     /// What a new ride clears away.
     fn fresh(&mut self) {
-        self.snd.stop_voice();
+        self.snd.stop_driver_sounds();
         self.ended = 0.0;
         self.seen_at = self.g.s;
         self.word = None;
@@ -1164,7 +1165,7 @@ impl Main {
         } else {
             &mut m.g
         };
-        let v = picture.view();
+        let v = picture.view_facing(m.rear);
         m.look = arah(v.c.f[0], v.c.f[1]);
         m.papan.gerak(picture);
         let ridden = kini() - begun;
@@ -1804,6 +1805,7 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
         bends: run().bends.iter().map(|b| (*b, true)).collect(),
         seen_at: 0.0,
         look: 0.0,
+        rear: false,
         next: false,
         told: (String::new(), -1e9),
         word: None,
@@ -2341,6 +2343,7 @@ fn hook(me: &M) {
         },
     );
     with("mine", |m| m.mine.into(), |m, v| m.mine = v.is_truthy());
+    with("rear", |m| m.rear.into(), |m, v| m.rear = v.is_truthy() && m.live && !m.paused);
     web::set(&o, "stats", web::get(&global("GAME"), "stats"));
     let me2 = me.clone();
     web::set(

@@ -525,7 +525,7 @@ test("a page that is reloaded during a race gets its seat and the whole race bac
   assert.equal(savedRace(), undefined, "a seat is only given back once");
 });
 
-test("only live drivers can broadcast a preset reaction, once per speaking turn", async (t) => {
+test("only live drivers can broadcast a preset reaction and the horn has an independent cooldown", async (t) => {
   const connect = await setup(t);
   const host = await connect();
   const { code } = await host.next("room");
@@ -539,24 +539,35 @@ test("only live drivers can broadcast a preset reaction, once per speaking turn"
     if (msg.type === "reaction") heard[i].push(msg);
   }));
   const say = (player, id) => player.ws.send(JSON.stringify({ type: "reaction", slot: 0, id, url: "ignored" }));
-  say(guest, "rem");
+  say(guest, "minggir");
+  say(guest, "klakson");
   for (const player of players) player.send("ready");
   while (!(await host.next("room")).players.every((p) => p.ready)) { /* wait for the full grid */ }
   host.send("start");
   await host.next("grid");
   for (const player of players) player.send("loaded");
   await blue.next("count");
-  say(blue, "bakso");
+  say(blue, "ngakak");
+  say(blue, "klakson");
   while ((await blue.next("count")).n !== 0) { /* countdown */ }
-  say(blue, "unknown");
-  say(blue, ["rem"]);
-  say(blue, "rem");
-  say(blue, "bakso");
+  say(blue, "bakso"); // removed preset
+  say(blue, ["minggir"]);
+  say(blue, "gak-respect");
+  say(blue, "nyocot");
   await host.next("reaction");
-  say(host, "bakso");
+  say(host, "pujian");
+  say(host, "klakson"); // independent of the speaking turn
+  say(host, "klakson");
+  say(host, "takutnye");
   // A pong marks the end of all previous messages on that connection.
   host.ws.send(JSON.stringify({ type: "ping", sent: 1 }));
   await host.next("pong");
-  await Promise.all([blue.next("reaction"), guest.next("reaction")]);
-  for (const messages of heard) assert.deepEqual(messages, [{ type: "reaction", slot: 2, id: "rem" }]);
+  for (const player of [guest, blue]) {
+    await player.next("reaction");
+    await player.next("reaction");
+  }
+  for (const messages of heard) assert.deepEqual(messages, [
+    { type: "reaction", slot: 2, id: "gak-respect" },
+    { type: "reaction", slot: 0, id: "klakson" },
+  ]);
 });

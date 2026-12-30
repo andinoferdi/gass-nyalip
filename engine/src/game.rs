@@ -2056,6 +2056,11 @@ impl Ride {
         [soft(atan(hi) - b) - soft(-atan(lo) - b), soft(-atan(low) - atan(FOOT * t * 0.5625))]
     }
     pub fn view(&mut self) -> View {
+        self.view_facing(false)
+    }
+    /// Keep the chase rig tracking normally while the driver looks back.
+    /// Only the rendered camera and the range of visible rivals change.
+    pub fn view_facing(&mut self, rear: bool) -> View {
         let r = self.root();
         let t = self.time;
         let path = self.path.clone();
@@ -2180,10 +2185,29 @@ impl Ride {
             loose = self.rocks.view(p);
             loose.extend(self.cones.view());
         }
+        let rear = rear && !down;
+        let camera = if rear {
+            // Just above the rear edge of the roof. Follow the car's yaw and
+            // the road grade, aiming slightly down to see a close pursuer.
+            let c = add(sub(r.p, mul(r.f, self.half[1] - 0.35)), mul(r.up, self.ukuran.atap + 0.2));
+            let f = nrm(sub(mul(r.f, -1.0), mul(r.up, 0.14)));
+            let right = nrm(cross(f, UPWARD));
+            Kamera { c, r: right, u: cross(right, f), f, fov: 94.0 }
+        } else {
+            Kamera { c: at, r: right, u: up, f, fov: zoom }
+        };
+        let visible = |i| {
+            self.rival(i)
+                .filter(|r| {
+                    let distance = if rear { self.s - r.s } else { r.s - self.s };
+                    distance > -32.0 && distance < SIGHT
+                })
+                .map(Ride::lawan)
+        };
         View {
             t,
             r,
-            c: Kamera { c: at, r: right, u: up, f, fov: zoom },
+            c: camera,
             life: fall.map_or_else(|| self.life(), |f| f.life),
             lean: fall.map_or_else(|| self.feel.lean(), |f| f.lean),
             depth: self.slide_w,
@@ -2192,8 +2216,8 @@ impl Ride {
             rush: e * GRASP[hand()] * sst(12.0, 27.0, self.v),
             cars: self.traffic.view(p, self.s),
             // he is worked out only where he can be seen or throws a shadow into the picture
-            mate: self.rival(0).filter(|r| r.s - self.s > -32.0 && r.s - self.s < SIGHT).map(Ride::lawan),
-            third: self.rival(1).filter(|r| r.s - self.s > -32.0 && r.s - self.s < SIGHT).map(Ride::lawan),
+            mate: visible(0),
+            third: visible(1),
             loose,
         }
     }

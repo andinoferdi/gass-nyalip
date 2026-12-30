@@ -38,7 +38,7 @@ Renderer WebGPU, shader, jalan, kamera, angka di layar, dan cara tubuh jatuh dia
 | --- | --- | --- |
 | Tekstur tanah, batu, jalan, kulit kayu | Poly Haven | CC0 1.0 |
 | Suara kendaraan dan lingkungan | Freesound | CC0 1.0 |
-| Celetukan pengemudi | ElevenLabs | [Ketentuan ElevenLabs](https://elevenlabs.io/terms-of-use) |
+| Tujuh suara Canda dan klakson pemain | Berkas audio yang diunggah untuk proyek ini | Belum diketahui |
 | Badan, rambut, dan pakaian pengemudi | MakeHuman | CC0 1.0 |
 | Plus Jakarta Sans | The Plus Jakarta Sans Project Authors | SIL OFL 1.1 |
 | 15 gambar daun, langit, dan ombak | Terbawa dari Low Sun | Belum diketahui, tidak ada izin yang diberikan |

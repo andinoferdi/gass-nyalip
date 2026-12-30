@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { reactions } from "../src/engine/reactions.mjs";
+import { horn, reactions } from "../src/engine/reactions.mjs";
 import { initSync, kerja } from "../src/engine/pkg/mesin.js";
 
 const root = new URL("../", import.meta.url);
@@ -63,12 +63,15 @@ test("the only model files are those of our own cars and drivers, and every asse
   }
 });
 
-test("each soundboard button has a unique local clip and a caption", () => {
-  const files = readdirSync(new URL("public/drive/", root)).filter((file) => file.startsWith("celetuk_"));
-  assert.deepEqual(reactions.map(({ id }) => `celetuk_${id}.mp3`).sort(), files.sort());
-  assert.ok(reactions.length > 0 && reactions.length <= 9);
-  for (const item of reactions) {
+test("seven soundboard choices and a separate horn match their local recordings", () => {
+  const { assets } = JSON.parse(readFileSync(new URL("public/drive/credits.json", root), "utf8"));
+  const files = assets.filter((a) => a.use === "driver reaction").map((a) => a.file);
+  assert.deepEqual(reactions.map(({ id }) => id), ["minggir", "ngakak", "gak-respect", "nyocot", "pujian", "takutnye", "hihuu"]);
+  assert.deepEqual(reactions.map(({ id }) => `${id}.mp3`).sort(), files.sort());
+  assert.equal(horn.id, "klakson");
+  assert.deepEqual(assets.filter((a) => a.use === "player horn").map((a) => a.file), [`${horn.id}.mp3`]);
+  for (const item of [...reactions, horn]) {
     assert.ok(item.label && item.text && item.ms > 0);
-    assert.match(item.id, /^[a-z]+$/);
+    assert.equal(item.label.toLowerCase().replaceAll(" ", "-"), item.id);
   }
 });

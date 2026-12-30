@@ -12,12 +12,14 @@
   right: var(--kanan);
   top: calc(var(--atas) + 44px);
   display: grid;
-  justify-items: end;
+  grid-template-columns: repeat(3, auto);
   gap: 2px;
 }
 .board button {
   pointer-events: auto;
-  touch-action: manipulation;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -31,7 +33,7 @@
   text-shadow: inherit;
   cursor: pointer;
 }
-.board button:enabled:is(:focus-visible, :active) {
+.board button:enabled:is(:focus-visible, :active, [aria-pressed="true"]) {
   background: var(--merah);
   text-shadow: none;
 }
@@ -57,7 +59,8 @@
   width: 19px;
   height: 19px;
   stroke: currentColor;
-  stroke-width: 2.5;
+  stroke-width: 2;
+  stroke-linejoin: round;
   stroke-linecap: round;
   filter: drop-shadow(0 1px 2px #000);
 }
@@ -74,12 +77,16 @@
 @keyframes wait { to { transform: scaleX(0); } }
 .choices {
   display: grid;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  width: max-content;
   gap: 1px;
 }
 .choices button {
   background: rgb(13 17 19 / 68%);
   justify-content: flex-start;
-  min-width: 96px;
+  min-width: 122px;
 }
 
 /* The icon takes the speaker's colour. Show the words only when muted,
@@ -102,8 +109,9 @@
   .board { top: auto; bottom: calc(var(--bawah) + min(19vw, 84px) + 15px); }
   .board button { min-height: 44px; }
   .board kbd { display: none; }
-  .choices { grid-row: 1; }
-  .choices button { min-width: 72px; justify-content: center; }
+  .trigger svg { width: 22px; height: 22px; }
+  .choices { top: auto; bottom: calc(100% + 4px); }
+  .choices button { min-width: 96px; justify-content: center; }
   /* Keep even the muted transcript below the steering and brake symbols. */
   .caption {
     bottom: max(4px, env(safe-area-inset-bottom));
@@ -112,18 +120,26 @@
   }
   .caption span { display: inline; margin-right: 8px; }
 }
-/* Keep the close button under the same thumb, including on short phones. */
-@media (pointer: coarse) and (max-height: 560px) {
-  .choices {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    grid-template-columns: 1fr 1fr;
-  }
-  .trigger { z-index: 1; }
+/* Grow away from the pedals without shifting the three thumb targets.
+   The seventh recording fills the remaining space in the last row. */
+@media (pointer: coarse) and (max-height: 655px), (pointer: fine) and (max-height: 445px) {
+  .choices { grid-template-columns: repeat(2, 1fr); }
+  .choices button:last-child { grid-column: 1 / -1; justify-content: center; }
 }
-@media (pointer: fine) and (max-height: 380px) {
-  .board { top: var(--atas); right: calc(var(--kanan) + 72px); }
+@media (pointer: coarse) and (max-height: 655px) {
+  .choices button { min-width: 90px; padding: 4px; }
+}
+@media (pointer: coarse) and (max-height: 460px) {
+  .board { bottom: calc(var(--bawah) + 77px); }
+}
+@media (pointer: coarse) and (max-height: 410px) {
+  .choices { grid-template-columns: repeat(3, auto); }
+  .choices button { min-width: 68px; font-size: 0.75rem; padding-inline: 6px; }
+}
+@media (pointer: coarse) and (max-height: 356px) {
+  .choices { grid-template-columns: repeat(4, auto); }
+  .choices button { min-width: 56px; }
+  .choices button:last-child { grid-column: span 2; }
 }
 @media (prefers-reduced-motion: reduce) {
   .trigger i { animation: none; }

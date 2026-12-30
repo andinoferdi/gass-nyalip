@@ -965,6 +965,12 @@ impl Perender {
             cur.cars.clear();
         }
         self.eyed(g, &mut cur);
+        // Never blend opposite views in temporal AA or motion blur. Keep
+        // existing particles in the world when glancing back and returning.
+        if self.prev.as_ref().is_some_and(|p| dot(p.c.f, cur.c.f) < 0.0) {
+            self.prev = None;
+            self.fr = 0;
+        }
         let t0 = kini();
         let first = self.prev.is_none();
         if first {

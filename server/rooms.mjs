@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { WebSocket, WebSocketServer } from "ws";
-import { reactions } from "../src/engine/reactions.mjs";
+import { horn, reactions } from "../src/engine/reactions.mjs";
 import { initSync, RoomRace } from "../src/engine/pkg/mesin.js";
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -181,10 +181,16 @@ class Room {
 
   // Ephemeral, never part of a physics frame or a replay on reconnect.
   react(ws, id) {
-    if (this.phase !== "race" || this.players.get(ws.slot) !== ws || performance.now() < this.nextReaction) return;
-    const reaction = reactions.find((item) => item.id === id);
-    if (!reaction) return;
-    this.nextReaction = performance.now() + reaction.ms;
+    if (this.phase !== "race" || this.players.get(ws.slot) !== ws) return;
+    const now = performance.now();
+    if (id === horn.id) {
+      if (now < this.nextHorn) return;
+      this.nextHorn = now + horn.ms;
+    } else {
+      const reaction = reactions.find((item) => item.id === id);
+      if (!reaction || now < this.nextReaction) return;
+      this.nextReaction = now + reaction.ms;
+    }
     this.broadcast({ type: "reaction", slot: ws.slot, id });
   }
 
@@ -236,6 +242,7 @@ class Room {
 
   prepare(seed) {
     this.nextReaction = 0;
+    this.nextHorn = 0;
     this.grid = { type: "grid", seats: this.frame[0], seed };
     this.board = null;
     this.phase = "grid";

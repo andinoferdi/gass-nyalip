@@ -1,9 +1,14 @@
-// Only IDs travel over the socket. All cars use the same local recordings.
-// Each speaking turn includes the clip plus a short pause before the next.
+// IDs are the local MP3 filenames without extensions. Allow a short pause
+// after each full recording before the room accepts the next one.
 export const reactions = [
-  { id: "bakso", label: "Bakso", text: "Sing kalah traktir bakso, yo!", ms: 4350 },
-  { id: "rem", label: "Lali rem", text: "Walah! Aku lali ngerem, Rek!", ms: 4100 },
-  { id: "numpang", label: "Pak RT", text: "Nuwun sewu, Pak RT!", ms: 3850 },
-  { id: "ngeri", label: "Ngeri", text: "Weladalahh, ngeri ngunu!", ms: 5150 },
-  { id: "ngakak", label: "Ngakak", text: "Hahahahaha!", ms: 4250 },
+  { id: "minggir", label: "Minggir", text: "Minggir!", ms: 7800 },
+  { id: "ngakak", label: "Ngakak", text: "[Ngakak]", ms: 3850 },
+  { id: "gak-respect", label: "Gak Respect", text: "Gak respect!", ms: 4750 },
+  { id: "nyocot", label: "Nyocot", text: "[Nyocot]", ms: 12050 },
+  { id: "pujian", label: "Pujian", text: "[Pujian]", ms: 9100 },
+  { id: "takutnye", label: "Takutnye", text: "Takutnye!", ms: 2250 },
+  { id: "hihuu", label: "Hihuu", text: "Hihuu!", ms: 1000 },
 ];
+
+// The horn has its own control and cooldown, independent of speaking turns.
+export const horn = { id: "klakson", label: "Klakson", text: "[Klakson]", ms: 1650 };
