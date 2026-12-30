@@ -15,6 +15,10 @@ const TOMBOL = [
   ["Panah atas", "gas"],
   ["Panah bawah", "rem, lalu mundur"],
   ["Spasi", "rem tangan"],
+  ["B", "tahan untuk melihat ke belakang"],
+  ["K", "bunyikan klakson"],
+  ["V, lalu 1–7", "pilih suara di menu Canda"],
+  ["M", "matikan atau nyalakan suara"],
   ["C", "rekam klip"],
   ["H", "sembunyikan angka"],
   ["R", "ulang"],
@@ -80,7 +84,13 @@ export default function Tentang() {
         </dl>
         <p>
           Di HP, jempol kiri untuk belok dan jempol kanan untuk rem. Gasnya jalan
-          sendiri. Game ini butuh browser yang mendukung WebGPU atau WebGL 2.
+          sendiri. Tahan ikon spion untuk melihat ke belakang, lalu lepas untuk
+          kembali melihat jalan di depan. Ketuk ikon klakson untuk membunyikannya
+          atau ikon gelombang suara untuk membuka Canda. Pemain lain di ruang
+          balap yang sama bisa mendengar keduanya.
+        </p>
+        <p>
+          Game ini butuh browser yang mendukung WebGPU atau WebGL 2.
         </p>
 
         <h2>Nyalipnya di sini saja</h2>
@@ -110,8 +120,8 @@ export default function Tentang() {
           <a href="https://polyhaven.com">Poly Haven</a>, rekaman suara dari{" "}
           <a href="https://freesound.org">Freesound</a>, badan pengemudi dari{" "}
           <a href="https://static.makehumancommunity.org">MakeHuman</a>, semuanya
-          CC0. Suara pengemudi dibuat dengan{" "}
-          <a href="https://elevenlabs.io/">ElevenLabs</a>. Rinciannya ada di{" "}
+          CC0. Tujuh suara Canda dan klakson pemain berasal dari berkas terpisah
+          yang lisensinya belum tercatat. Rinciannya ada di{" "}
           <a href="/drive/credits.json">daftar sumber</a> dan{" "}
           <a href="https://github.com/andinoferdi/gass-nyalip/blob/main/LICENSE.md">
             berkas lisensi

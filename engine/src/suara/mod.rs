@@ -363,6 +363,7 @@ struct Isi {
     /// When a stone was last heard.
     stone_at: f64,
     voice: Option<Sekali>,
+    player_horn: Option<Sekali>,
 }
 #[derive(Clone)]
 pub struct Sound(Rc<RefCell<Isi>>);
@@ -440,7 +441,7 @@ impl Sound {
         self.hush();
     }
     fn hush(&self) {
-        self.stop_voice();
+        self.stop_driver_sounds();
         let mut q = self.0.borrow_mut();
         q.nap += 1;
         let Some((a, _)) = &q.a else { return };
@@ -462,7 +463,7 @@ impl Sound {
     }
     /// Return the new mute state so the HUD can caption driver reactions.
     pub fn mute(&self) -> bool {
-        self.stop_voice();
+        self.stop_driver_sounds();
         let mut q = self.0.borrow_mut();
         q.off = !q.off;
         q.level(0.08);
@@ -474,17 +475,30 @@ impl Sound {
         if q.off || q.still() {
             return;
         }
-        let key = format!("celetuk_{line}");
+        // Balance the clips against three cars through the game mixer.
+        // The stereo recordings vary by almost 12 LU. Keep the horn a bit below speech.
+        let gain = match line {
+            "minggir" => 0.85,
+            "ngakak" => 0.65,
+            "gak-respect" => 1.5,
+            "nyocot" => 3.8,
+            "pujian" => 3.0,
+            "takutnye" => 1.15,
+            "hihuu" => 2.2,
+            "klakson" => 1.25,
+            _ => return,
+        };
         let Some((a, rec, o)) = q.stage() else { return };
-        // Boost Canda by about 20 dB relative to the original 0.85 gain, before the master limiter.
-        let Some(voice) = sekali(a, rec, &key, &o.sum, 8.48, 1.0, 0.0, 0.0) else { return };
-        if let Some(previous) = q.voice.replace(voice) {
+        let Some(sound) = sekali(a, rec, line, &o.sum, gain, 1.0, 0.0, 0.0) else { return };
+        let channel = if line == "klakson" { &mut q.player_horn } else { &mut q.voice };
+        if let Some(previous) = channel.replace(sound) {
             let _ = previous.s.stop();
         }
     }
-    pub fn stop_voice(&self) {
-        if let Some(voice) = self.0.borrow_mut().voice.take() {
-            let _ = voice.s.stop();
+    pub fn stop_driver_sounds(&self) {
+        let mut q = self.0.borrow_mut();
+        for sound in [q.voice.take(), q.player_horn.take()].into_iter().flatten() {
+            let _ = sound.s.stop();
         }
     }
     /// Somebody who is passed closely sounds the horn, which drops as they go by. Never two within three seconds. side: -1 left, 1 right.

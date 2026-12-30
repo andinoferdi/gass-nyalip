@@ -28,6 +28,7 @@ export type Update = Room | Board | Reaction
   | { type: "count"; n: number };
 
 type Ride = {
+  rear: boolean;
   grid: (slot: number, mask: number, seed: number) => void;
   predictStart: (seats: number, rtt: number) => void;
   peerControls: (slot: number, data: Uint8Array) => void;
@@ -39,6 +40,12 @@ type Ride = {
 };
 
 const engine = () => (window as Window & { RIDE?: Ride }).RIDE;
+
+// Camera changes are local and never enter the multiplayer input stream.
+export function lookBack(held: boolean) {
+  const ride = engine();
+  if (ride) ride.rear = held;
+}
 
 export function playReaction({ slot, id }: Reaction) {
   engine()?.say(slot, id);

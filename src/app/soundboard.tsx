@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from "react";
-import { playReaction, type Reaction } from "../engine/room";
-import { reactions } from "../engine/reactions.mjs";
+import { lookBack, playReaction, type Reaction } from "../engine/room";
+import { horn, reactions } from "../engine/reactions.mjs";
 import styles from "./soundboard.module.css";
 
 // The engine owns the start sheet and pause screen. A shortcut should never
@@ -36,15 +36,91 @@ export function Soundboard(props: Props) {
   return live && props.enabled ? <Controls {...props} /> : null;
 }
 
+function RearView() {
+  const button = useRef<HTMLButtonElement>(null);
+  const held = useRef(new Set<string | number>());
+  const [active, setActive] = useState(false);
+
+  // A second finger or key can still be holding the view when the first lifts.
+  function hold(input: string | number, down: boolean) {
+    if (down) held.current.add(input);
+    else if (!held.current.delete(input)) return;
+    const rear = held.current.size > 0;
+    lookBack(rear);
+    setActive(rear);
+  }
+
+  useEffect(() => {
+    const inputs = held.current;
+    const reset = () => {
+      if (!inputs.size) return;
+      inputs.clear();
+      lookBack(false);
+      setActive(false);
+    };
+    const down = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || !racing()) return;
+      if (e.code === "KeyH") reset();
+      if (document.body.classList.contains("polos")) return;
+      if (e.code !== "KeyB" && !(e.target === button.current && ["Space", "Enter"].includes(e.code))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) hold(e.code, true);
+    };
+    const up = (e: KeyboardEvent) => hold(e.code, false);
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
+      window.removeEventListener("blur", reset);
+      if (inputs.size) lookBack(false);
+      inputs.clear();
+    };
+  }, []);
+
+  return (
+    <button ref={button} type="button" className={styles.trigger} aria-label="Lihat ke belakang"
+      aria-keyshortcuts="B" aria-pressed={active} title="Tahan untuk melihat ke belakang (B)"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        hold(e.pointerId, true);
+      }}
+      onPointerUp={(e) => hold(e.pointerId, false)}
+      onPointerCancel={(e) => hold(e.pointerId, false)}
+      onLostPointerCapture={(e) => hold(e.pointerId, false)}
+      onContextMenu={(e) => e.preventDefault()}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2v4M5 6h14q2 0 2.5 2l1 7q.3 2-2 2.5Q12 16 3.5 17.5q-2.3-.5-2-2.5l1-7Q3 6 5 6Z" />
+        <path d="m8 13 2-2h4l2 2M12 18v4m-3-3 3 3 3-3" />
+      </svg>
+      <kbd>B</kbd>
+    </button>
+  );
+}
+
 function Controls({ ref, cars, slot, send }: Props) {
   const [open, setOpen] = useState(false);
   const [caption, setCaption] = useState<{ slot: number; text: string; ms: number } | null>(null);
+  const [honking, setHonking] = useState<number | null>(null);
   const timer = useRef(0);
+  const hornTimer = useRef(0);
   const board = useRef<HTMLDivElement>(null);
 
   function receive(msg: Reaction) {
+    if (!cars[msg.slot] || !racing()) return;
+    if (msg.id === horn.id) {
+      playReaction(msg);
+      setHonking(msg.slot);
+      window.clearTimeout(hornTimer.current);
+      hornTimer.current = window.setTimeout(() => setHonking(null), horn.ms);
+      return;
+    }
     const item = reactions.find((r) => r.id === msg.id);
-    if (!item || !cars[msg.slot] || !racing()) return;
+    if (!item) return;
     playReaction(msg);
     setOpen(false);
     setCaption({ slot: msg.slot, text: item.text, ms: item.ms });
@@ -54,14 +130,19 @@ function Controls({ ref, cars, slot, send }: Props) {
   useImperativeHandle(ref, () => ({ receive }));
 
   function choose(id: string) {
-    if (caption) return;
-    setOpen(false);
+    if (id === horn.id ? honking !== null : !!caption) return;
+    if (id !== horn.id) setOpen(false);
     if (slot < 0) receive({ type: "reaction", slot: 0, id });
     else send(id); // Wait for the room's echo, including on the sender.
   }
 
   const key = useEffectEvent((e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || !racing() || document.body.classList.contains("polos")) return;
+    if (e.code === "KeyK") {
+      e.preventDefault();
+      if (!e.repeat) choose(horn.id);
+      return;
+    }
     if (open && e.code === "KeyH") setOpen(false);
     const digit = open && e.code.startsWith("Digit") ? Number(e.code.slice(5)) : 0;
     const choice = reactions[digit - 1];
@@ -92,6 +173,7 @@ function Controls({ ref, cars, slot, send }: Props) {
     window.addEventListener("pointerdown", close);
     return () => {
       window.clearTimeout(timer.current);
+      window.clearTimeout(hornTimer.current);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("pointerdown", close);
     };
@@ -102,6 +184,17 @@ function Controls({ ref, cars, slot, send }: Props) {
       <div ref={board} className={styles.board} onBlur={(e) => {
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}>
+        <RearView />
+        <button type="button" className={styles.trigger} aria-label={horn.label} title="Klakson (K)"
+          aria-keyshortcuts="K" disabled={honking !== null}
+          style={honking !== null ? { color: cars[honking].color } : undefined}
+          onClick={() => choose(horn.id)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 10h5l7-5v14l-7-5H2zM5 14l2 6h3l-2-5M17 9q3 3 0 6m3-9q5 6 0 12" />
+          </svg>
+          <kbd>K</kbd>
+          {honking !== null && <i style={{ animationDuration: horn.ms + "ms" }} />}
+        </button>
         <button type="button" className={styles.trigger} aria-label="Canda" title="Canda (V)"
           aria-expanded={open} aria-controls="candaan" aria-keyshortcuts="V"
           style={caption ? { color: cars[caption.slot].color } : undefined}
@@ -123,6 +216,12 @@ function Controls({ ref, cars, slot, send }: Props) {
         </div>
       </div>
       <div className={styles.caption} role="status" aria-atomic="true">
+        {honking !== null && <div>
+          <span style={{ color: cars[honking].color }}>
+            {honking === Math.max(0, slot) ? "Kamu" : cars[honking].name}
+          </span>
+          {horn.text}
+        </div>}
         {caption && <>
           <span style={{ color: cars[caption.slot].color }}>
             {caption.slot === Math.max(0, slot) ? "Kamu" : cars[caption.slot].name}

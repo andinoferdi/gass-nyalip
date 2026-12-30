@@ -2,7 +2,31 @@ use crate::game::{
     Masukan, Ride,
     bersama::{Prediction, RoomRace},
 };
+use crate::math::{cross, dot, hypot, sub};
 use crate::world::run;
+
+#[test]
+fn looking_back_shows_both_pursuers_without_changing_the_race() {
+    for slot in 0..3 {
+        let mut g = Ride::grid(slot, 7, 123);
+        g.reset(1500.0, 32.0, 0.0, 0.12);
+        g.rivals[0].reset(1440.0, 32.0, -1.5, 0.0);
+        g.rivals[1].reset(1410.0, 32.0, 1.5, 0.0);
+        let board = g.standings();
+        let front = g.view();
+        assert!(front.mate.is_none() && front.third.is_none());
+        let rear = g.view_facing(true);
+        assert!(rear.mate.is_some() && rear.third.is_some());
+        let c = rear.c;
+        assert!(dot(c.f, rear.r.f) < -0.98 && dot(c.r, rear.r.r) < -0.98);
+        assert!(dot(sub(c.c, rear.r.p), rear.r.up) > g.ukuran.atap);
+        assert!(hypot(&sub(c.u, cross(c.r, c.f))) < 1e-8 && c.u[2] > 0.95);
+        let back = g.view();
+        assert_eq!(front.c.c, back.c.c);
+        assert_eq!(front.c.f, back.c.f);
+        assert_eq!(board, g.standings());
+    }
+}
 
 #[test]
 fn every_seat_sees_the_same_race_when_a_player_leaves() {

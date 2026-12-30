@@ -198,7 +198,9 @@ server after recompiling the engine.
 | Space                 | handbrake                                         |
 | R                     | start over                                        |
 | M                     | sound on or off                                   |
-| V                     | open or close **Canda**, then choose 1–5          |
+| V                     | open or close **Canda**, then choose 1–7          |
+| K                     | sound the horn                                    |
+| B (hold)              | look behind the car until released                |
 | P or Esc              | pause                                             |
 | C                     | film a clip                                       |
 | Q                     | switch between sharper graphics and smoother play |
@@ -207,16 +209,21 @@ server after recompiling the engine.
 | T                     | speed test                                        |
 
 Tap the waveform on the right or press **V** during a race to open **Canda**.
-Tap a line or press its number (1–5). The list closes on selection, on
+Tap a line or press its number (1–7). The list closes on selection, on
 Escape or after four seconds of inactivity. The number keys keep their
 usual function when the list is closed.
 
-All three cars share five lighthearted reactions voiced by Cak Otiv on
-ElevenLabs. Solo reactions play locally. In multiplayer, the room broadcasts
-a preset ID with the sender’s car and allows one clip at a time. The icon
-matches the speaker’s car colour, with a small bar showing the time left.
-**M** mutes the audio and shows captions at the lower left. Reactions use
-the game mixer, so they also play in recorded clips.
+All three cars share Minggir, Ngakak, Gak Respect, Nyocot, Pujian,
+Takutnye and Hihuu. Tap the horn or press **K** to honk even while a reaction plays.
+In multiplayer, the room broadcasts the preset ID and the sender’s car.
+The room allows one voice and one horn at a time. Each icon takes the
+sender’s colour, with a small bar showing the time left. **M** mutes the
+audio and shows short labels at the lower left. Both sounds use the game
+mixer and play in recorded clips.
+
+Hold the mirror button or **B** for a live view from the back of the roof.
+Release to return to the chase camera. The view is local to each driver
+and steering stays the same.
 
 Pause, restart, recording and the speed test are available in solo play only.
 
@@ -302,8 +309,8 @@ ASET_MAKEHUMAN=<folder of the assets> blender -b -P scripts/orang/kemas.py
 
 ### The sounds
 
-The driver reactions in `public/drive/celetuk_*.mp3` are prerecorded with
-ElevenLabs. Their sources are listed in `public/drive/credits.json`.
+The seven driver reactions and the horn in `public/drive/` are the original
+uploaded MP3s. Their names and sizes are listed in `public/drive/credits.json`.
 The game uses no speech service or microphone at runtime. The clip IDs,
 captions and cooldowns are in `src/engine/reactions.mjs`. Each ID maps to
 a one-shot recording in `engine/src/suara/rekaman.rs`.
@@ -357,14 +364,13 @@ again from the SVG files: `brand/logo/png`, `public/ikon`, `brand/sosial`,
 
 The engine is adapted from the game "Low Sun (Copy)": its WebGPU renderer,
 shaders, road, camera, on-screen numbers and the way a body falls in a crash.
-The driving, the cars, the sounds and all other shapes were made for this
+The driving, the cars and all other shapes were made for this
 project.
 
 [LICENSE.md](LICENSE.md) says what you may do with each part. Clips and
 screenshots are free to post; the code is not open source.
 
-**Two things are not settled yet. Check both before you reuse this code or its
-files:**
+**Check these licences before reusing the code or files**
 
 1. **The licence of the original game.** The copy this was made from contains no
    licence file, and no public page about the game that was read on 24 December
@@ -372,10 +378,12 @@ files:**
 2. **15 files without a recorded source.** These are the leaf pictures, the sky
    and the sea waves. They came with the original game, which does not say where
    they are from.
+3. **Driver reactions and player horn.** The eight uploaded recordings came
+   without information about their creators or licences.
 
 The three cars were modelled for this project. The bodies, hair and clothes of the
 drivers come from MakeHuman and the environmental recordings from Freesound,
-all CC0. The driver voices are subject to the ElevenLabs terms.
+all CC0.
 The ground, rock, road and bark textures come from
 [Poly Haven](https://polyhaven.com) and are CC0 as well.
 `public/drive/credits.json` lists every file with its source.
