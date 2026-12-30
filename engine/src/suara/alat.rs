@@ -63,7 +63,8 @@ impl Tombol {
 /// Something played round and round: how loud, and how fast.
 pub struct Putar {
     s: AudioBufferSourceNode,
-    pub g: Tombol,
+    g: Tombol,
+    gain: f64,
     pub r: Tombol,
 }
 impl Putar {
@@ -82,7 +83,11 @@ impl Putar {
         line(&[&s, &g, to]);
         s.playback_rate().set_value(rate as f32);
         let _ = s.start_with_when_and_grain_offset(at, r.dari + mulai * (r.sampai - r.dari));
-        Some(Putar { g: Tombol::new(g.gain()), r: Tombol::new(s.playback_rate()), s })
+        Some(Putar { gain: r.gain, g: Tombol::new(g.gain()), r: Tombol::new(s.playback_rate()), s })
+    }
+    /// Keep the recording's trim when the scene moves the fader.
+    pub fn volume(&self, vol: f64, t: f64, s: f64) {
+        self.g.ke(vol * self.gain, t, s);
     }
     pub fn habis(&self, t: f64, s: f64) {
         self.g.ke(0.0, t, s);
@@ -99,7 +104,7 @@ pub struct Sekali {
 }
 pub fn sekali(a: &Alat, rec: &Kaset, k: &str, to: &AudioNode, vol: f64, rate: f64, pan: f64, wait: f64) -> Option<Sekali> {
     let r = rec.get(k)?;
-    let (s, g, p) = (a.source(), a.gain(vol), a.pan());
+    let (s, g, p) = (a.source(), a.gain(vol * r.gain), a.pan());
     s.set_buffer(Some(&r.b));
     s.playback_rate().set_value(rate as f32);
     p.pan().set_value(clamp(pan, -1.0, 1.0) as f32);

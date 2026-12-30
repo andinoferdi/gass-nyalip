@@ -88,7 +88,7 @@ impl Kendara {
         let t = a.t();
         let ke = |p: &Option<Putar>, g: f64, r: f64, s: f64| {
             if let Some(p) = p {
-                p.g.ke(g * jauh, t, s);
+                p.volume(g * jauh, t, s);
                 p.r.ke(r * dop, t, s.min(0.05));
             }
         };
@@ -140,14 +140,14 @@ impl Kendara {
         let l = if q.v > 0.4 { pow(h, 0.8) } else { 0.0 };
         for (p, k) in self.seret.iter().zip([1.0 * q.aspal, 1.2 * q.tanah]) {
             if let Some(p) = p {
-                p.g.ke(k * l, t, 0.03);
+                p.volume(k * l, t, 0.03);
                 p.r.ke((0.72 + 0.36 * h) * low, t, 0.05);
             }
         }
         // the cooler sprays once the nose is pushed in
         if let (Some(p), Some(sim)) = (&self.uap, r.fall.as_ref().and_then(|f| f.sim.as_ref())) {
             let hidung = -sim.rusak.geser([0.0, r.ukuran.setengah[1], 0.6]).0[1];
-            p.g.ke(0.16 * sst(0.16, 0.5, hidung) * exp(-max(0.0, r.crash - 1.0) / 7.0) * jauh, t, 0.2);
+            p.volume(0.16 * sst(0.16, 0.5, hidung) * exp(-max(0.0, r.crash - 1.0) / 7.0) * jauh, t, 0.2);
         }
     }
     /// The next ride begins: what the crash still plays dies away.
@@ -159,7 +159,7 @@ impl Kendara {
             let _ = q.s.stop_with_when(t + 0.25);
         }
         for p in self.seret.iter().chain([&self.uap]).flatten() {
-            p.g.ke(0.0, t, 0.03);
+            p.volume(0.0, t, 0.03);
         }
     }
     /// One blow: the harder, the deeper, the louder and the brighter, and never twice the same.
@@ -305,7 +305,7 @@ impl Panggung {
         let x = clamp(g.b.laju() / 36.0, 0.0, 1.4);
         let hembus = 1.0 + 0.25 * wave(t, &[0.61, 1.13, 2.7]);
         if let Some(p) = &self.angin {
-            p.g.ke(if hidup { 0.78 * x * x * hembus } else { 0.0 } + 0.035 * hembus, t, 0.12);
+            p.volume(if hidup { 0.78 * x * x * hembus } else { 0.0 } + 0.035 * hembus, t, 0.12);
             p.r.ke(low * (0.85 + 0.3 * x), t, 0.2);
         }
         if hidup {
@@ -313,7 +313,7 @@ impl Panggung {
         }
         let pantai = self.alam.set(g, low);
         if let Some(p) = &self.laut {
-            p.g.ke(0.16 + 0.55 * pantai + 0.30 * (1.0 - min(x, 1.0)), t, 0.4);
+            p.volume(0.16 + 0.55 * pantai + 0.30 * (1.0 - min(x, 1.0)), t, 0.4);
         }
         self.redam *= exp(-dt / 0.35);
         self.ruang.ke(1.0 - 0.55 * min(1.0, self.redam), t, 0.03);
@@ -362,8 +362,8 @@ struct Isi {
     nap: u32,
     /// When a stone was last heard.
     stone_at: f64,
-    voice: Vec<Sekali>,
-    player_horn: Vec<Sekali>,
+    voice: [Vec<Sekali>; 3],
+    player_horn: [Vec<Sekali>; 3],
 }
 #[derive(Clone)]
 pub struct Sound(Rc<RefCell<Isi>>);
@@ -451,45 +451,32 @@ impl Sound {
         q.level(0.08);
         q.off
     }
-    /// The three cars share one soundboard. Only recordings in BERKAS can play.
-    pub fn say(&self, line: &str) {
+    /// Each driver has a voice and a horn that can play independently.
+    pub fn say(&self, slot: usize, line: &str) {
         let mut q = self.0.borrow_mut();
         if q.off || q.still() {
             return;
         }
-        // Balance the clips against three cars through the game mixer.
-        // The stereo recordings vary by almost 12 LU. Keep the horn a bit below speech.
-        let mut gain = match line {
-            "minggir" => 0.85,
-            "ngakak" => 0.65,
-            "gak-respect" => 1.5,
-            "nyocot" => 3.8,
-            "pujian" => 3.0,
-            "takutnye" => 1.15,
-            "hihuu" => 2.2,
-            "klakson" => 1.25,
-            _ => return,
-        };
-        if line != "minggir" {
-            gain *= pow(10.0, 2.0 / 20.0); // +2 dB before the master compressor
+        if !rekaman::BERKAS.iter().any(|(id, cara, _)| *id == line && matches!(cara, rekaman::Cara::Driver(_))) {
+            return;
         }
         let Isi { a, rec, on, voice, player_horn, .. } = &mut *q;
         let (Some((a, _)), Some(o)) = (a.as_ref(), on.as_ref()) else { return };
         // Room cooldowns run on wall time. With jitter or a suspended audio clock,
         // the next turn can arrive early. Let the current clip finish first.
-        let channel = if line == "klakson" { player_horn } else { voice };
+        let channel = if line == "klakson" { &mut player_horn[slot] } else { &mut voice[slot] };
         let now = a.t();
         channel.retain(|sound| sound.habis > now);
         if channel.len() >= 2 {
             return; // At most one pending turn per channel.
         }
         let wait = channel.last().map_or(0.0, |sound| sound.habis - now);
-        channel.extend(sekali(a, rec, line, &o.sum, gain, 1.0, 0.0, wait));
+        channel.extend(sekali(a, rec, line, &o.sum, 1.0, 1.0, 0.0, wait));
     }
     pub fn stop_driver_sounds(&self) {
         let mut q = self.0.borrow_mut();
         let Isi { voice, player_horn, .. } = &mut *q;
-        for sound in voice.drain(..).chain(player_horn.drain(..)) {
+        for sound in voice.iter_mut().chain(player_horn).flat_map(|channel| channel.drain(..)) {
             let _ = sound.s.stop();
         }
     }

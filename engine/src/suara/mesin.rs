@@ -94,7 +94,7 @@ impl Mesin {
             if ubah {
                 p.r.pasti(self.laju / r, t + 0.015, 0.02);
             }
-            p.g.ke(w, t, 0.02);
+            p.volume(w, t, 0.02);
         }
         let r = clamp(self.rpm / MERAH, 0.0, 1.05);
         let b = self.beban;

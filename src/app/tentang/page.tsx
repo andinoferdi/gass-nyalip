@@ -15,13 +15,12 @@ const TOMBOL = [
   ["Panah atas", "gas"],
   ["Panah bawah", "rem, lalu mundur"],
   ["Spasi", "rem tangan"],
-  ["B", "tahan untuk melihat ke belakang"],
-  ["K", "bunyikan klakson"],
+  ["C", "tahan untuk melihat ke belakang"],
+  ["H", "bunyikan klakson"],
   ["V, lalu 1–7", "pilih suara di menu Canda"],
   ["M", "matikan atau nyalakan suara"],
-  ["C", "rekam klip"],
-  ["H", "sembunyikan angka"],
-  ["R", "ulang"],
+  ["R", "rekam klip"],
+  ["K", "sembunyikan angka"],
   ["P", "jeda"],
 ];
 
@@ -86,8 +85,9 @@ export default function Tentang() {
           Di HP, jempol kiri untuk belok dan jempol kanan untuk rem. Gasnya jalan
           sendiri. Tahan ikon spion untuk melihat ke belakang, lalu lepas untuk
           kembali melihat jalan di depan. Ketuk ikon klakson untuk membunyikannya
-          atau ikon gelombang suara untuk membuka Canda. Pemain lain di ruang
-          balap yang sama bisa mendengar keduanya.
+          atau ikon gelombang suara untuk membuka Canda. Di multiplayer,
+          tiap pemain punya waktu tunggu sendiri untuk Canda dan klakson. Kamu bisa
+          menyahut saat pemain lain masih bersuara.
         </p>
         <p>
           Game ini butuh browser yang mendukung WebGPU atau WebGL 2.

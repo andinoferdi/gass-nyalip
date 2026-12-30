@@ -315,7 +315,8 @@ pub fn edisi(v: &str) {
 }
 /// Where a file of the game lies.
 pub fn alamat(n: &str) -> String {
-    VERSI.with(|q| format!("/drive/{n}{}", q.borrow()))
+    let root = if n.starts_with("soundboard/") { "/" } else { "/drive/" };
+    VERSI.with(|q| format!("{root}{n}{}", q.borrow()))
 }
 pub struct Muat {
     antre: Giliran,

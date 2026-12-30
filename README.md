@@ -196,16 +196,15 @@ server after recompiling the engine.
 | Up (or W)             | throttle                                          |
 | Down (or S)           | brake, and reverse once the car stands            |
 | Space                 | handbrake                                         |
-| R                     | start over                                        |
 | M                     | sound on or off                                   |
 | V                     | open or close **Canda**, then choose 1–7          |
-| K                     | sound the horn                                    |
-| B (hold)              | look behind the car until released                |
+| H                     | sound the horn                                    |
+| C (hold)              | look behind the car until released                |
 | P or Esc              | pause                                             |
-| C                     | film a clip                                       |
+| R                     | film a clip                                       |
 | Q                     | switch between sharper graphics and smoother play |
 | X                     | HDR on or off with WebGPU and an HDR screen       |
-| H                     | hide the texts                                    |
+| K                     | hide the texts                                    |
 | T                     | speed test                                        |
 
 Tap the waveform on the right or press **V** during a race to open **Canda**.
@@ -214,18 +213,21 @@ Escape or after four seconds of inactivity. The number keys keep their
 usual function when the list is closed.
 
 All three cars share Minggir, Ngakak, Gak Respect, Nyocot, Pujian,
-Takutnye and Hihuu. Tap the horn or press **K** to honk even while a reaction plays.
+Takutnye and Hihuu. Tap the horn or press **H** to honk even while a reaction plays.
 In multiplayer, the room broadcasts the preset ID and the sender’s car.
-The room allows one voice and one horn at a time. Each icon takes the
-sender’s colour, with a small bar showing the time left. **M** mutes the
-audio and shows short labels at the lower left. Both sounds use the game
-mixer and play in recorded clips.
+Each driver has separate cooldowns for reactions and the horn. All three
+drivers can speak and honk at once, even using the same clip. The bars on
+your buttons show your own time left. Coloured names identify the drivers
+in multiplayer. In solo play, captions appear when muted. Both sounds use
+the game mixer and play in recorded clips.
 
-Hold the mirror button or **B** for a live view from the back of the roof.
-Release to return to the chase camera. The view is local to each driver
-and steering stays the same.
+Hold the mirror button or **C** to see the front of your car and the road
+behind it. Release to return to the chase camera. The view is local to each
+driver and steering stays the same.
 
-Pause, restart, recording and the speed test are available in solo play only.
+In solo play, press **R** to start a clip from your current position and
+press **R** again to stop. Use **Ulang** in the pause menu to restart.
+Pause, recording and the speed test are available in solo play only.
 
 A gamepad works too, with the stick, right trigger for the throttle, left trigger for the
 brake, A for the handbrake. On a phone the left thumb steers and the right thumb
@@ -269,7 +271,8 @@ Chrome, while `npm run start -- -p 3100` serves the build. Before a pull request
 | `scripts/orang`              | the two drivers, as Blender scripts                                                                     |
 | `scripts/suara`              | the script that makes the engine and environmental sounds                                              |
 | `scripts/merek`              | the script that draws the logo                                                                          |
-| `public/drive`               | textures, sky and sounds, with their sources in `credits.json`                                          |
+| `public/drive`               | textures, sky, vehicle and environmental sounds, and the asset list in `credits.json`                   |
+| `public/soundboard`          | seven driver reactions for keys 1–7                                                                    |
 | `public/muat`, `public/ikon` | the loading pictures, the app icons                                                                     |
 | `brand`                      | the logo (`logo`) and pictures for social media (`sosial`)                                              |
 | `docs/brand.md`              | colours, voice and rules for the logo, in Indonesian                                                    |
@@ -309,8 +312,8 @@ ASET_MAKEHUMAN=<folder of the assets> blender -b -P scripts/orang/kemas.py
 
 ### The sounds
 
-The seven driver reactions and the horn in `public/drive/` come from uploaded
-MP3s. Nyocot uses the first six seconds with a 15 ms fade at the end.
+The seven driver reactions in `public/soundboard/` and the horn in `public/drive/`
+come from uploaded MP3s. Nyocot lasts six seconds.
 The game downloads and decodes all 65 sounds during loading. It checks the
 size of each driver clip before decoding and retries incomplete downloads.
 When replacing a clip, update its byte count in `public/drive/credits.json`
