@@ -52,7 +52,7 @@ impl Lapis {
     }
     fn set(&self, vol: f64, rate: f64, t: f64, s: f64) {
         if let Some(p) = &self.p {
-            p.g.ke(vol, t, s);
+            p.volume(vol, t, s);
             p.r.ke(rate, t, 0.06);
         }
     }

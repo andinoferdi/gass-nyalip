@@ -89,16 +89,14 @@
   min-width: 122px;
 }
 
-/* The icon takes the speaker's colour. Show the words only when muted,
-   keeping the live region available to assistive technology either way. */
+/* In a room, identify simultaneous speakers even with the sound on. */
 .caption {
   left: var(--kiri);
   bottom: var(--bawah);
   max-width: min(18rem, 45vw);
   line-height: 1.35;
 }
-.caption span { display: block; }
-:global(body:not(.senyap)) .caption {
+:global(body:not(.senyap)) .caption[data-solo="true"] {
   width: 1px;
   height: 1px;
   clip-path: inset(50%);
@@ -118,7 +116,7 @@
     max-width: calc(100vw - var(--kiri) - var(--kanan));
     font-size: 0.75rem;
   }
-  .caption span { display: inline; margin-right: 8px; }
+  .caption > div { display: inline-block; margin-right: 8px; }
 }
 /* Grow away from the pedals without shifting the three thumb targets.
    The seventh recording fills the remaining space in the last row. */

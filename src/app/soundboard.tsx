@@ -4,7 +4,7 @@ import { horn, reactions } from "../engine/reactions.mjs";
 import styles from "./soundboard.module.css";
 
 // The engine owns the start sheet and pause screen. A shortcut should never
-// fire behind a menu. H hides the controls but keeps other drivers audible.
+// fire behind a menu. K hides the controls but keeps other drivers audible.
 function watchRace(update: () => void) {
   const watch = new MutationObserver(update);
   for (const el of [document.body, document.getElementById("muat")!, document.getElementById("jeda")!]) {
@@ -60,9 +60,9 @@ function RearView() {
     };
     const down = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || !racing()) return;
-      if (e.code === "KeyH") reset();
+      if (e.code === "KeyK") reset();
       if (document.body.classList.contains("polos")) return;
-      if (e.code !== "KeyB" && !(e.target === button.current && ["Space", "Enter"].includes(e.code))) return;
+      if (e.code !== "KeyC" && !(e.target === button.current && ["Space", "Enter"].includes(e.code))) return;
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat) hold(e.code, true);
@@ -82,7 +82,7 @@ function RearView() {
 
   return (
     <button ref={button} type="button" className={styles.trigger} aria-label="Lihat ke belakang"
-      aria-keyshortcuts="B" aria-pressed={active} title="Tahan untuk melihat ke belakang (B)"
+      aria-keyshortcuts="C" aria-pressed={active} title="Tahan untuk melihat ke belakang (C)"
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
@@ -97,40 +97,48 @@ function RearView() {
         <path d="M12 2v4M5 6h14q2 0 2.5 2l1 7q.3 2-2 2.5Q12 16 3.5 17.5q-2.3-.5-2-2.5l1-7Q3 6 5 6Z" />
         <path d="m8 13 2-2h4l2 2M12 18v4m-3-3 3 3 3-3" />
       </svg>
-      <kbd>B</kbd>
+      <kbd>C</kbd>
     </button>
   );
 }
 
 function Controls({ ref, cars, slot, send }: Props) {
   const [open, setOpen] = useState(false);
-  const [caption, setCaption] = useState<{ slot: number; text: string; ms: number } | null>(null);
-  const [honking, setHonking] = useState<number | null>(null);
-  const timer = useRef(0);
-  const hornTimer = useRef(0);
+  const [active, setActive] = useState<{ slot: number; clip: typeof horn; until: number }[]>([]);
+  const mine = Math.max(0, slot);
+  const local = active.filter((sound) => sound.slot === mine);
+  const caption = local.find(({ clip }) => clip !== horn)?.clip;
+  const honking = local.some(({ clip }) => clip === horn);
   const board = useRef<HTMLDivElement>(null);
 
   function receive(msg: Reaction) {
     if (!cars[msg.slot] || !racing()) return;
-    if (msg.id === horn.id) {
-      playReaction(msg);
-      setHonking(msg.slot);
-      window.clearTimeout(hornTimer.current);
-      hornTimer.current = window.setTimeout(() => setHonking(null), horn.ms);
-      return;
-    }
-    const item = reactions.find((r) => r.id === msg.id);
-    if (!item) return;
+    const clip = msg.id === horn.id ? horn : reactions.find((item) => item.id === msg.id);
+    if (!clip) return;
     playReaction(msg);
-    setOpen(false);
-    setCaption({ slot: msg.slot, text: item.text, ms: item.ms });
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCaption(null), item.ms);
+    if (msg.slot === mine && clip !== horn) setOpen(false);
+    const until = performance.now() + clip.ms;
+    const isHorn = clip === horn;
+    setActive((sounds) => [
+      ...sounds.filter((s) => s.slot !== msg.slot || (s.clip === horn) !== isHorn),
+      { slot: msg.slot, clip, until },
+    ]);
   }
   useImperativeHandle(ref, () => ({ receive }));
 
+  // Expire only the clips that finished, including after a background tab wakes up.
+  useEffect(() => {
+    if (!active.length) return;
+    const next = Math.min(...active.map((sound) => sound.until));
+    const timer = window.setTimeout(() => {
+      const now = performance.now();
+      setActive((sounds) => sounds.filter((sound) => sound.until > now));
+    }, Math.ceil(next - performance.now()));
+    return () => window.clearTimeout(timer);
+  }, [active]);
+
   function choose(id: string) {
-    if (id === horn.id ? honking !== null : !!caption) return;
+    if (id === horn.id ? honking : !!caption) return;
     if (id !== horn.id) setOpen(false);
     if (slot < 0) receive({ type: "reaction", slot: 0, id });
     else send(id); // Wait for the room's echo, including on the sender.
@@ -138,12 +146,12 @@ function Controls({ ref, cars, slot, send }: Props) {
 
   const key = useEffectEvent((e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || !racing() || document.body.classList.contains("polos")) return;
-    if (e.code === "KeyK") {
+    if (e.code === "KeyH") {
       e.preventDefault();
       if (!e.repeat) choose(horn.id);
       return;
     }
-    if (open && e.code === "KeyH") setOpen(false);
+    if (open && e.code === "KeyK") setOpen(false);
     const digit = open && e.code.startsWith("Digit") ? Number(e.code.slice(5)) : 0;
     const choice = reactions[digit - 1];
     if (e.code !== "KeyV" && !(open && e.code === "Escape") && !choice) return;
@@ -172,8 +180,6 @@ function Controls({ ref, cars, slot, send }: Props) {
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", close);
     return () => {
-      window.clearTimeout(timer.current);
-      window.clearTimeout(hornTimer.current);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("pointerdown", close);
     };
@@ -185,19 +191,19 @@ function Controls({ ref, cars, slot, send }: Props) {
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}>
         <RearView />
-        <button type="button" className={styles.trigger} aria-label={horn.label} title="Klakson (K)"
-          aria-keyshortcuts="K" disabled={honking !== null}
-          style={honking !== null ? { color: cars[honking].color } : undefined}
+        <button type="button" className={styles.trigger} aria-label={horn.label} title="Klakson (H)"
+          aria-keyshortcuts="H" disabled={honking}
+          style={honking ? { color: cars[mine].color } : undefined}
           onClick={() => choose(horn.id)}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M2 10h5l7-5v14l-7-5H2zM5 14l2 6h3l-2-5M17 9q3 3 0 6m3-9q5 6 0 12" />
           </svg>
-          <kbd>K</kbd>
-          {honking !== null && <i style={{ animationDuration: horn.ms + "ms" }} />}
+          <kbd>H</kbd>
+          {honking && <i style={{ animationDuration: horn.ms + "ms" }} />}
         </button>
         <button type="button" className={styles.trigger} aria-label="Canda" title="Canda (V)"
           aria-expanded={open} aria-controls="candaan" aria-keyshortcuts="V"
-          style={caption ? { color: cars[caption.slot].color } : undefined}
+          style={caption ? { color: cars[mine].color } : undefined}
           disabled={!!caption} onClick={(e) => { if (e.detail) e.currentTarget.blur(); setOpen(!open); }}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d={open ? "M5 5l14 14M5 19L19 5" : "M3 10v4m4.5-8v12M12 2v20m4.5-15v10M21 9v6"} />
@@ -215,19 +221,17 @@ function Controls({ ref, cars, slot, send }: Props) {
           ))}
         </div>
       </div>
-      <div className={styles.caption} role="status" aria-atomic="true">
-        {honking !== null && <div>
-          <span style={{ color: cars[honking].color }}>
-            {honking === Math.max(0, slot) ? "Kamu" : cars[honking].name}
-          </span>
-          {horn.text}
-        </div>}
-        {caption && <>
-          <span style={{ color: cars[caption.slot].color }}>
-            {caption.slot === Math.max(0, slot) ? "Kamu" : cars[caption.slot].name}
-          </span>
-          {caption.text}
-        </>}
+      <div className={styles.caption} data-solo={slot < 0} role="status" aria-atomic="true">
+        {cars.map((car, i) => {
+          const sounds = active.filter((sound) => sound.slot === i);
+          if (!sounds.length) return null;
+          return (
+            <div key={i}>
+              <span style={{ color: car.color }}>{i === mine ? "Kamu" : car.name}</span>{" "}
+              {sounds.map(({ clip }) => clip.text).join(" ")}
+            </div>
+          );
+        })}
       </div>
     </>
   );

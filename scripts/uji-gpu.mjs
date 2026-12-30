@@ -458,6 +458,34 @@ const uji = {
     }
     return "";
   },
+  async belakang() {
+    // a camera that low has a car driving right through it, 24 frames in; the road far up the hill stands still and has to stay as sharp as it was
+    const mata = "GAME.eye = { at: [2.6, 8.3, 1.9], to: [2.6, -1.7, 0.9], fov: 78, mate: false }";
+    let salah = "";
+    for (const [nama, cari] of [["WebGPU", ""], ["WebGL", "renderer=webgl&"]]) {
+      const p = await halaman();
+      try {
+        await p.buka(cari + "warm=0&w=960&h=540&mutu=tinggi");
+        const [dulu, lewat] = await p.nilai(`(async () => {
+          ${mata};
+          const o = []; await GAME.film(3, 25, (u) => o.push(u));
+          return Promise.all([o[23], o[24]].map(async (u) => {
+            const c = new OffscreenCanvas(960, 540).getContext("2d");
+            c.drawImage(await createImageBitmap(await (await fetch(u)).blob()), 0, 0);
+            const d = c.getImageData(430, 200, 170, 90).data;
+            let n = 0;
+            for (let i = 4; i < d.length; i += 4) n += Math.abs(d[i + 1] - d[i - 3]);
+            return n / (d.length / 4);
+          }));
+        })()`);
+        console.log(`  ${nama}: rincian jalan jauh ${dulu.toFixed(2)} sebelum mobil lewat, ${lewat.toFixed(2)} saat lewat`);
+        if (lewat < dulu * 0.6) salah += ` ${nama}: jalan jauh ikut kabur;`;
+      } finally {
+        await p.tutup();
+      }
+    }
+    return salah;
+  },
   async sama() {
     const hasil = [];
     const [a, b] = [await halaman(), await halaman()];

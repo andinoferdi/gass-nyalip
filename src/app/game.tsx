@@ -125,16 +125,13 @@ export function Game() {
         <h2>Jeda</h2>
         <p className="kunci">
           <span>
-            <kbd>R</kbd> ulang
-          </span>
-          <span>
             <kbd>M</kbd> suara
           </span>
           <span>
-            <kbd>C</kbd> rekam klip
+            <kbd>R</kbd> rekam klip
           </span>
           <span>
-            <kbd>H</kbd> sembunyikan angka
+            <kbd>K</kbd> sembunyikan angka
           </span>
           <span id="ada_hdr" hidden>
             <kbd>X</kbd> HDR

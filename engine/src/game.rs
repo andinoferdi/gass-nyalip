@@ -2187,12 +2187,12 @@ impl Ride {
         }
         let rear = rear && !down;
         let camera = if rear {
-            // Just above the rear edge of the roof. Follow the car's yaw and
-            // the road grade, aiming slightly down to see a close pursuer.
-            let c = add(sub(r.p, mul(r.f, self.half[1] - 0.35)), mul(r.up, self.ukuran.atap + 0.2));
-            let f = nrm(sub(mul(r.f, -1.0), mul(r.up, 0.14)));
+            // Look back from beyond the nose. Leave the bumper in the lower
+            // half of the picture and the road visible above the roof.
+            let c = add(add(r.p, mul(r.f, self.half[1] + 6.0)), mul(r.up, self.ukuran.atap + 1.9));
+            let f = nrm(sub(mul(r.f, -1.0), mul(r.up, 0.24)));
             let right = nrm(cross(f, UPWARD));
-            Kamera { c, r: right, u: cross(right, f), f, fov: 94.0 }
+            Kamera { c, r: right, u: cross(right, f), f, fov: 78.0 }
         } else {
             Kamera { c: at, r: right, u: up, f, fov: zoom }
         };

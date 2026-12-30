@@ -525,7 +525,7 @@ test("a page that is reloaded during a race gets its seat and the whole race bac
   assert.equal(savedRace(), undefined, "a seat is only given back once");
 });
 
-test("only live drivers can broadcast a preset reaction and the horn has an independent cooldown", async (t) => {
+test("live drivers have independent reaction and horn cooldowns per slot", async (t) => {
   const connect = await setup(t);
   const host = await connect();
   const { code } = await host.next("room");
@@ -554,20 +554,30 @@ test("only live drivers can broadcast a preset reaction and the horn has an inde
   say(blue, ["minggir"]);
   say(blue, "gak-respect");
   say(blue, "nyocot");
-  await host.next("reaction");
+  say(blue, "klakson");
+  const flush = async (player) => {
+    player.ws.send(JSON.stringify({ type: "ping", sent: 1 }));
+    await player.next("pong");
+  };
+  await flush(blue);
   say(host, "pujian");
-  say(host, "klakson"); // independent of the speaking turn
+  say(host, "klakson");
   say(host, "klakson");
   say(host, "takutnye");
-  // A pong marks the end of all previous messages on that connection.
-  host.ws.send(JSON.stringify({ type: "ping", sent: 1 }));
-  await host.next("pong");
-  for (const player of [guest, blue]) {
-    await player.next("reaction");
-    await player.next("reaction");
-  }
+  // The third driver can even pick the same clip as the host.
+  await flush(host);
+  say(guest, "pujian");
+  say(guest, "klakson");
+  say(guest, "nyocot");
+  say(guest, "klakson");
+  await flush(guest);
+  await Promise.all([host, blue].map(flush));
   for (const messages of heard) assert.deepEqual(messages, [
     { type: "reaction", slot: 2, id: "gak-respect" },
+    { type: "reaction", slot: 2, id: "klakson" },
+    { type: "reaction", slot: 0, id: "pujian" },
     { type: "reaction", slot: 0, id: "klakson" },
+    { type: "reaction", slot: 1, id: "pujian" },
+    { type: "reaction", slot: 1, id: "klakson" },
   ]);
 });

@@ -10,18 +10,26 @@ use crate::world::run;
 
 #[test]
 fn every_sound_is_there_and_none_is_left_over() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../public/drive");
-    let mut ada: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|f| f.unwrap().file_name().into_string().unwrap().strip_suffix(".mp3").map(String::from))
-        .collect();
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../public");
+    let mut ada = vec![];
+    for dir in ["drive", "soundboard"] {
+        ada.extend(
+            std::fs::read_dir(format!("{root}/{dir}"))
+                .unwrap()
+                .filter_map(|f| f.unwrap().file_name().into_string().unwrap().strip_suffix(".mp3").map(String::from)),
+        );
+    }
     let mut perlu: Vec<String> = BERKAS.iter().map(|b| b.0.into()).collect();
     ada.sort();
     perlu.sort();
     assert_eq!(ada, perlu);
-    for (name, kind) in BERKAS {
-        if let Cara::Driver(size) = kind {
-            assert_eq!(std::fs::metadata(format!("{dir}/{name}.mp3")).unwrap().len(), size as u64, "{name}");
+    for (name, kind, db) in BERKAS {
+        let file = kind.file(name);
+        let path = if file.starts_with("soundboard/") { file } else { format!("drive/{file}") };
+        let size = std::fs::metadata(format!("{root}/{path}")).unwrap_or_else(|e| panic!("{path}: {e}")).len();
+        assert!(size > 0 && db.is_finite(), "{path}: {size} bytes, {db} dB");
+        if let Cara::Driver(expected) = kind {
+            assert_eq!(size, expected as u64, "{name}");
         }
     }
 }
@@ -47,7 +55,7 @@ fn the_recordings_of_an_engine_run_in_step() {
         let l: Vec<_> = k.nama().collect();
         assert_eq!(l.len(), LAJU.len());
         for ((nama, siklus), laju) in l.into_iter().zip(SIKLUS).zip(LAJU) {
-            let Some((_, Cara::Putar(n))) = BERKAS.iter().find(|b| b.0 == nama) else { panic!("{nama} is no loop") };
+            let Some((_, Cara::Putar(n), _)) = BERKAS.iter().find(|b| b.0 == nama) else { panic!("{nama} is no loop") };
             let rpm = siklus * 120.0 * 48000.0 / *n as f64;
             assert!((rpm / laju - 1.0).abs() < 1e-3, "{nama}: {rpm} instead of {laju}");
         }

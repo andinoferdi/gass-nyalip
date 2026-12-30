@@ -56,7 +56,8 @@ test("the only model files are those of our own cars and drivers, and every asse
     files.filter((f) => /\.(glb|gltf|fbx|obj|mesh|blend|bin)$/i.test(f)),
     ["mobil.bin", "orang.bin", "sky.bin"],
   );
-  assert.deepEqual(assets.map((a) => a.file).sort(), files.sort());
+  const clips = readdirSync(new URL("public/soundboard/", root)).map((f) => `../soundboard/${f}`);
+  assert.deepEqual(assets.map((a) => a.file).sort(), [...files, ...clips].sort());
   for (const a of assets) {
     assert.equal(statSync(new URL(a.file, dir)).size, a.bytes, a.file);
     assert.ok(a.license ? a.source && a.credit : a.unresolved, a.file);
@@ -67,11 +68,24 @@ test("seven soundboard choices and a separate horn match their local recordings"
   const { assets } = JSON.parse(readFileSync(new URL("public/drive/credits.json", root), "utf8"));
   const files = assets.filter((a) => a.use === "driver reaction").map((a) => a.file);
   assert.deepEqual(reactions.map(({ id }) => id), ["minggir", "ngakak", "gak-respect", "nyocot", "pujian", "takutnye", "hihuu"]);
-  assert.deepEqual(reactions.map(({ id }) => `${id}.mp3`).sort(), files.sort());
+  assert.deepEqual(reactions.map(({ id }) => `../soundboard/${id}.mp3`).sort(), files.sort());
   assert.equal(horn.id, "klakson");
   assert.deepEqual(assets.filter((a) => a.use === "player horn").map((a) => a.file), [`${horn.id}.mp3`]);
   for (const item of [...reactions, horn]) {
     assert.ok(item.label && item.text && item.ms > 0);
     assert.equal(item.label.toLowerCase().replaceAll(" ", "-"), item.id);
   }
+});
+
+// Tile-based motion blur (McGuire 2012, Guertin 2014): a pixel only hears of a fast neighbour within the tiles
+// it looks at. A streak that reaches further is cut off there, and the cut shows as a hard-edged box.
+test("no motion streak reaches further than the tiles a pixel looks at", () => {
+  const wgsl = readFileSync(new URL("engine/src/shader/post.wgsl", root), "utf8");
+  const num = (re) => Number(re.exec(wgsl)?.[1]);
+  const tile = num(/const TILE=(\d+);/);
+  const ring = num(/const RING=(\d+);/);
+  assert.ok(tile > 0 && ring > 0, "TILE and RING are declared");
+  assert.match(wgsl, /const STREAK=f32\(2\*RING\*TILE\);/, "a streak spreads half its length to each side");
+  assert.equal(wgsl.match(/min\(1\.,STREAK\/(pl|max\(ol,1\.\)|max\(own,1\.\))\)/g)?.length, 4, "every streak is cut to it");
+  assert.doesNotMatch(wgsl, /min\(1\.,\d+\.\/|min\(pl,\d+\.\)/, "no other limit is left");
 });

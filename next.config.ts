@@ -4,12 +4,14 @@ import { join } from "node:path";
 import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV !== "production";
-/** One number for what lies in public/drive, and one for that together with the engine. While developing both may change at any time, so nothing is kept. */
+/** Version the game assets and the world that uses them together with the engine. */
 function edisi() {
   if (dev) return { EDISI_ASET: "", EDISI_DUNIA: "" };
-  const dir = join(process.cwd(), "public/drive");
   const aset = createHash("sha256");
-  for (const f of readdirSync(dir).sort()) aset.update(f + "\0").update(readFileSync(join(dir, f)));
+  for (const folder of ["drive", "soundboard"]) {
+    const dir = join(process.cwd(), "public", folder);
+    for (const f of readdirSync(dir).sort()) aset.update(folder + "/" + f + "\0").update(readFileSync(join(dir, f)));
+  }
   const EDISI_ASET = aset.digest("hex").slice(0, 12);
   const mesin = createHash("sha256").update(readFileSync(join(process.cwd(), "src/engine/pkg/mesin_bg.wasm")));
   return { EDISI_ASET, EDISI_DUNIA: `${EDISI_ASET}-${mesin.digest("hex").slice(0, 12)}` };
@@ -24,7 +26,7 @@ const nextConfig: NextConfig = {
     return [
       {
         // the address changes with the files, see EDISI_ASET
-        source: "/drive/:file",
+        source: "/:folder(drive|soundboard)/:file",
         has: [{ type: "query", key: "v" }],
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },

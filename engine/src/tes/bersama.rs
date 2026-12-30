@@ -2,7 +2,7 @@ use crate::game::{
     Masukan, Ride,
     bersama::{Prediction, RoomRace},
 };
-use crate::math::{cross, dot, hypot, sub};
+use crate::math::{add, cross, dot, hypot, mul, sub, tan};
 use crate::world::run;
 
 #[test]
@@ -18,7 +18,17 @@ fn looking_back_shows_both_pursuers_without_changing_the_race() {
         let rear = g.view_facing(true);
         assert!(rear.mate.is_some() && rear.third.is_some());
         let c = rear.c;
-        assert!(dot(c.f, rear.r.f) < -0.98 && dot(c.r, rear.r.r) < -0.98);
+        // The camera sees the whole bumper below the horizon, even at 16:9.
+        assert!(dot(sub(c.c, rear.r.p), rear.r.f) > g.half[1]);
+        assert!(dot(c.f, rear.r.f) < -0.9 && dot(c.r, rear.r.r) < -0.98);
+        let width = tan(c.fov.to_radians() * 0.5);
+        for side in [-1.0, 1.0] {
+            let nose = add(add(rear.r.p, mul(rear.r.f, g.half[1])), mul(rear.r.r, side * g.half[0]));
+            let offset = sub(nose, c.c);
+            let depth = dot(offset, c.f);
+            assert!(depth > 0.0 && dot(offset, c.r).abs() < depth * width);
+            assert!((-depth * width * 0.5625..0.0).contains(&dot(offset, c.u)));
+        }
         assert!(dot(sub(c.c, rear.r.p), rear.r.up) > g.ukuran.atap);
         assert!(hypot(&sub(c.u, cross(c.r, c.f))) < 1e-8 && c.u[2] > 0.95);
         let back = g.view();
