@@ -32,9 +32,9 @@ use Cara::*;
 #[rustfmt::skip]
 pub const BERKAS: [(&str, Cara, f64); 65] = [
     // Seven shared reactions and the player's independent horn.
-    ("minggir", Driver(144123), -1.4), ("ngakak", Driver(65077), -1.7), ("gak-respect", Driver(78018), 0.0),
-    ("nyocot", Driver(139621), 4.2), ("pujian", Driver(209162), 0.0), ("takutnye", Driver(47500), -3.1),
-    ("hihuu", Driver(18714), -2.9), ("klakson", Driver(25509), -6.0),
+    ("minggir", Driver(144123), 3.6), ("ngakak", Driver(65077), 3.3), ("gak-respect", Driver(78018), 5.0),
+    ("nyocot", Driver(139621), 9.2), ("pujian", Driver(209162), 5.0), ("takutnye", Driver(47500), 1.9),
+    ("hihuu", Driver(18714), 2.1), ("klakson", Driver(25509), -6.0),
     // the engine: idling, let go, pulling, and pulling through Supri's exhaust (mesin.rs)
     ("diam", Putar(188856), 1.5), ("lepas_0", Putar(118580), -2.0), ("lepas_1", Putar(120192), -2.0), ("lepas_2", Putar(120770), -2.0), ("lepas_3", Putar(120648), -2.0),
     ("gas_0", Putar(143310), 2.5), ("gas_1", Putar(145044), 2.0), ("gas_2", Putar(144848), 2.0), ("gas_3", Putar(143990), 0.0), ("gas_4", Putar(144045), -0.5), ("gas_5", Putar(144000), -1.5),
