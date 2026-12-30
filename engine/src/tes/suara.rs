@@ -19,6 +19,11 @@ fn every_sound_is_there_and_none_is_left_over() {
     ada.sort();
     perlu.sort();
     assert_eq!(ada, perlu);
+    for (name, kind) in BERKAS {
+        if let Cara::Driver(size) = kind {
+            assert_eq!(std::fs::metadata(format!("{dir}/{name}.mp3")).unwrap().len(), size as u64, "{name}");
+        }
+    }
 }
 #[test]
 fn the_engine_climbs_without_a_hole_between_two_recordings() {

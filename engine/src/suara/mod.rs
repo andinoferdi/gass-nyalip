@@ -353,7 +353,7 @@ const KERAS: f64 = 0.8;
 struct Isi {
     a: Option<(Alat, GainNode)>,
     off: bool,
-    rec: Option<Kaset>,
+    rec: Kaset,
     on: Option<Box<Panggung>>,
     /// Held: the game is paused. Away: nobody looks at the page.
     held: bool,
@@ -362,8 +362,8 @@ struct Isi {
     nap: u32,
     /// When a stone was last heard.
     stone_at: f64,
-    voice: Option<Sekali>,
-    player_horn: Option<Sekali>,
+    voice: Vec<Sekali>,
+    player_horn: Vec<Sekali>,
 }
 #[derive(Clone)]
 pub struct Sound(Rc<RefCell<Isi>>);
@@ -376,36 +376,18 @@ impl Isi {
             ke(&m.gain(), if self.off || self.still() { 0.0 } else { 1.0 }, a.t(), s);
         }
     }
-    /// Once there is both a key and the recordings.
-    fn build(&mut self) {
-        if let (None, Some((a, m)), Some(rec)) = (&self.on, &self.a, &self.rec) {
-            self.on = Some(Box::new(Panggung::new(a, rec, m)));
-            self.level(0.2);
-        }
-    }
     fn stage(&mut self) -> Option<(&Alat, &Kaset, &mut Panggung)> {
-        Some((&self.a.as_ref()?.0, self.rec.as_ref()?, self.on.as_deref_mut()?))
-    }
-}
-impl Default for Sound {
-    /// Fetches the recordings before the first key.
-    fn default() -> Sound {
-        let o = Sound(Rc::default());
-        let me = o.clone();
-        spawn_local(async move {
-            let l = rekaman::semua_rekaman().await;
-            let mut q = me.0.borrow_mut();
-            q.rec = Some(l);
-            q.build();
-        });
-        o
+        Some((&self.a.as_ref()?.0, &self.rec, self.on.as_deref_mut()?))
     }
 }
 impl Sound {
-    /// How many recordings it plays from, and nothing before the first key.
+    /// Prepare all buffers during loading. The first gesture still opens the live context.
+    pub async fn load(loader: Rc<crate::web::Muat>) -> Self {
+        let rec = rekaman::semua_rekaman(loader).await;
+        Self(Rc::new(RefCell::new(Isi { rec, ..Isi::default() })))
+    }
     pub fn mode(&self) -> usize {
-        let q = self.0.borrow();
-        if q.on.is_some() { q.rec.as_ref().map_or(0, |r| r.len()) } else { 0 }
+        self.0.borrow().rec.len()
     }
     pub fn wake(&self) {
         let mut q = self.0.borrow_mut();
@@ -419,8 +401,9 @@ impl Sound {
         let a = Alat { a };
         let m = a.gain(0.0);
         line(&[&m, &a.a.destination()]);
+        q.on = Some(Box::new(Panggung::new(&a, &q.rec, &m)));
         q.a = Some((a, m));
-        q.build();
+        q.level(0.2);
     }
     /// The same sound as a stream, for filming.
     pub fn stream(&self) -> Option<MediaStream> {
@@ -441,7 +424,6 @@ impl Sound {
         self.hush();
     }
     fn hush(&self) {
-        self.stop_driver_sounds();
         let mut q = self.0.borrow_mut();
         q.nap += 1;
         let Some((a, _)) = &q.a else { return };
@@ -477,7 +459,7 @@ impl Sound {
         }
         // Balance the clips against three cars through the game mixer.
         // The stereo recordings vary by almost 12 LU. Keep the horn a bit below speech.
-        let gain = match line {
+        let mut gain = match line {
             "minggir" => 0.85,
             "ngakak" => 0.65,
             "gak-respect" => 1.5,
@@ -488,16 +470,26 @@ impl Sound {
             "klakson" => 1.25,
             _ => return,
         };
-        let Some((a, rec, o)) = q.stage() else { return };
-        let Some(sound) = sekali(a, rec, line, &o.sum, gain, 1.0, 0.0, 0.0) else { return };
-        let channel = if line == "klakson" { &mut q.player_horn } else { &mut q.voice };
-        if let Some(previous) = channel.replace(sound) {
-            let _ = previous.s.stop();
+        if line != "minggir" {
+            gain *= pow(10.0, 2.0 / 20.0); // +2 dB before the master compressor
         }
+        let Isi { a, rec, on, voice, player_horn, .. } = &mut *q;
+        let (Some((a, _)), Some(o)) = (a.as_ref(), on.as_ref()) else { return };
+        // Room cooldowns run on wall time. With jitter or a suspended audio clock,
+        // the next turn can arrive early. Let the current clip finish first.
+        let channel = if line == "klakson" { player_horn } else { voice };
+        let now = a.t();
+        channel.retain(|sound| sound.habis > now);
+        if channel.len() >= 2 {
+            return; // At most one pending turn per channel.
+        }
+        let wait = channel.last().map_or(0.0, |sound| sound.habis - now);
+        channel.extend(sekali(a, rec, line, &o.sum, gain, 1.0, 0.0, wait));
     }
     pub fn stop_driver_sounds(&self) {
         let mut q = self.0.borrow_mut();
-        for sound in [q.voice.take(), q.player_horn.take()].into_iter().flatten() {
+        let Isi { voice, player_horn, .. } = &mut *q;
+        for sound in voice.drain(..).chain(player_horn.drain(..)) {
             let _ = sound.s.stop();
         }
     }

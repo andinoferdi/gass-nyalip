@@ -673,7 +673,6 @@ impl Main {
     // ---------- a ride begins and ends
     /// What a new ride clears away.
     fn fresh(&mut self) {
-        self.snd.stop_driver_sounds();
         self.ended = 0.0;
         self.seen_at = self.g.s;
         self.word = None;
@@ -1761,7 +1760,7 @@ impl Detak {
         (t.len() > 12).then(|| d[t.len() >> 2] / 1000.0)
     }
 }
-pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bool, bengkel: Bengkel, detak: Detak) -> Hasil<()> {
+pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bool, bengkel: Bengkel, detak: Detak, snd: Sound) -> Hasil<()> {
     let store = || window().local_storage().ok()?;
     let hdr = !tanya.is("hdr", "0") && store().and_then(|s| s.get_item(HDR_KEY).ok()?).as_deref() != Some("0");
     let (scale, out) = (tanya.num("scale", 1.0), tanya.num("out", keluar(&l.mutu)) * 1e6);
@@ -1771,7 +1770,7 @@ pub async fn play(tanya: Rc<Tanya>, muat: Rc<Muat>, l: Perender, g: Ride, ts: bo
     let way = Cara { scale, cost: 0.0, out };
     let force = tanya.num("fps", 0.0);
     let me: M = Rc::new(RefCell::new(Main {
-        snd: Sound::default(),
+        snd,
         e: Rupa::baca(),
         papan: Papan::baca(),
         ts,
@@ -2289,6 +2288,7 @@ fn hook(me: &M) {
             m.down.clear();
             m.pts.clear();
             m.touch();
+            m.snd.stop_driver_sounds();
             m.snd.rest(true);
             m.g = Ride::new(m.g.path.clone());
             m.prediction = Prediction::default();

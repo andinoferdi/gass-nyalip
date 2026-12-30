@@ -160,6 +160,11 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<
         let kenal = b.kenal.clone();
         jaga::awasi(muat.clone(), tanya.clone(), move || kenal.get().map(|q| q.0));
     }
+    let sound = Titipan::default();
+    if !tanya.on("step") {
+        let (send, loader) = (sound.clone(), muat.clone());
+        spawn_local(async move { send.beri(crate::suara::Sound::load(loader).await) });
+    }
     let (mut l, ts) = b.sampai_jadi(Box::pin(b.clone().kartu()), &muat).await?;
     if tanya.on("step") {
         l.set_size(tanya.num("w", 1920.0) as u32, tanya.num("h", 1080.0) as u32, tanya.num("scale", 1.0))?;
@@ -170,7 +175,9 @@ async fn boot(cv: HtmlCanvasElement, spawn: Function, webgl: Function) -> Hasil<
     }
     let mut g = Ride::new(Rc::new(Path::new()));
     g.pasang(l.tepi.clone());
-    play(tanya, muat, l, g, ts, b, detak).await
+    muat.phase("Menyiapkan suara", muat.sejauh());
+    let snd = sound.await;
+    play(tanya, muat, l, g, ts, b, detak, snd).await
 }
 /// Everything on disk, and everything that is built, up to a renderer that can draw.
 /// Nothing waits for the card that can do without it: files, workers and the card itself come at the same time.

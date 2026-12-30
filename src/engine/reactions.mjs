@@ -4,7 +4,7 @@ export const reactions = [
   { id: "minggir", label: "Minggir", text: "Minggir!", ms: 7800 },
   { id: "ngakak", label: "Ngakak", text: "[Ngakak]", ms: 3850 },
   { id: "gak-respect", label: "Gak Respect", text: "Gak respect!", ms: 4750 },
-  { id: "nyocot", label: "Nyocot", text: "[Nyocot]", ms: 12050 },
+  { id: "nyocot", label: "Nyocot", text: "[Nyocot]", ms: 6200 },
   { id: "pujian", label: "Pujian", text: "[Pujian]", ms: 9100 },
   { id: "takutnye", label: "Takutnye", text: "Takutnye!", ms: 2250 },
   { id: "hihuu", label: "Hihuu", text: "Hihuu!", ms: 1000 },
