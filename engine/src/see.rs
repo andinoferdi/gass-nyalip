@@ -36,10 +36,15 @@ pub struct Mata {
 }
 /// The versions a thing is seen in from some distance: one, or two while the first gives way to the second. The number says how much of it shows, and below zero that it fills what the other one leaves open.
 pub fn versi(j: &Jarak, d: f64, dice: f64, m: &Mutu) -> [Option<(usize, f32)>; 2] {
-    let last = j.to.len() - 1;
-    for (i, &to) in j.to.iter().enumerate() {
+    versi_jarak(&j.to, j.thin, d, dice, m)
+}
+
+/// Traffic can use static thresholds, with no distance vector allocated per frame.
+pub fn versi_jarak(to: &[f64], thin: f64, d: f64, dice: f64, m: &Mutu) -> [Option<(usize, f32)>; 2] {
+    let last = to.len() - 1;
+    for (i, &to) in to.iter().enumerate() {
         // each thing at a distance of its own, or a ring of change would run ahead of the car
-        let to = if i == last { to * m.jauh * (1.0 - j.thin * dice) } else { max(to * m.halus, TERDEKAT) * (0.9 + 0.2 * dice) };
+        let to = if i == last { to * m.jauh * (1.0 - thin * dice) } else { max(to * m.halus, TERDEKAT) * (0.9 + 0.2 * dice) };
         if d >= to {
             continue;
         }

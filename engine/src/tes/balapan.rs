@@ -433,3 +433,38 @@ fn supri_has_a_pace_for_every_goal() {
     let ramai = crate::saingan::RAMAI;
     assert!(t[0] + ramai > run().supri.slowest && t[4] + ramai < run().supri.fastest, "his plan reaches from the slowest to the fastest time");
 }
+
+#[test]
+fn loose_ground_acts_on_the_contacting_tyres_and_costs_speed() {
+    use crate::kendali::{Alas, Badan, KELUARGA, Pedal};
+    use crate::world::bahu;
+    let mut g = Ride::alone(road(), false);
+    g.reset(1480., 24., -3.9, 0.);
+    let left = g.alas();
+    assert!(left.seret[0] > 1. && left.seret[2] > 1.);
+    for i in [1, 3] {
+        assert_eq!((left.cengkeram[i], left.seret[i]), (1., 0.));
+    }
+    g.u = 2.9;
+    g.psi = 0.25;
+    assert_eq!(g.alas().seret.map(|n| n > 0.), [false, true, false, false]);
+    g.psi = 0.;
+    assert_eq!(g.alas().seret, [0.; 4]);
+
+    // Compare the same car, throttle and grade with all four wheels on each material.
+    let after = |u| {
+        let patch = bahu(1480., u);
+        let mut b = Badan::melaju(24., &KELUARGA);
+        for _ in 0..120 {
+            let ground = Alas { cengkeram: [patch.grip(); 4], seret: [patch.seret(b.vx); 4], tarik: [0.; 2] };
+            b.step(&KELUARGA, &Pedal { gas: 0.6, ..Default::default() }, &ground, 1. / 120.);
+        }
+        b.laju()
+    };
+    let [road, gravel, sand] = [RHW, 4.0, 5.1].map(after);
+    println!("Speed after one second (m/s): {road:.2} on asphalt, {gravel:.2} on gravel, {sand:.2} on sand");
+    assert!(road > gravel + 0.8 && gravel > sand + 0.8);
+    let [a, b] = crate::ground::BRIDGES[0];
+    let deck = bahu((a + b) * 0.5, 4.25);
+    assert_eq!((deck.grip(), deck.seret(25.)), (1., 0.));
+}

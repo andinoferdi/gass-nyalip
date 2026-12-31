@@ -11,6 +11,9 @@ struct Mesh {
     n: usize,
 }
 impl Mesh {
+    fn finish(self) -> (Vec<f32>, Vec<u32>) {
+        (self.v.into_iter().map(|x| x as f32).collect(), self.i)
+    }
     fn vert(&mut self, p: V3, n: V3, a: [f64; 4]) -> usize {
         self.v.extend(p.into_iter().chain(n).chain(a));
         self.n += 1;
@@ -166,26 +169,36 @@ fn kotak(m: &mut Mesh, c: V3, h: V3, k: f64) {
     }
 }
 /// Nose and tail. The panel with grille and lamps is let into the nose by PAN metres, with walls all round, so that its depth is real.
-fn ends(m: &mut Mesh, r: &[V3], s: f64) {
+fn ends(m: &mut Mesh, r: &[V3], s: f64, lod: usize) {
     const PAN: f64 = 0.034;
     const XS: [f64; 14] = [0.0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.66, 0.7, 0.7055, 0.711, 0.722, 0.735, 0.748, 9.0];
     let e: Vec<V2> = r[..r.len().div_ceil(2)].iter().map(|p| [p[0].abs(), p[2]]).collect();
-    let mut z: Vec<f64> = vec![];
-    for x in [e[0][1], 0.262, 0.33, 0.43, 0.51, 0.56, 0.594, 0.5995, 0.605, 0.65, 0.7, 0.75, 0.795, 0.8005, 0.806] {
-        if !z.contains(&x) {
-            z.push(x);
-        }
-    }
-    let l: Vec<V2> = z.into_iter().map(|z| [across(&e, z), z]).chain(e.iter().copied().filter(|p| p[1] > 0.812)).collect();
+    // The fragment shader paints the lights. Only the near mesh needs the
+    // narrow creases around them. Keep the outline shared with the body.
+    let xs: &[f64] = match lod {
+        0 => &XS,
+        1 => &[0., 0.36, 0.6, 0.7, 0.722, 9.],
+        _ => &[0., 0.6, 0.722, 9.],
+    };
+    let mid = xs.len() - 1;
+    let l: Vec<V2> = if lod == 0 {
+        [e[0][1], 0.262, 0.33, 0.43, 0.51, 0.56, 0.594, 0.5995, 0.605, 0.65, 0.7, 0.75, 0.795, 0.8005, 0.806]
+            .into_iter()
+            .map(|z| [across(&e, z), z])
+            .chain(e.iter().copied().filter(|p| p[1] > 0.812))
+            .collect()
+    } else {
+        e
+    };
     let g: Vec<Vec<V3>> = l
         .iter()
         .enumerate()
         .map(|(j, &[x, z])| {
             let edge = min_of(&[1.0, (l.len() - 1 - j) as f64 / 4.0, j as f64 / 2.0]);
             let dip = if s > 0.0 { sst(0.5975, 0.603, z) * (1.0 - sst(0.797, 0.8025, z)) } else { 0.0 };
-            let mut q: Vec<V3> = (-13i32..=13)
+            let mut q: Vec<V3> = (-(mid as i32)..=mid as i32)
                 .map(|c| {
-                    let w = min(XS[c.unsigned_abs() as usize], x);
+                    let w = min(xs[c.unsigned_abs() as usize], x);
                     let t = if x != 0.0 { w / x } else { 0.0 };
                     let y = r[0][1] + s * (0.022 * (1.0 - t * t) * edge - PAN * dip * (1.0 - sst(0.7025, 0.7085, w)));
                     [c.signum() as f64 * w, y, z]
@@ -199,10 +212,10 @@ fn ends(m: &mut Mesh, r: &[V3], s: f64) {
         .collect();
     let a = m.n;
     skin(m, &g, 0.0);
-    assert!(m.v[(a + 27 * 5 + 13) * 10 + 4] * s >= 0.0, "the {} of the car is inside out", if s > 0.0 { "nose" } else { "tail" });
+    assert!(m.v[(a + g[0].len() * 5 + mid) * 10 + 4] * s >= 0.0, "the {} of the car is inside out", if s > 0.0 { "nose" } else { "tail" });
     weld(m, 0, a);
 }
-pub fn wagon(pickup: bool) -> (Vec<f32>, Vec<u32>) {
+pub fn wagon(pickup: bool, lod: usize) -> (Vec<f32>, Vec<u32>) {
     let mut mesh = Mesh::default();
     let m = &mut mesh;
     #[rustfmt::skip]
@@ -213,44 +226,64 @@ pub fn wagon(pickup: bool) -> (Vec<f32>, Vec<u32>) {
         1.1, 1.14, 1.18, 1.22, 1.31, 1.4, 1.5, 1.6, 1.7, 1.8, 1.88, 1.96, 2.01,
         2.06, 2.12, 2.17, 2.21, 2.238, 2.256, 2.265,
     ];
-    let rows: Vec<Vec<V3>> = Y
+    // Keep the ends, pillars and changes of slope in the roof in every version.
+    let stations: &[f64] = match lod {
+        0 => &Y,
+        1 => &[
+            -2.27, -2.248, -2.19, -2.14, -2.04, -1.93, -1.82, -1.5, -1.1, -0.54, -0.425, -0.3, 0.1, 0.31, 0.37, 0.44, 0.7, 0.98, 1.1, 1.18, 1.31,
+            1.6, 1.88, 2.06, 2.17, 2.238, 2.265,
+        ],
+        _ => &[-2.27, -2.19, -2.04, -1.93, -1.5, -0.54, -0.3, 0.31, 0.44, 0.7, 1.1, 1.31, 1.88, 2.17, 2.265],
+    };
+    let rows: Vec<Vec<V3>> = stations
         .iter()
         .map(|&y| {
             let e = clamp((y.abs() - 2.06) / 0.212, 0.0, 1.0);
             let o = 1.0 - max(0.0, 1.0 - e * e).sqrt();
             let k = 1.0 - 0.105 * o;
-            let p: Vec<V3> = section(y, pickup).into_iter().map(|[x, z]| [x * k, y, mix(z, 0.6, o * 0.1)]).collect();
+            let section = section(y, pickup);
+            let profile = match lod {
+                0 => section,
+                1 => [0, 2, 3, 5, 6, 7, 8, 10, 11, 16, 17, 18, 19, 21].map(|i| section[i]).to_vec(),
+                _ => [0, 2, 5, 8, 11, 16, 18, 21].map(|i| section[i]).to_vec(),
+            };
+            let p: Vec<V3> = profile.into_iter().map(|[x, z]| [x * k, y, mix(z, 0.6, o * 0.1)]).collect();
             p.iter().map(|p| [-p[0], p[1], p[2]]).chain(p[..p.len() - 1].iter().rev().copied()).collect()
         })
         .collect();
     skin(m, &rows, 0.0);
-    ends(m, &rows[0], -1.0);
-    ends(m, &rows[rows.len() - 1], 1.0);
+    ends(m, &rows[0], -1.0, lod);
+    ends(m, &rows[rows.len() - 1], 1.0, lod);
     // floor, so no light gets under the shell. it reaches the nose, or the sunny road shows through a slit between them, seen through the wheel arch
     let floor = [[-0.757, -2.284], [0.757, -2.284], [0.757, 2.284], [-0.757, 2.284]]
         .map(|[x, y]| m.vert([x, y, 0.274], [0.0, 0.0, -1.0], [3.0, 0.0, 0.0, 1.0]));
     m.quad(floor);
     // wheels
-    let mut prof = vec![
-        [0.02, 0.07],
-        [0.1, 0.072],
-        [0.14, 0.06],
-        [0.17, 0.066],
-        [0.2, 0.078],
-        [0.206, 0.09],
-        [0.214, 0.092],
-        [0.225, 0.088],
-        [0.285, 0.098],
-        [0.306, 0.09],
-        [0.318, 0.07],
-    ];
-    for x in [0.04, 0.0, -0.04] {
-        prof.extend([[0.318, x + 0.006], [0.31, x + 0.003], [0.31, x - 0.003], [0.318, x - 0.006]]);
-    }
-    prof.extend([[0.318, -0.07], [0.306, -0.09], [0.2, -0.09]]);
+    let prof = if lod == 0 {
+        let mut prof = vec![
+            [0.02, 0.07],
+            [0.1, 0.072],
+            [0.14, 0.06],
+            [0.17, 0.066],
+            [0.2, 0.078],
+            [0.206, 0.09],
+            [0.214, 0.092],
+            [0.225, 0.088],
+            [0.285, 0.098],
+            [0.306, 0.09],
+            [0.318, 0.07],
+        ];
+        for x in [0.04, 0.0, -0.04] {
+            prof.extend([[0.318, x + 0.006], [0.31, x + 0.003], [0.31, x - 0.003], [0.318, x - 0.006]]);
+        }
+        prof.extend([[0.318, -0.07], [0.306, -0.09], [0.2, -0.09]]);
+        prof
+    } else {
+        vec![[0., 0.07], [0.205, 0.085], [0.302, 0.098], [R, 0.07], [R, -0.07], [0.2, -0.09]]
+    };
     for y in [AX_F, AX_R] {
         for s in [-1.0, 1.0] {
-            let n = 56;
+            let n = [40, 16, 10][lod];
             let rows: Vec<Vec<V3>> = (0..=n)
                 .map(|i| {
                     let a = (i as f64 / n as f64) * 2.0 * PI * s;
@@ -299,13 +332,14 @@ pub fn wagon(pickup: bool) -> (Vec<f32>, Vec<u32>) {
     }
     for s in [-1.0, 1.0] {
         let pw = |v: f64, e: f64| sign(v) * pow(v.abs(), e);
-        let rows: Vec<Vec<V3>> = (0..=8)
+        let (rings, sides) = [(8, 20), (4, 8), (3, 6)][lod];
+        let rows: Vec<Vec<V3>> = (0..=rings)
             .map(|i| {
-                let t = max(0.0, (i as f64 - 1.0) / 7.0);
+                let t = max(0.0, (i as f64 - 1.0) / (rings - 1) as f64);
                 let k = if i != 0 { max(0.0, 1.0 - pow(t, 2.8)).sqrt() } else { 0.0 };
-                (0..=20)
+                (0..=sides)
                     .map(|j| {
-                        let a = (j as f64 / 20.0) * 2.0 * PI;
+                        let a = (j as f64 / sides as f64) * 2.0 * PI;
                         [s * 0.945 + 0.084 * k * pw(cos(a), 0.62), 0.668 + 0.082 * t, 0.992 + 0.055 * k * pw(sin(a), 0.62)]
                     })
                     .collect()
@@ -326,7 +360,7 @@ pub fn wagon(pickup: bool) -> (Vec<f32>, Vec<u32>) {
                 kotak(m, [s * 0.544, y, 1.638], [0.029, 0.065, 0.046], 3.0);
             }
             let l = [[-1.82, 1.603], [-1.67, 1.68], [-0.08, 1.68], [0.08, 1.616]].map(|[y, z]| [s * 0.544, y, z]);
-            bar(m, &l, 0.023, 4.0, 9);
+            bar(m, &l, 0.023, 4.0, if lod == 0 { 9 } else { 4 });
         }
     }
     if pickup {
@@ -350,12 +384,16 @@ pub fn wagon(pickup: bool) -> (Vec<f32>, Vec<u32>) {
             bar(m, &l, 0.018, 3.0, 6);
         }
     }
+    if lod >= 2 {
+        return mesh.finish();
+    }
     // lips round the wheel openings: pressed out of the wing and rolled in
     for y0 in [AX_F, AX_R] {
         for s in [-1.0, 1.0] {
-            let rows: Vec<Vec<V3>> = (0..=40)
+            let segments = if lod == 0 { 40 } else { 12 };
+            let rows: Vec<Vec<V3>> = (0..=segments)
                 .map(|i| {
-                    let a = mix(-0.06, PI + 0.06, i as f64 / 40.0);
+                    let a = mix(-0.06, PI + 0.06, i as f64 / segments as f64);
                     [[0.3668, -0.02], [0.3668, 0.009], [0.3705, 0.0135], [0.379, 0.0125], [0.388, 0.006], [0.398, -0.002]]
                         .map(|[r, o]| {
                             let y = y0 + cos(a) * r * s;
@@ -367,6 +405,9 @@ pub fn wagon(pickup: bool) -> (Vec<f32>, Vec<u32>) {
                 .collect();
             skin(m, &rows, 0.0);
         }
+    }
+    if lod > 0 {
+        return mesh.finish();
     }
     for s in [-1.0, 1.0] {
         // rain gutter over the doors, door handles on two feet
@@ -406,5 +447,5 @@ pub fn wagon(pickup: bool) -> (Vec<f32>, Vec<u32>) {
         bar(m, &[[0.19, -2.244, 0.986], back(-0.02, -2.185)], 0.011, 3.0, 6);
         bar(m, &[[-0.17, -2.27, 0.87], [-0.14, -2.296, 0.87], [0.14, -2.296, 0.87], [0.17, -2.27, 0.87]], 0.012, 6.0, 6);
     }
-    (mesh.v.iter().map(|&x| x as f32).collect(), mesh.i)
+    mesh.finish()
 }

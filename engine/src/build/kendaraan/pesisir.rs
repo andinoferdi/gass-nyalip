@@ -2,27 +2,7 @@
 use super::*;
 
 const MAROON: Warna = otomotif(0.31, 0.028, 0.037);
-const JINGGA: Warna = lensa(0.92, 0.265, 0.012);
 const MIKA: Warna = lensa(0.48, 0.006, 0.004);
-
-/// A pane, lens or trim panel following the face of the body under it.
-fn panel(m: &Mesh, l: usize, at: impl Fn(f64, f64) -> V3, way: f64, outline: &[V2], radius: f64, color: Warna, rim: f64) {
-    let path = tumpul(outline, radius, if l == 0 { 4 } else { 1 });
-    tempel(m, &path, at, color, Tempel { way, l, karet: rim, e: if l == 0 { 0.005 } else { 0.012 }, ..Default::default() });
-}
-
-fn seam(m: &Mesh, at: impl Fn(f64, f64) -> V3, way: f64, outline: &[V2]) {
-    tempel(m, &tumpul(outline, 0.035, 3), at, KARET, Tempel { way, isi: false, karet: 0.0035, ..Default::default() });
-}
-
-/// Rest the blades just above the cowl, following the curve of the glass.
-fn wipers(m: &Mesh, cab: &Muka, base: f64) {
-    let glass = |x, z| add(cab.depan()(x, z), [0.0, -0.02, 0.0]);
-    for x in [-0.09, 0.5] {
-        pipa(m, [glass(x, base), glass(x - 0.27, base + 0.046)], 0.008, BESI, 5);
-        pipa(m, [-0.54, -0.27, 0.0].map(|u| glass(x + u, base + 0.046 - 0.03 * u)), 0.009, KARET, 5);
-    }
-}
 
 /// The outer lip curves both around the corner of the car and under the sill.
 fn bumper(m: &Mesh, l: usize, rear: bool, paint: Warna) {
@@ -31,11 +11,6 @@ fn bumper(m: &Mesh, l: usize, rear: bool, paint: Warna) {
     let profile = [(0.264, 0.914, 0.77), (0.287, 0.944, 0.92), (0.37, 0.997, 1.), (0.513, 1., 1.), (0.56, 0.99, 0.92), (0.577, 0.973, 0.8)];
     let rings = profile.map(|(z, w, d)| edge.iter().map(|p| [w * p[0], y + d * (p[1] - y), z]).collect::<Vec<_>>());
     kulitan(m, &rings, paint, Kulitan { ends: [1., 1.], ..Default::default() });
-}
-
-/// Close the inner faces of the wheel wells above the chassis.
-fn liners(m: &Mesh, y: f64) {
-    balok(m, 0., y, 0.298, 1.125, 0.79, 0.424, KARET, 0.);
 }
 
 /// The long-wheelbase, three-row family car. The closely spaced rings above the lamps
@@ -150,33 +125,6 @@ pub fn kapsul(l: usize) -> Mesh {
         },
         None,
     )
-}
-
-/// Fluted glass over a recessed reflector. The bright lower bowl catches the sky.
-fn reflektor(m: &Mesh, surface: impl Fn(f64, f64) -> V3) {
-    lembar(
-        m,
-        |u, v| {
-            let [x, y, z] = surface(u, v);
-            [x, y - 0.002 * cos(16. * TAU * u) - 0.005 * sin(PI * v), z]
-        },
-        32,
-        10,
-        |u: f64, v: f64| {
-            let r = hypot(&[(u - 0.5) * 3.0, (v - 0.5) * 2.]);
-            let bowl = if r < 0.22 {
-                0.26
-            } else if r < 0.88 {
-                1.20 - 0.9 * v
-            } else if r < 1.04 {
-                0.2
-            } else {
-                0.59
-            };
-            tone(LENSA, bowl * (0.85 + 0.15 * cos(16. * TAU * u)))
-        },
-        false,
-    );
 }
 
 fn muka_kapsul(m: &Mesh, l: usize, car: &Muka, skirt: Warna) {

@@ -43,7 +43,7 @@ test("the compiled engine builds the whole world, as the workers of the page do"
   assert.deepEqual(world.sizes, [137941864, 5703560]);
   assert.ok(world.steps.length > 5, "the loading line has something to say");
   assert.deepEqual(build("mirrors").sizes, [13762560]);
-  for (const [part, size] of [18919408, 21485952, 24285008, 31845016].entries()) assert.deepEqual(build("models", part).sizes, [size], `models ${part}`);
+  for (const [part, size] of [18919408, 21485952, 20930568, 29171000].entries()) assert.deepEqual(build("models", part).sizes, [size], `models ${part}`);
 });
 
 test("the only model files are those of our own cars and drivers, and every asset is on the source list", () => {

@@ -1,11 +1,14 @@
 //! What drives, stands and floats along the south coast: the step-through motorbikes and their riders, the painted truck, the tipper, the family wagon, the pickups with fish or fruit, the digger of the road works, the food cart and the outrigger boats.
-//! Metres, z up, the front towards -y, wheels on z = 0. l 0: everything, l 1: from about fifty metres, l 2: from far away.
+//! Metres, z up, the front towards -y, wheels on z = 0. l 0: close, l 1: intermediate, l 2: distant.
 #![allow(non_snake_case)]
 use crate::build::alat::*;
 use crate::build::orang::{Bahan, Bawah, KULIT, Kaki, Pengendara, Tangan, pengendara};
 use crate::build::perabot::*;
 
+mod hijauan;
+mod pasar;
 mod pesisir;
+pub use pasar::pikap;
 pub use pesisir::{kapsul, pikap_ikan};
 
 #[derive(Clone, Copy)]
@@ -71,10 +74,19 @@ pub const LAMPU: [f64; 4] = logam(0.86, 0.87, 0.88);
 pub const LENSA: [f64; 4] = lensa(0.86, 0.87, 0.88);
 pub const MERAH: [f64; 4] = cat(0.42, 0.012, 0.01);
 pub const REM: [f64; 4] = lampu(0.36, 0.012, 0.01);
+const JINGGA: Warna = lensa(0.92, 0.265, 0.012);
 pub const SEIN: [f64; 4] = cat(0.75, 0.2, 0.01);
 pub const TEMBUS: Warna = kaca;
 pub fn selesai(l: usize, f: impl Fn(&Mesh), o: Option<Gelap>) -> Mesh {
-    let m = bikin(f);
+    let m = Mesh {
+        min_bevel: match l {
+            0 => 0.,
+            1 => 0.018,
+            _ => 0.06,
+        },
+        ..Mesh::default()
+    };
+    f(&m);
     if l < 2 {
         let biasa = Gelap { rays: 0, cell: if l != 0 { 0.12 } else { 0.0 }, reach: 1.4, dark: 0.85, ..Default::default() };
         gelap(&m, Gelap { rays: if l != 0 { 10 } else { 16 }, ..o.unwrap_or(biasa) });
@@ -112,7 +124,11 @@ pub fn tumpul(P: &[V2], r: f64, n: usize) -> Vec<V2> {
 pub fn tempel(m: &Mesh, O: &[V2], at: impl Fn(f64, f64) -> V3, a: Warna, o: Tempel) {
     let Tempel { karet, bibir, way, e, l, isi, .. } = o;
     // long edges are cut up, so that the piece follows the curve under it
-    let gap = if l != 0 { 0.3 } else { 0.12 };
+    let gap = match l {
+        0 => 0.12,
+        1 => 0.32,
+        _ => 0.55,
+    };
     let O = O.datar(|p, i| {
         let b = O[(i + 1) % O.len()];
         let n = 1usize.max((hypot(&[b[0] - p[0], b[1] - p[1]]) / gap).ceil() as usize);
@@ -129,7 +145,12 @@ pub fn tempel(m: &Mesh, O: &[V2], at: impl Fn(f64, f64) -> V3, a: Warna, o: Temp
         let n = nrm(cross(d(0), d(1)));
         if way > 0.0 { n } else { n.peta(|v, _| -v) }
     };
-    let T = if l != 0 { vec![0.55, 1.0] } else { vec![0.2, 0.4, 0.6, 0.8, 1.0] };
+    // Preserve the outline. Only close glass needs the additional rings to follow its curvature.
+    let T: &[f64] = match l {
+        0 => &[0.28, 0.56, 0.82, 1.],
+        1 => &[0.55, 1.],
+        _ => &[1.],
+    };
     let put = |p: [f64; 2]| {
         let n = N(p);
         let P = at(p[0], p[1]);
@@ -175,9 +196,11 @@ pub fn tempel(m: &Mesh, O: &[V2], at: impl Fn(f64, f64) -> V3, a: Warna, o: Temp
 }
 /// a body pulled up from the plan of a rounded box. w, f, b, r of z: half width, front, back, corner. roda: [y, z, R] of the arches, cut out of its lower edge
 pub fn badan<'a>(m: &Mesh, S: &'a Bodi<'a>, a: Warna, l: usize) -> Muka<'a> {
-    let nC = if l != 0 { 3 } else { 10 };
-    let nF = if l != 0 { 4 } else { 16 };
-    let arc = if l != 0 { 6 } else { 22 };
+    let (nC, nF, arc) = match l {
+        0 => (9, 14, 18),
+        1 => (3, 4, 6),
+        _ => (2, 3, 4),
+    };
     let R = |z: f64| (S.r)(z);
     let fr = |x: f64, z: f64| S.fr(x, z);
     let bk = |x: f64, z: f64| S.bk(x, z);
@@ -378,28 +401,34 @@ impl Muka<'_> {
 }
 /// a road wheel, its outer face to +x or -x. gaya: "pelek" pressed steel, "truk" with nuts and hand holes, "racing" alloy
 pub fn roda4(m: &Mesh, x: f64, y: f64, z: f64, r: f64, w: f64, side: f64, gaya: &str, l: usize) {
-    let n = if l > 1 { 10 } else { if l != 0 { 14 } else { 44 } };
+    let n = match l {
+        0 => 36,
+        1 => 14,
+        _ => 10,
+    };
     let h = w / 2.0;
     let rr = r * (if gaya == "truk" { 0.55 } else { 0.6 });
     let q = bikin(|o| {
-        let tread = if l != 0 {
-            vec![[r, -h * 0.7], [r, h * 0.7]]
-        } else {
-            vec![
-                [r * 0.985, -h * 0.8],
-                [r, -h * 0.66],
-                [r, -h * 0.4],
-                [r - 0.009, -h * 0.38],
-                [r - 0.009, -h * 0.3],
-                [r, -h * 0.28],
-                [r, h * 0.28],
-                [r - 0.009, h * 0.3],
-                [r - 0.009, h * 0.38],
-                [r, h * 0.4],
-                [r, h * 0.66],
-                [r * 0.985, h * 0.8],
-            ]
-        };
+        // The tread grooves and flanges fall below one pixel before the first switch.
+        if l > 0 {
+            bubut(o, 0., 0., 0., [[0., -h * 0.82], [r * 0.87, -h], [r, -h * 0.78], [r, h * 0.78], [r * 0.87, h], [rr, h * 0.92]], n, BAN, 1., 1.);
+            bubut(o, 0., 0., 0., [[rr, h * 0.92], [rr * 0.68, h * 0.44], [0., h * 0.72]], n, ALU, 1., 1.);
+            return;
+        }
+        let tread = [
+            [r * 0.985, -h * 0.8],
+            [r, -h * 0.66],
+            [r, -h * 0.4],
+            [r - 0.009, -h * 0.38],
+            [r - 0.009, -h * 0.3],
+            [r, -h * 0.28],
+            [r, h * 0.28],
+            [r - 0.009, h * 0.3],
+            [r - 0.009, h * 0.38],
+            [r, h * 0.4],
+            [r, h * 0.66],
+            [r * 0.985, h * 0.8],
+        ];
         bubut(
             o,
             0.0,
@@ -435,9 +464,6 @@ pub fn roda4(m: &Mesh, x: f64, y: f64, z: f64, r: f64, w: f64, side: f64, gaya: 
             1.0,
         );
         bubut(o, 0.0, 0.0, 0.0, [[0.0, -h * 0.4], [rr, -h * 0.4]].balik(), n, BESI, 1.0, 1.0);
-        if l != 0 {
-            return;
-        }
         // Raised sidewall bead, dust cap and a recessed valve on the rim.
         bubut(o, 0.0, 0.0, 0.0, [[r * 0.77, h * 0.99], [r * 0.78, h * 1.025], [r * 0.8, h]], n, BAN, 1.0, 1.0);
         bubut(o, 0.0, 0.0, h * (if gaya == "truk" { 0.94 } else { 0.67 }), [[rr * 0.22, 0.0], [rr * 0.19, 0.01], [0.0, 0.013]], 20, ALU, 1.0, 1.0);
@@ -477,31 +503,68 @@ pub fn roda4(m: &Mesh, x: f64, y: f64, z: f64, r: f64, w: f64, side: f64, gaya: 
 pub fn persegi(y0: f64, z0: f64, y1: f64, z1: f64) -> [V2; 4] {
     [[y0, z0], [y1, z0], [y1, z1], [y0, z1]]
 }
-/// a square lamp: housing, reflector and lens
-pub fn lampudepan(m: &Mesh, x: f64, y: f64, z: f64, w: f64, h: f64, l: usize) {
-    balok(m, x, y, z - h / 2.0, w + 0.03, 0.05, h + 0.03, BESI, 0.012);
-    balok(m, x, y - 0.02, z - h / 2.0 + 0.015, w, 0.03, h, LENSA, 0.014);
-    if l != 0 {
-        return;
-    }
-    let r = h * 0.34;
-    pasang(
-        m,
-        &bikin(|o| {
-            bubut(o, 0.0, 0.0, 0.0, [[r, 0.0], [r, 0.006], [r * 0.85, 0.008], [r * 0.8, 0.0]], 24, KROM, 1.0, 1.0);
-            bubut(o, 0.0, 0.0, 0.0, [[r * 0.85, 0.0], [r * 0.72, 0.007], [r * 0.44, 0.012], [0.0, 0.014]], 24, LENSA, 1.0, 1.0);
-        }),
-        Pasang { x, y: y - 0.035, z: z + 0.015, tilt: PI / 2.0, ..Default::default() },
-    );
-    for s in [-1.0, 1.0] {
-        balok(m, x + s * w * 0.37, y - 0.036, z - h / 2.0 + 0.025, 0.003, 0.003, h - 0.02, ALU, 0.0);
+/// A pane, lens or trim panel following the face of the body under it.
+fn panel(m: &Mesh, l: usize, at: impl Fn(f64, f64) -> V3, way: f64, outline: &[V2], radius: f64, color: Warna, rim: f64) {
+    let path = tumpul(outline, radius, if l == 0 { 4 } else { 1 });
+    tempel(m, &path, at, color, Tempel { way, l, karet: rim, e: if l == 0 { 0.005 } else { 0.012 }, ..Default::default() });
+}
+
+fn seam(m: &Mesh, at: impl Fn(f64, f64) -> V3, way: f64, outline: &[V2]) {
+    tempel(m, &tumpul(outline, 0.035, 3), at, KARET, Tempel { way, isi: false, karet: 0.0035, ..Default::default() });
+}
+
+/// Rest the blades just above the cowl, following the curve of the glass.
+fn wipers(m: &Mesh, cab: &Muka, base: f64) {
+    let glass = |x, z| add(cab.depan()(x, z), [0.0, -0.02, 0.0]);
+    for x in [-0.09, 0.5] {
+        pipa(m, [glass(x, base), glass(x - 0.27, base + 0.046)], 0.008, BESI, 5);
+        pipa(m, [-0.54, -0.27, 0.0].map(|u| glass(x + u, base + 0.046 - 0.03 * u)), 0.009, KARET, 5);
     }
 }
-pub fn lampubelakang(m: &Mesh, x: f64, y: f64, z: f64, w: f64, h: f64) {
-    balok(m, x, y, z, w + 0.02, 0.04, h + 0.02, BESI, 0.008);
-    balok(m, x, y + 0.022, z + 0.01 + h * 0.52, w, 0.03, h * 0.48, REM, 0.01);
-    balok(m, x, y + 0.022, z + 0.01 + h * 0.26, w, 0.03, h * 0.23, SEIN, 0.008);
-    balok(m, x, y + 0.022, z + 0.01, w, 0.03, h * 0.23, LAMPU, 0.008);
+
+/// Close the inner faces of the wheel wells above the chassis.
+fn liners(m: &Mesh, y: f64) {
+    balok(m, 0., y, 0.298, 1.125, 0.79, 0.424, KARET, 0.);
+}
+
+/// Fluted glass over a recessed reflector. The bright lower bowl catches the sky.
+fn reflektor(m: &Mesh, surface: impl Fn(f64, f64) -> V3) {
+    lembar(
+        m,
+        |u, v| {
+            let [x, y, z] = surface(u, v);
+            [x, y - 0.002 * cos(16. * TAU * u) - 0.005 * sin(PI * v), z]
+        },
+        24,
+        8,
+        |u: f64, v: f64| {
+            let r = hypot(&[(u - 0.5) * 3.0, (v - 0.5) * 2.]);
+            let bowl = if r < 0.22 {
+                0.26
+            } else if r < 0.88 {
+                1.20 - 0.9 * v
+            } else if r < 1.04 {
+                0.2
+            } else {
+                0.59
+            };
+            tone(LENSA, bowl * (0.85 + 0.15 * cos(16. * TAU * u)))
+        },
+        false,
+    );
+}
+
+/// A truck's rear lighting board is suspended from the chassis on two brackets.
+fn buritan_truk(m: &Mesh, y: f64, plat: &str) {
+    balok(m, 0., y - 0.053, 0.678, 1.897, 0.109, 0.211, BESI, 0.008);
+    for s in [-1., 1.] {
+        balok(m, s * 0.419, y - 0.06, 0.557, 0.082, 0.119, 0.387, BESI, 0.006);
+        balok(m, s * 0.732, y, 0.693, 0.415, 0.046, 0.179, KARET, 0.011);
+        for (x, w, c) in [(0.595, 0.103, LENSA), (0.729, 0.147, REM), (0.866, 0.106, JINGGA)] {
+            balok(m, s * x, y + 0.025, 0.708, w, 0.032, 0.145, c, 0.008);
+        }
+    }
+    belakang(m, plat, 0., y + 0.008, 0.713, 0.435, 0.135, 0.);
 }
 /// a plate or a picture on the back
 pub fn belakang(m: &Mesh, name: &str, x: f64, y: f64, z: f64, w: f64, h: f64, cloth: f64) {
@@ -511,7 +574,7 @@ pub fn samping(m: &Mesh, name: &str, s: f64, x: f64, y: f64, z: f64, w: f64, h: 
     pasang(m, &bikin(|o| poster(o, name, 0.0, 0.0, z, w, h, cloth)), Pasang { x: s * x, y, yaw: s * PI / 2.0, ..Default::default() })
 }
 /// an arm with a mirror at its end
-pub fn spion(m: &Mesh, s: f64, x: f64, y: f64, z: f64, l: usize) {
+fn spion(m: &Mesh, s: f64, x: f64, y: f64, z: f64, l: usize) {
     pipa(
         m,
         [[s * x, y, z + 0.3], [s * (x + 0.17), y - 0.09, z + 0.3], [s * (x + 0.19), y - 0.09, z - 0.12], [s * x, y, z - 0.12]],
@@ -522,13 +585,9 @@ pub fn spion(m: &Mesh, s: f64, x: f64, y: f64, z: f64, l: usize) {
     balok(m, s * (x + 0.19), y - 0.09, z - 0.06, 0.15, 0.045, 0.28, BESI, 0.016);
     balok(m, s * (x + 0.19), y - 0.066, z - 0.045, 0.125, 0.006, 0.25, LAMPU, 0.0);
 }
-pub fn wiper(m: &Mesh, at: impl Fn(f64, f64) -> V3, x: f64, z: f64, d: f64) {
-    let P = [at(x, z), at(x + d, z + 0.34)].peta(|p, _| [p[0], p[1] - 0.014, p[2]]);
-    pipa(m, P, [0.007, 0.004], BESI, 4);
-}
 // ------------------------------------------------------------------ the truck
 /// the cab of a six-wheeler, tilted forward to open. front at y0
-pub fn kabin(m: &Mesh, y0: f64, warna: Warna, l: usize) {
+fn kabin(m: &Mesh, y0: f64, warna: Warna, l: usize, plat: &str) {
     let S = Bodi {
         bawah: 0.62,
         depan: 0.6,
@@ -558,7 +617,7 @@ pub fn kabin(m: &Mesh, y0: f64, warna: Warna, l: usize) {
     let k = if l != 0 { 1 } else { 4 };
     tempel(
         m,
-        &tumpul(&[[-0.75, 1.42], [0.75, 1.42], [0.7, 2.0], [-0.7, 2.0]], 0.09, k),
+        &tumpul(&[[-0.813, 1.395], [0.813, 1.395], [0.74, 2.024], [-0.74, 2.024]], 0.09, k),
         B.depan(),
         TEMBUS,
         Tempel { karet: 0.016, l, way: 1.0, ..Default::default() },
@@ -566,7 +625,7 @@ pub fn kabin(m: &Mesh, y0: f64, warna: Warna, l: usize) {
     for s in [-1.0, 1.0] {
         tempel(
             m,
-            &tumpul(&[[y0 + 0.36, 1.42], [y0 + 1.12, 1.42], [y0 + 1.1, 1.97], [y0 + 0.5, 1.97]], 0.06, k),
+            &tumpul(&[[y0 + 0.245, 1.39], [y0 + 1.12, 1.39], [y0 + 1.1, 1.985], [y0 + 0.402, 1.985]], 0.06, k),
             B.sisi(s),
             TEMBUS,
             Tempel { karet: 0.012, way: s, l, ..Default::default() },
@@ -584,58 +643,36 @@ pub fn kabin(m: &Mesh, y0: f64, warna: Warna, l: usize) {
         // door: its gap, its handle, the step below it
         tempel(
             m,
-            &tumpul(&[[y0 + 0.3, 1.0], [y0 + 0.46, 0.94], [y0 + 1.15, 0.98], [y0 + 1.16, 2.03], [y0 + 0.47, 2.03], [y0 + 0.3, 1.44]], 0.05, 4),
+            &tumpul(&[[y0 + 0.3, 1.0], [y0 + 0.46, 0.94], [y0 + 1.15, 0.98], [y0 + 1.16, 2.03], [y0 + 0.39, 2.03], [y0 + 0.201, 1.4]], 0.05, 4),
             B.sisi(s),
             warna,
             Tempel { karet: 0.0035, way: s, isi: false, ..Default::default() },
         );
         balok(m, s * 0.945, y0 + 1.04, 1.24, 0.03, 0.13, 0.035, BESI, 0.008);
-        balok(m, s * 0.86, y0 + 0.36, 0.5, 0.18, 0.3, 0.05, BESI, 0.01);
+        balok(m, s * 0.86, y0 + 0.307, 0.47, 0.29, 0.38, 0.067, BESI, 0.014);
+        balok(m, s * 0.994, y0 + 0.307, 0.48, 0.03, 0.364, 0.029, ALU, 0.006);
+        pipa(m, [[s * 0.926, y0 + 0.54, 1.39], [s * 0.886, y0 + 0.61, 1.985]], 0.012, KARET, 6);
         spion(m, s, 0.9, y0 + 0.24, 1.5, l);
     }
-    // the black mask with its lamps, the badge, the bumper in two colours
-    tempel(
-        m,
-        &tumpul(&[[-0.82, 1.0], [0.82, 1.0], [0.82, 1.26], [-0.82, 1.26]], 0.05, k),
-        B.depan(),
-        KARET,
-        Tempel { karet: 0.0, l, ..Default::default() },
-    );
-    if !(l != 0) {
-        for i in 0..4 {
-            pipa(
-                m,
-                [-0.5, -0.25, 0.0, 0.25, 0.5].peta(|x, _| {
-                    let mut p = B.depan()(x, 1.05 + (i as f64) * 0.05);
-                    p[1] -= 0.012;
-                    p
-                }),
-                0.009,
-                KROM,
-                5,
-            );
-        }
-    }
-    bubut(m, 0.0, y0 - 0.02, 1.07, [[0.0, 0.0], [0.055, 0.004], [0.06, 0.06], [0.055, 0.115], [0.0, 0.12]], 14, MERAH, 1.0, 0.3);
-    for s in [-1.0, 1.0] {
-        lampudepan(m, s * 0.66, y0 + 0.02, 1.12, 0.22, 0.17, l);
-        balok(m, s * 0.845, y0 + 0.09, 1.04, 0.1, 0.09, 0.16, SEIN, 0.02);
-    }
-    balok(m, 0.0, y0 + 0.05, 0.56, 1.86, 0.2, 0.26, WARNA.putih, 0.04);
-    balok(m, 0.0, y0 - 0.052, 0.6, 1.5, 0.012, 0.07, MERAH, 0.0);
-    for s in [-1.0, 1.0] {
-        balok(m, s * 0.6, y0 - 0.055, 0.7, 0.2, 0.02, 0.09, LAMPU, 0.01);
-    }
-    poster(m, "plat2", 0.0, y0 - 0.062, 0.68, 0.42, 0.115, 0.0);
-    if l != 0 {
+    pasar::muka_truk(m, l, &B, y0, warna, plat);
+    if l > 0 {
         return;
     }
-    wiper(m, B.depan(), -0.55, 1.43, 0.42);
-    wiper(m, B.depan(), 0.05, 1.43, 0.42);
-    // the sun visor every driver adds, with the name of the truck, a row of lamps over it and tassels behind the glass
-    lembar(m, |u, v| [mix(-0.78, 0.78, u), y0 + 0.13 - 0.17 * v + 0.05 * sq(2.0 * u - 1.0), 2.06 - 0.09 * v], 10, 2, cat(0.02, 0.09, 0.3), true);
+    wipers(m, &B, 1.425);
+    // A sun visor and a row of marker lamps.
+    lembar(
+        m,
+        |u, v| [mix(-0.78, 0.78, u), y0 + 0.25 - 0.29 * v + 0.06 * sq(2.0 * u - 1.0), 2.084 - 0.095 * v - 0.025 * sq(2. * u - 1.)],
+        10,
+        2,
+        tone(warna, 0.64),
+        true,
+    );
+    balok(m, 0., y0 + 0.414, 2.157, 1.361, 0.086, 0.061, KARET, 0.016);
     for i in -2..=2 {
-        bola(m, (i as f64) * 0.3, y0 + 0.3, 2.235, 0.035, if (i as usize) % 2 != 0 { SEIN } else { lampu(0.7, 0.32, 0.05) }, 10, 0.8);
+        let x = i as f64 * 0.3;
+        balok(m, x, y0 + 0.402, 2.156, 0.095, 0.159, 0.067, BESI, 0.021);
+        balok(m, x, y0 + 0.373, 2.202, 0.084, 0.131, 0.053, JINGGA, 0.019);
     }
     pipa(m, [[0.7, y0 + 0.42, 2.18], [0.72, y0 + 0.5, 2.75]], [0.005, 0.002], BESI, 4);
 }
@@ -674,7 +711,7 @@ pub fn rangka(m: &Mesh, y0: f64, y1: f64, ya: f64, l: usize) {
             );
         }
     }
-    bubut(m, 0.0, 0.0, 0.0, [[0.0; 2]; 0], 4, BESI, 1.0, 1.0);
+
     pasang(
         m,
         &bikin(|o| {
@@ -694,6 +731,13 @@ pub fn rangka(m: &Mesh, y0: f64, y1: f64, ya: f64, l: usize) {
     );
     balok(m, -0.68, ya - 1.35, 0.44, 0.34, 0.5, 0.34, BESI, 0.02);
     for s in [-1.0, 1.0] {
+        // Rails protect the tank and hanging box between the axles.
+        for y in [y0 + 1.416, ya - 0.72] {
+            balok(m, s * 0.934, y, 0.395, 0.05, 0.061, 0.533, BESI, 0.005);
+        }
+        for h in [0.405, 0.611] {
+            balok(m, s * 0.965, (y0 + ya + 0.696) * 0.5, h, 0.047, ya - y0 - 2.046, 0.063, ALU, 0.009);
+        }
         // mudflaps
         lembar(m, |u, v| [s * 0.7 + (u - 0.5) * 0.46, ya + 0.6 + 0.05 * v * v, 0.86 - 0.62 * v], 4, 5, KARET, true);
         balok(m, s * 0.7, ya + 0.665, 0.3, 0.44, 0.006, 0.035, WARNA.putih, 0.0);
@@ -713,7 +757,7 @@ pub fn truk(l: usize, v: usize) -> Mesh {
             let warna = if v != 0 { otomotif(0.02, 0.2, 0.1) } else { otomotif(0.74, 0.4, 0.015) };
             let bak = if v != 0 { papan(0.05, 0.24, 0.1) } else { papan(0.06, 0.14, 0.34) };
             let kerangka = if v != 0 { otomotif(0.66, 0.42, 0.03) } else { otomotif(0.72, 0.68, 0.56) };
-            kabin(m, y0, warna, l);
+            kabin(m, y0, warna, l, "plat2");
             for s in [-1.0, 1.0] {
                 roda4(m, s * 0.79, y0 + 0.98, 0.39, 0.39, 0.2, s, "truk", l);
             }
@@ -764,38 +808,30 @@ pub fn truk(l: usize, v: usize) -> Mesh {
                     balok(m, -0.82 + (i as f64) * 0.328, Z + 0.027, 0.525, 0.16, 0.006, 0.12, MERAH, 0.0);
                 }
             }
-            for s in [-1.0, 1.0] {
-                lampubelakang(m, s * 0.8, Z - 0.02, 0.7, 0.3, 0.13);
-            }
-            belakang(m, "plat2", 0.0, Z + 0.02, 0.74, 0.43, 0.12, 0.0);
+            buritan_truk(m, Z - 0.02, "plat2");
             if v != 0 {
-                let _R = dice(77);
-                for j in 0..2 {
-                    for i in 0..if l != 0 { 5 } else { 8 } {
-                        for q in 0..3 {
-                            let y = mix(A + 0.35, Z - 0.3, ((i as f64) + 0.5) / (if l != 0 { 5.0 } else { 8.0 }));
-                            let x = ((q as f64) - 1.0) * 0.62;
-                            let z = zf + 0.62 + (j as f64) * 0.3;
-                            let w = 0.31;
-                            let d = if l != 0 { 0.44 } else { 0.29 };
-                            if l > 1 && !(j != 0) {
-                                continue;
-                            }
-                            kain(
-                                m,
-                                "karung",
-                                |a, b| {
-                                    let t = a * TAU;
-                                    let k = max(0.0, 1.0 - pow(2.0 * b - 1.0, 6.0)).sqrt();
-                                    [x + (b - 0.5) * 2.0 * w, y + d * cos(t) * (0.55 + 0.45 * k), z + 0.17 * sin(t) * k + 0.15]
-                                },
-                                if l != 0 { 8 } else { 14 },
-                                if l != 0 { 3 } else { 7 },
-                                [2.0, 1.0],
-                                0.3,
-                                false,
-                            );
-                        }
+                // The closed bed hides the whole bottom row of sacks.
+                for i in 0..if l != 0 { 5 } else { 8 } {
+                    for q in 0..3 {
+                        let y = mix(A + 0.35, Z - 0.3, ((i as f64) + 0.5) / (if l != 0 { 5.0 } else { 8.0 }));
+                        let x = ((q as f64) - 1.0) * 0.62;
+                        let z = zf + 0.92;
+                        let w = 0.31;
+                        let d = if l != 0 { 0.44 } else { 0.29 };
+                        kain(
+                            m,
+                            "karung",
+                            |a, b| {
+                                let t = a * TAU;
+                                let k = max(0.0, 1.0 - pow(2.0 * b - 1.0, 6.0)).sqrt();
+                                [x + (b - 0.5) * 2.0 * w, y + d * cos(t) * (0.55 + 0.45 * k), z + 0.17 * sin(t) * k + 0.15]
+                            },
+                            if l != 0 { 6 } else { 12 },
+                            if l != 0 { 3 } else { 6 },
+                            [2.0, 1.0],
+                            0.3,
+                            false,
+                        );
                     }
                 }
             } else {
@@ -842,7 +878,7 @@ pub fn dumptruk(l: usize) -> Mesh {
             let zf = 1.06;
             let H = 0.95;
             let c = otomotif(0.7, 0.36, 0.012);
-            kabin(m, y0, otomotif(0.03, 0.12, 0.42), l);
+            kabin(m, y0, otomotif(0.03, 0.12, 0.42), l, "plat3");
             for s in [-1.0, 1.0] {
                 roda4(m, s * 0.79, y0 + 0.98, 0.39, 0.39, 0.2, s, "truk", l);
             }
@@ -905,24 +941,11 @@ pub fn dumptruk(l: usize) -> Mesh {
                 }
             }
             balok(m, 0.0, Z - 0.25, 0.55, 1.9, 0.09, 0.12, WARNA.putih, 0.012);
-            for s in [-1.0, 1.0] {
-                lampubelakang(m, s * 0.78, Z - 0.28, 0.72, 0.3, 0.13);
-            }
-            belakang(m, "plat3", 0.0, Z - 0.2, 0.7, 0.43, 0.12, 0.0);
+            buritan_truk(m, Z - 0.25, "plat3");
         },
         None,
     )
 }
-// ------------------------------------------------------------------ small vans
-pub fn NOSE(y0: f64) -> impl Fn(f64) -> f64 {
-    move |z: f64| {
-        y0 + 0.05 * sq(clamp((0.55 - z) / 0.25, 0.0, 1.0))
-            + 0.06 * clamp((z - 0.62) / 0.35, 0.0, 1.0)
-            + 0.56 * pow(clamp((z - 0.95) / 0.82, 0.0, 1.0), 1.05)
-            + 0.12 * sq(clamp((z - 1.68) / 0.12, 0.0, 1.0))
-    }
-}
-
 fn bak_pikap(m: &Mesh, l: usize, warna: Warna, A: f64, Z: f64, zf: f64, H: f64) {
     let gelapan = tone(warna, 0.82);
     // the bed: floor, ribbed sides, the gate at the back, the rail behind the cab
@@ -964,203 +987,6 @@ fn bak_pikap(m: &Mesh, l: usize, warna: Warna, A: f64, Z: f64, zf: f64, H: f64) 
     }
     balok(m, 0.0, A, zf - 0.02, 1.66, 0.035, H, warna, 0.006);
 }
-/// the workhorse with a flat bed. muat: "degan" green coconuts, "pisang", "" empty
-pub fn pikap(l: usize, paint: Warna, muat: &str) -> Mesh {
-    let warna = otomotif(paint[0], paint[1], paint[3]);
-    selesai(
-        l,
-        |m| {
-            let y0 = -2.12;
-            let A = -0.5;
-            let Z = 2.05;
-            let zf = 0.72;
-            let H = 0.36;
-            let S = Bodi {
-                bawah: 0.34,
-                depan: 0.36,
-                belakang: 0.4,
-                sabuk: 1.08,
-                naik: &if l != 0 { vec![1.6, 1.86] } else { vec![1.16, 1.28, 1.42, 1.56, 1.68, 1.77, 1.83, 1.86] },
-                kubah: 0.045,
-                w: &|z: f64| {
-                    0.83 - 0.02 * clamp((0.55 - z) / 0.2, 0.0, 1.0)
-                        - 0.07 * clamp((z - 1.05) / 0.75, 0.0, 1.0)
-                        - 0.09 * sq(clamp((z - 1.7) / 0.16, 0.0, 1.0))
-                },
-                f: &|z: f64| (NOSE(y0))(z - 0.06),
-                b: &|z: f64| A - 0.04 - 0.06 * sq(clamp((z - 1.7) / 0.16, 0.0, 1.0)),
-                r: &|_| 0.13,
-                bow: 0.09,
-                bowB: Some(0.0),
-                roda: &[[-1.3, 0.32, 0.39]],
-                dalam: 0.3,
-                ..Default::default()
-            };
-            let B = badan(m, &S, warna, l);
-            let k = if l != 0 { 1 } else { 4 };
-            tempel(
-                m,
-                &tumpul(&[[-0.65, 1.1], [0.65, 1.1], [0.59, 1.69], [-0.59, 1.69]], 0.08, k),
-                B.depan(),
-                TEMBUS,
-                Tempel { karet: 0.013, l, ..Default::default() },
-            );
-            tempel(
-                m,
-                &tumpul(&[[-0.55, 1.2], [0.55, 1.2], [0.52, 1.66], [-0.52, 1.66]], 0.06, k),
-                B.belakang(),
-                TEMBUS,
-                Tempel { karet: 0.012, way: -1.0, l, ..Default::default() },
-            );
-            for s in [-1.0, 1.0] {
-                tempel(
-                    m,
-                    &tumpul(&[[-1.42, 1.11], [-0.68, 1.11], [-0.68, 1.66], [-1.06, 1.66]], 0.06, k),
-                    B.sisi(s),
-                    TEMBUS,
-                    Tempel { karet: 0.011, way: s, l, ..Default::default() },
-                );
-                if !(l != 0) {
-                    tempel(
-                        m,
-                        &tumpul(&[[-1.48, 1.06], [-0.84, 0.7], [-0.84, 0.44], [-0.62, 0.44], [-0.62, 1.71], [-1.1, 1.71]], 0.04, 4),
-                        B.sisi(s),
-                        warna,
-                        Tempel { karet: 0.0032, way: s, isi: false, ..Default::default() },
-                    );
-                    balok(m, s * 0.835, -0.74, 0.94, 0.025, 0.12, 0.03, BESI, 0.006);
-                    spion(m, s, 0.8, -1.5, 1.24, 1);
-                }
-                lampudepan(m, s * 0.58, y0 + 0.055, 0.8, 0.22, 0.16, l);
-                balok(m, s * 0.755, y0 + 0.13, 0.72, 0.08, 0.1, 0.15, SEIN, 0.02);
-                roda4(m, s * 0.71, -1.3, 0.315, 0.315, 0.175, s, "pelek", l);
-                roda4(m, s * 0.71, 1.12, 0.315, 0.315, 0.175, s, "pelek", l);
-                balok(m, s * 0.36, 0.7, 0.44, 0.07, 2.7, 0.14, BESI, 0.006);
-            }
-            // a black mask from lamp to lamp with a bright strip and a round badge
-            tempel(
-                m,
-                &tumpul(&[[-0.5, 0.71], [0.5, 0.71], [0.5, 0.885], [-0.5, 0.885]], 0.03, k),
-                B.depan(),
-                KARET,
-                Tempel { karet: 0.0, l, e: 0.004, ..Default::default() },
-            );
-            if l < 2 {
-                for i in 0..4 {
-                    pipa(
-                        m,
-                        [-0.46, -0.23, 0.0, 0.23, 0.46].peta(|x, _| {
-                            let mut p = B.depan()(x, 0.735 + (i as f64) * 0.042);
-                            p[1] -= 0.011;
-                            p
-                        }),
-                        if i == 3 { 0.009 } else { 0.005 },
-                        if i == 3 { KROM } else { BESI },
-                        5,
-                    );
-                }
-                let c = B.depan()(0.0, 0.8);
-                pasang(
-                    m,
-                    &bikin(|o| bubut(o, 0.0, 0.0, 0.0, [[0.05, 0.0], [0.05, 0.012], [0.036, 0.018], [0.0, 0.018]], 16, KROM, 1.0, 0.8)),
-                    Pasang { x: 0.0, y: c[1] - 0.008, z: c[2], tilt: PI / 2.0, ..Default::default() },
-                );
-            }
-            balok(m, 0.0, y0 + 0.02, 0.38, 1.62, 0.13, 0.17, WARNA.putih, 0.03);
-            poster(m, "plat", 0.0, y0 - 0.05, 0.42, 0.4, 0.11, 0.0);
-            pipa(m, [[-0.62, 1.12, 0.31], [0.62, 1.12, 0.31]], 0.05, BESI, if l != 0 { 5 } else { 9 });
-            bak_pikap(m, l, warna, A, Z, zf, H);
-            for s in [-1.0, 1.0] {
-                lampubelakang(m, s * 0.66, Z - 0.06, 0.5, 0.28, 0.12);
-            }
-            balok(m, 0.0, Z - 0.08, 0.42, 1.5, 0.06, 0.08, BESI, 0.01);
-            belakang(m, "plat", 0.0, Z + 0.0, 0.52, 0.4, 0.11, 0.0);
-            let R = dice(9);
-            if muat == "degan" {
-                if l != 0 {
-                    lembar(
-                        m,
-                        |u, v| {
-                            let x = 2.0 * u - 1.0;
-                            let y = 2.0 * v - 1.0;
-                            [
-                                x * 0.8,
-                                mix(A + 0.05, Z - 0.05, v),
-                                zf + H - 0.1 + 0.36 * (1.0 - pow(x, 4.0)) * (1.0 - pow(y, 6.0)) + 0.05 * sin(u * 40.0) * sin(v * 53.0),
-                            ]
-                        },
-                        7,
-                        12,
-                        daun(0.13, 0.29, 0.035),
-                        false,
-                    );
-                } else {
-                    for j in 0..4 {
-                        for i in 0..11 - j {
-                            for q in 0..7 - j {
-                                if (((j < 1 && q > 0) && q < 6 - j) && i > 0) && i < 10 - j {
-                                    continue;
-                                }
-                                let x = ((q as f64) - (6.0 - (j as f64)) / 2.0) * 0.225 + 0.02 * (R.r() - 0.5);
-                                let y = (A + Z) / 2.0 + ((i as f64) - (10.0 - (j as f64)) / 2.0) * 0.222 + 0.03 * (R.r() - 0.5);
-                                let g = if R.r() < 0.14 { daun(0.42, 0.26, 0.05) } else { daun(0.09 + 0.1 * R.r(), 0.24 + 0.1 * R.r(), 0.03) };
-                                pasang(
-                                    m,
-                                    &bikin(|o| {
-                                        bubut(
-                                            o,
-                                            0.0,
-                                            0.0,
-                                            -0.115,
-                                            [[0.03, 0.0], [0.085, 0.03], [0.115, 0.1], [0.105, 0.17], [0.05, 0.225], [0.018, 0.235]],
-                                            9,
-                                            g,
-                                            1.0,
-                                            1.0,
-                                        )
-                                    }),
-                                    Pasang {
-                                        x,
-                                        y,
-                                        z: zf + 0.12 + (j as f64) * 0.175,
-                                        yaw: R.r() * 6.0,
-                                        tilt: R.r() * 2.4 - 1.2,
-                                        ..Default::default()
-                                    },
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-            if muat == "pisang" {
-                if l != 0 {
-                    lembar(
-                        m,
-                        |u, v| {
-                            let x = 2.0 * u - 1.0;
-                            let y = 2.0 * v - 1.0;
-                            [
-                                x * 0.74,
-                                mix(A + 0.08, Z - 0.08, v),
-                                zf + H - 0.12 + 0.44 * (1.0 - pow(x, 4.0)) * (1.0 - pow(y, 6.0)) + 0.07 * sin(u * 31.0) * sin(v * 43.0),
-                            ]
-                        },
-                        9,
-                        16,
-                        |u: f64, v: f64| if sin(u * 34.0 + 2.0 * v) * sin(v * 47.0) > 0.1 { daun(0.52, 0.4, 0.04) } else { daun(0.16, 0.22, 0.04) },
-                        false,
-                    );
-                } else {
-                    for i in 0..12 {
-                        pisangan(m, (R.r() - 0.5) * 1.1, mix(A + 0.35, Z - 0.35, ((i as f64) + 0.5) / 12.0), zf + 0.62 + 0.14 * R.r(), 1.25);
-                    }
-                }
-            }
-        },
-        None,
-    )
-}
 // ------------------------------------------------------------------ motorbikes
 pub fn elips(y: f64, z: f64, a: f64, b: f64, n: usize, p: f64, x: f64) -> Vec<V3> {
     (0..n)
@@ -1173,47 +999,59 @@ pub fn elips(y: f64, z: f64, a: f64, b: f64, n: usize, p: f64, x: f64) -> Vec<V3
         .collect::<Vec<_>>()
 }
 pub fn rodamotor(m: &Mesh, y: f64, z: f64, r: f64, w: f64, l: usize, jari: usize) {
-    let n = if l != 0 { 14 } else { 44 };
+    let n = match l {
+        0 => 36,
+        1 => 14,
+        _ => 10,
+    };
     let rr = r - w * 0.95;
     let q = bikin(|o| {
-        bubut(
-            o,
-            0.0,
-            0.0,
-            0.0,
-            [
-                [rr, -w * 0.3],
-                [r - w * 0.35, -w * 0.5],
-                [r - w * 0.1, -w * 0.36],
-                [r, 0.0],
-                [r - w * 0.1, w * 0.36],
-                [r - w * 0.35, w * 0.5],
-                [rr, w * 0.3],
-                [rr, -w * 0.3],
-            ],
-            n,
-            BAN,
-            1.0,
-            1.0,
-        );
-        bubut(
-            o,
-            0.0,
-            0.0,
-            0.0,
-            [
-                [rr - 0.018, -w * 0.32],
-                [rr + 0.006, -w * 0.34],
-                [rr + 0.006, w * 0.34],
-                [rr - 0.018, w * 0.32],
-                [rr - 0.022, 0.0],
-                [rr - 0.018, -w * 0.32],
-            ],
-            n,
-            KROM,
-            1.0,
-            1.0,
-        );
+        if l > 0 {
+            bubut(o, 0., 0., 0., [[rr, -w * 0.34], [r, -w * 0.35], [r, w * 0.35], [rr, w * 0.34], [rr, -w * 0.34]], n, BAN, 1., 1.);
+            bubut(o, 0., 0., 0., [[rr - 0.015, -w * 0.33], [rr, -w * 0.34], [rr, w * 0.34], [rr - 0.015, w * 0.33]], n, KROM, 1., 1.);
+            if l > 1 {
+                return;
+            }
+        } else {
+            bubut(
+                o,
+                0.0,
+                0.0,
+                0.0,
+                [
+                    [rr, -w * 0.3],
+                    [r - w * 0.35, -w * 0.5],
+                    [r - w * 0.1, -w * 0.36],
+                    [r, 0.0],
+                    [r - w * 0.1, w * 0.36],
+                    [r - w * 0.35, w * 0.5],
+                    [rr, w * 0.3],
+                    [rr, -w * 0.3],
+                ],
+                n,
+                BAN,
+                1.0,
+                1.0,
+            );
+            bubut(
+                o,
+                0.0,
+                0.0,
+                0.0,
+                [
+                    [rr - 0.018, -w * 0.32],
+                    [rr + 0.006, -w * 0.34],
+                    [rr + 0.006, w * 0.34],
+                    [rr - 0.018, w * 0.32],
+                    [rr - 0.022, 0.0],
+                    [rr - 0.018, -w * 0.32],
+                ],
+                n,
+                KROM,
+                1.0,
+                1.0,
+            );
+        }
         bubut(
             o,
             0.0,
@@ -1253,7 +1091,11 @@ pub fn rodamotor(m: &Mesh, y: f64, z: f64, r: f64, w: f64, l: usize, jari: usize
 }
 /// the step-through ("bebek"): the most common machine on any road of the country. a: its colour
 pub fn bebek(m: &Mesh, a: Warna, l: usize, plat: &str) {
-    let n = if l != 0 { 8 } else { 24 };
+    let n = match l {
+        0 => 20,
+        1 => 8,
+        _ => 6,
+    };
     let ya = -0.62;
     let yb = 0.62;
     let r = 0.285;
@@ -1326,20 +1168,29 @@ pub fn bebek(m: &Mesh, a: Warna, l: usize, plat: &str) {
             );
         }
     }
-    // handlebar cover, lamp, dials
+    // A swept handlebar cowl, with the indicator lenses in the cheeks.
     kulitan(
         m,
-        [[-0.5, 0.965, 0.075, 0.055], [-0.47, 0.985, 0.11, 0.075], [-0.4, 1.0, 0.13, 0.075], [-0.33, 1.02, 0.11, 0.045], [-0.29, 1.025, 0.07, 0.02]]
-            .peta(|[y, z, w, h], _| elips(y, z, w, h, n, 2.6, 0.0)),
+        [
+            [-0.518, 0.979, 0.097, 0.053],
+            [-0.484, 0.986, 0.146, 0.071],
+            [-0.42, 1., 0.171, 0.074],
+            [-0.354, 1.016, 0.135, 0.057],
+            [-0.288, 1.022, 0.076, 0.027],
+        ]
+        .peta(|[y, z, w, h], _| elips(y, z, w, h, n, 2.55, 0.)),
         b,
-        Kulitan::default(),
+        Kulitan { ends: [1., 1.], ..Default::default() },
     );
-    bubut(m, 0.0, 0.0, 0.0, [[0.0; 2]; 0], 4, b, 1.0, 1.0);
-    pasang(
-        m,
-        &bikin(|o| bubut(o, 0.0, 0.0, 0.0, [[0.062, 0.0], [0.06, 0.012], [0.04, 0.024], [0.0, 0.028]], n, LENSA, 1.2, 0.85)),
-        Pasang { y: -0.5, z: 0.968, tilt: PI / 2.0, ..Default::default() },
-    );
+    let lens = |x: f64, z| [x, -0.527 + 0.012 * sq(x / 0.092) + 0.21 * (z - 0.973), z];
+    panel(m, l, lens, 1., &[[-0.074, 0.935], [0.074, 0.935], [0.099, 1.025], [-0.099, 1.025]], 0.025, tone(LENSA, 0.48), 0.006);
+    if l == 0 {
+        reflektor(m, |u, v| add(lens((2. * u - 1.) * (0.061 + 0.021 * v), 0.942 + 0.075 * v), [0., -0.012, 0.]));
+        balok(m, 0., -0.478, 0.782, 0.219, 0.041, 0.087, BESI, 0.006);
+        for z in [0.716, 0.742] {
+            pipa(m, [[-0.055, -0.483, z + 0.019], [0., -0.509, z], [0.055, -0.483, z + 0.019]], 0.008, KARET, 5);
+        }
+    }
     for s in [-1.0, 1.0] {
         pipa(m, lengkung([[s * 0.1, -0.4, 1.02], [s * 0.2, -0.38, 1.035], [s * 0.35, -0.33, 1.01]], 5), 0.011, KROM, if l != 0 { 5 } else { 8 });
         pipa(m, [[s * 0.24, -0.368, 1.03], [s * 0.36, -0.328, 1.008]], 0.018, H, if l != 0 { 5 } else { 8 });
@@ -1356,7 +1207,8 @@ pub fn bebek(m: &Mesh, a: Warna, l: usize, plat: &str) {
             }),
             Pasang { x: s * 0.3, y: -0.42, z: 1.22, tilt: -PI / 2.0, ..Default::default() },
         );
-        bola(m, s * 0.135, -0.46, 0.965, 0.026, SEIN, if l != 0 { 6 } else { 10 }, 1.0);
+        let cheek = |x: f64, z| [x, -0.521 + 0.55 * (x.abs() - 0.093), z];
+        panel(m, l, cheek, 1., &[[s * 0.093, 0.95], [s * 0.146, 0.974], [s * 0.15, 1.018], [s * 0.111, 1.025]], 0.009, JINGGA, 0.004);
     }
     // body under the seat, side covers, tail
     kulitan(
@@ -1392,6 +1244,17 @@ pub fn bebek(m: &Mesh, a: Warna, l: usize, plat: &str) {
         H,
         Kulitan::default(),
     );
+    if l > 1 {
+        // Keep the engine, swing arm and tail silhouette. Individual springs,
+        // foot pegs and the exhaust are below pixel size at this distance.
+        balok(m, 0., 0.014, 0.235, 0.227, 0.29, 0.189, ALU, 0.);
+        balok(m, 0., 0.799, 0.688, 0.158, 0.186, 0.078, REM, 0.);
+        balok(m, 0., 0.854, 0.494, 0.213, 0.034, 0.194, H, 0.);
+        for s in [-1., 1.] {
+            pipa(m, [[s * 0.075, 0.14, 0.33], [s * 0.09, yb, r], [s * 0.11, 0.5, 0.613]], 0.019, BESI, 4);
+        }
+        return;
+    }
     if !(l != 0) {
         pipa(m, lengkung([[-0.13, 0.5, 0.76], [-0.13, 0.78, 0.83], [0.0, 0.9, 0.85], [0.13, 0.78, 0.83], [0.13, 0.5, 0.76]], 14), 0.011, ALU, 7);
     }
@@ -1442,7 +1305,7 @@ pub fn bebek(m: &Mesh, a: Warna, l: usize, plat: &str) {
         KROM,
         if l != 0 { 6 } else { 12 },
     );
-    // swing arm, chain cover, springs, stand
+    // swing arm, chain cover and springs
     for s in [-1.0, 1.0] {
         pipa(m, [[s * 0.075, 0.14, 0.33], [s * 0.09, yb, r]], 0.016, BESI, if l != 0 { 4 } else { 7 });
         pipa(m, [[s * 0.1, 0.6, 0.33], [s * 0.115, 0.5, 0.6]], 0.011, KROM, if l != 0 { 4 } else { 7 });
@@ -1461,7 +1324,7 @@ pub fn bebek(m: &Mesh, a: Warna, l: usize, plat: &str) {
                 4,
             );
         }
-        pipa(m, [[s * 0.05, -0.02, 0.27], [s * 0.21, -0.03, 0.275]], 0.012, H, if l != 0 { 5 } else { 8 });
+        pipa(m, [[s * 0.05, -0.02, 0.27], [s * 0.249, -0.03, 0.275]], 0.012, H, if l != 0 { 5 } else { 8 });
         if l < 2 {
             pipa(m, [[s * 0.09, 0.36, 0.34], [s * 0.2, 0.37, 0.345]], 0.012, H, if l != 0 { 5 } else { 8 });
         }
@@ -1488,59 +1351,17 @@ pub fn bebek(m: &Mesh, a: Warna, l: usize, plat: &str) {
     balok(m, 0.0, 0.93, 0.5, 0.25, 0.006, 0.11, H, 0.0);
     belakang(m, plat, 0.0, 0.936, 0.505, 0.24, 0.1, 0.0);
     if l < 2 {
-        pasang(m, &bikin(|o| poster(o, plat, 0.0, 0.0, 0.0, 0.2, 0.075, 0.0)), Pasang { y: -0.5, z: 0.79, tilt: 0.15, ..Default::default() });
-        pipa(m, [[-0.08, 0.08, 0.24], [-0.2, 0.16, 0.02]], 0.01, BESI, 5);
+        pasang(m, &bikin(|o| poster(o, plat, 0.0, 0.0, 0.0, 0.2, 0.075, 0.0)), Pasang { y: -0.511, z: 0.79, tilt: 0.1, ..Default::default() });
     }
 }
 pub const GRIP: [f64; 3] = [0.3, -0.35, 1.035];
-pub const PIJAK: [f64; 3] = [0.17, -0.01, 0.37];
+pub const PIJAK: [f64; 3] = [0.204, -0.01, 0.37];
 pub fn pengemudi(m: &Mesh, l: usize, mut o: Pengendara) {
     o.kiri.di = Some(GRIP);
     o.kanan.di = Some([-GRIP[0], GRIP[1], GRIP[2]]);
     o.kakiKiri.di = Some(PIJAK);
     o.kakiKanan.di = Some([-PIJAK[0], PIJAK[1], PIJAK[2]]);
-    pasang(m, &pengendara(if l != 0 { 1 } else { 0 }, o), Pasang::default());
-}
-/// a round, loosely tied load of cut grass for the goats
-pub fn rumput(m: &Mesh, x: f64, y: f64, z: f64, a: f64, b: f64, c: f64, l: usize, seed: usize) {
-    let R = dice(seed);
-    let g = || {
-        let k = 0.6 + 0.7 * R.r();
-        daun(0.1 * k, 0.22 * k, 0.03 * k)
-    };
-    bubut(
-        m,
-        x,
-        y,
-        z - c,
-        (0..7)
-            .map(|i| {
-                let t = ((i as f64) / 6.0 - 0.5) * PI;
-                [0.92 * cos(t), c + 0.92 * c * sin(t)]
-            })
-            .collect::<Vec<_>>(),
-        if l != 0 { 8 } else { 14 },
-        daun(0.05, 0.12, 0.018),
-        a,
-        b,
-    );
-    for _ in 0..if l != 0 { 60 } else { 520 } {
-        let u = R.r() * TAU;
-        let v = acos(2.0 * R.r() - 1.0);
-        let n = [sin(v) * cos(u), sin(v) * sin(u), cos(v)];
-        let P = [x + n[0] * a * 0.9, y + n[1] * b * 0.9, z + n[2] * c * 0.9];
-        let L = (if l != 0 { 0.26 } else { 0.17 }) + 0.16 * R.r();
-        let q = nrm([n[0] + (R.r() - 0.5) * 1.6, n[1] + (R.r() - 0.5) * 1.6, n[2] - 0.35 + (R.r() - 0.5)]);
-        let s = nrm(cross(q, [0.3, 0.2, 1.0]));
-        let w = if l != 0 { 0.03 } else { 0.009 };
-        let T = [P[0] + q[0] * L, P[1] + q[1] * L, P[2] + q[2] * L - L * 0.2];
-        let A = g();
-        m.tri(
-            m.add([P[0] - s[0] * w, P[1] - s[1] * w, P[2] - s[2] * w], n, A),
-            m.add([P[0] + s[0] * w, P[1] + s[1] * w, P[2] + s[2] * w], n, A),
-            m.add(T, n, A),
-        );
-    }
+    pasang(m, &pengendara(l, o), Pasang::default());
 }
 /// v 0: a young man alone. 1: a couple. 2: a farmer bringing grass home. 3: the greengrocer on wheels. 4: a woman in a headscarf. 5: nobody on it, standing beside the road
 pub fn motor(l: usize, v: usize) -> Mesh {
@@ -1555,7 +1376,13 @@ pub fn motor(l: usize, v: usize) -> Mesh {
                 cat(0.6, 0.58, 0.55),
                 cat(0.02, 0.14, 0.32),
             ][v];
-            bebek(m, W, l, ["plat", "plat2", "plat3"][v % 3]);
+            bebek(m, W, l, if v % 3 == 0 { "plat" } else { "plat2" });
+            if l < 2 {
+                // The kickstand folds back along the chain guard when someone rides.
+                let foot = if v == 5 { [-0.2, 0.16, 0.01] } else { [-0.135, 0.33, 0.225] };
+                pipa(m, [[-0.08, 0.08, 0.24], foot], 0.01, BESI, 5);
+                balok(m, foot[0], foot[1], foot[2] - 0.008, 0.039, 0.055, 0.012, BESI, 0.);
+            }
             if v == 5 {
                 return;
             }
@@ -1582,7 +1409,7 @@ pub fn motor(l: usize, v: usize) -> Mesh {
                 pasang(
                     m,
                     &pengendara(
-                        if l != 0 { 1 } else { 0 },
+                        l,
                         Pengendara {
                             bibit: 8.0,
                             wanita: 1.0,
@@ -1616,26 +1443,7 @@ pub fn motor(l: usize, v: usize) -> Mesh {
                         ..Default::default()
                     },
                 );
-                for s in [-1, 1] {
-                    rumput(m, (s as f64) * 0.36, 0.56, 0.66, 0.26, 0.42, 0.34, l, 40 + (s as usize));
-                    if !(l != 0) {
-                        for y in [0.4, 0.72] {
-                            pipa(
-                                m,
-                                (0..17)
-                                    .map(|i| {
-                                        let t = (i as f64) / 16.0 * TAU;
-                                        [(s as f64) * 0.36 + 0.265 * cos(t) * 0.95, y, 0.66 + 0.33 * sin(t)]
-                                    })
-                                    .collect::<Vec<_>>(),
-                                0.008,
-                                cat(0.5, 0.4, 0.2),
-                                4,
-                            );
-                        }
-                    }
-                }
-                rumput(m, 0.0, 0.58, 1.06, 0.44, 0.36, 0.2, l, 47);
+                hijauan::pakan(m, l);
             }
             if v == 3 {
                 pengemudi(
@@ -1658,7 +1466,7 @@ pub fn motor(l: usize, v: usize) -> Mesh {
                             balok(m, (s as f64) * 0.37, 0.58, z, 0.385, 0.765, 0.04, PINUS, 0.006);
                         }
                     }
-                    rumput(m, (s as f64) * 0.37, 0.56, 1.02, 0.18, 0.36, 0.12, l, 60 + (s as usize));
+                    hijauan::sawi(m, s as f64, l);
                 }
                 balok(m, 0.0, 0.62, 0.92, 0.44, 0.6, 0.1, PINUS, 0.01);
                 for s in [-1.0, 1.0] {
@@ -1672,27 +1480,7 @@ pub fn motor(l: usize, v: usize) -> Mesh {
                 for y in [0.3, 0.92] {
                     tiang(m, [-0.52, y, 1.62], [0.52, y, 1.62], 0.022, JATI, 0.022, 0.008);
                 }
-                let R = dice(5);
-                for i in 0..if l != 0 { 10 } else { 30 } {
-                    let e = i % 4;
-                    let t = R.r();
-                    let x = if e == 0 { -0.5 } else { if e == 1 { 0.5 } else { mix(-0.46, 0.46, t) } };
-                    let y = if e == 2 { 0.95 } else { if e == 3 { 0.93 } else { mix(0.32, 0.9, t) } };
-                    let c = [daun(0.5, 0.05, 0.02), daun(0.55, 0.3, 0.03), daun(0.12, 0.3, 0.04), daun(0.6, 0.52, 0.42), daun(0.3, 0.1, 0.03)][i % 5];
-                    pipa(m, [[x, y, 1.6], [x, y, 1.44]], 0.003, WARNA.putih, 3);
-                    bubut(
-                        m,
-                        x,
-                        y,
-                        1.22 + 0.06 * R.r(),
-                        [[0.0, 0.0], [0.05, 0.02], [0.062, 0.09], [0.04, 0.17], [0.012, 0.21]],
-                        if l != 0 { 6 } else { 9 },
-                        c,
-                        1.0,
-                        1.0,
-                    );
-                }
-                belakang(m, "renceng", 0.0, 0.99, 0.98, 0.7, 0.35, 0.3);
+                hijauan::dagangan(m, l);
             }
             if v == 4 {
                 pengemudi(

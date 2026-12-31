@@ -11,8 +11,9 @@ struct Frame{vp:mat4x4f,vpN:mat4x4f,vpP:mat4x4f,sunR:mat4x4f,sunW:mat4x4f,rm:mat
  sunR2:mat4x4f,who:vec4f,mate:array<vec4f,2>, // the other rider: the light's view of him, shadow tile order (xyz) and camera car (w), where his board is and which way it points
  loo:vec4f,lo:array<vec4f,12>, // stones and cones on the road: a ball round all of them (radius 0: none), then each: middle and radius, or for a standing cone its middle and -1
  wx:array<vec4f,4>, // the weather of a run, see run_coast.rs
- carA:array<vec4f,20>,carB:array<vec4f,20>,carC:array<vec4f,20>, // traffic, the nearest first: place and heading now, one frame ago, paint and slope. z below -9000 = no car. z of carC below zero: a model from kendaraan.rs, then x is its lean (2 more while it brakes) and y how far its wheels have turned
+ carA:array<vec4f,20>,carB:array<vec4f,20>,carC:array<vec4f,20>, // traffic, the nearest first: place and heading now, one frame ago, paint and slope. z below -9000 = no car. z of carC below zero: a model from kendaraan.rs, then x is 2 under braking and y the speed
  rig:array<vec4f,80>, // four for each of those: two boxes for its shade (half width, back, front, bottom, top) and its wheels (front axle, rear axle, radius, half track, half tyre), see armada.rs, and a number of its own from 0 to 1
+ suspension:array<vec4f,40>, // paired sines and cosines of wheel steer, brake dive, body roll, wheel rotation
  bdy:array<vec4f,8>, // and his other knee, shoulders, elbows, wrists and one foot
  sunR3:mat4x4f,
  bn:array<vec4u,256>, // 64 x 64 dither values, a byte each
@@ -86,7 +87,7 @@ const TEDUH=8;
 fn carNear(i:i32,P:vec3f)->bool{let a=F.carA[i];let d=P.xy-a.xy;return a.z>-9e3&&dot(d,d)<340.;}
 fn isRig(i:i32)->bool{return F.carC[i].z<0.;}
 // a motorbike leans into the bend: what stands upright beside it, seen from the bike
-fn unlean(i:i32,p:vec3f)->vec3f{let k=F.carC[i].x;let a=k-2.*step(1.,k);let s=sin(a);let c=cos(a);return vec3f(p.x*c-p.z*s,p.y,p.z*c+p.x*s);}
+fn unlean(i:i32,p:vec3f)->vec3f{let s=F.suspension[2*i].z;let c=F.suspension[2*i+1].z;return vec3f(p.x*c-p.z*s,p.y,p.z*c+p.x*s);}
 // how far a ray runs through a truck, a van or a motorbike: two boxes and the wheels
 fn rigS(i:i32,p_:vec3f,l_:vec3f,e:f32)->f32{let a=F.rig[i*4];let b=F.rig[i*4+1];let c=F.rig[i*4+2];let d=F.rig[i*4+3];let p=unlean(i,p_);let l=unlean(i,l_);
  var q=chord(p,l,vec3f(-a.x,a.y,a.w),vec3f(a.x,a.z,b.x),e)+chord(p,l,vec3f(-b.y,b.z,c.x),vec3f(b.y,b.w,c.y),e);

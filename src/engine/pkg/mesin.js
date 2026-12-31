@@ -162,10 +162,6 @@ function __wbg_get_imports() {
         __wbg_abort_d8615b5857e112b3: function(arg0) {
             arg0.abort();
         },
-        __wbg_acos_8ad023582339b785: function(arg0) {
-            const ret = Math.acos(arg0);
-            return ret;
-        },
         __wbg_activeElement_d26d0a6ad4770cf7: function(arg0) {
             const ret = arg0.activeElement;
             return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);

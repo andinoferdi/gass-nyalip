@@ -286,7 +286,9 @@ impl Badan {
         ay -= k.angin * 2.0 * self.vy * v;
         // what keeps an ordinary driver out of a spin he did not ask for: once the tail steps out by itself, turning is held back. the handbrake switches it off
         if self.kunci < 0.05 && v > 5.0 {
-            let most = k.cengkeram[0] * G / v;
+            // Steering assistance cannot restore asphalt grip on a loose shoulder.
+            let grip = alas.cengkeram.iter().sum::<f64>() * 0.25;
+            let most = k.cengkeram[0] * G * grip / v;
             let want = clamp(self.vx * self.delta / l, -most, most);
             let loose = sst(0.09, 0.3, out.abs());
             m -= (self.r - want) * k.putar * mix(2.2, 5.5, loose);

@@ -45,10 +45,6 @@ mod curves {
         if SEED.get().is_some() { x.asin() } else { Math::asin(x) }
     }
     #[inline]
-    pub fn acos(x: f64) -> f64 {
-        if SEED.get().is_some() { x.acos() } else { Math::acos(x) }
-    }
-    #[inline]
     pub fn atan(x: f64) -> f64 {
         if SEED.get().is_some() { x.atan() } else { Math::atan(x) }
     }
@@ -113,9 +109,6 @@ mod curves {
     }
     pub fn asin(x: f64) -> f64 {
         x.asin()
-    }
-    pub fn acos(x: f64) -> f64 {
-        x.acos()
     }
     pub fn atan(x: f64) -> f64 {
         x.atan()

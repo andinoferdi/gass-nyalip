@@ -17,7 +17,7 @@ use crate::saingan::Mate;
 use crate::tepi::{Tepi, batas};
 use crate::tumble::{Awal, Batang, Tumble};
 use crate::tumbuk::{Hasil, Kotak, pagar, pukul, sentuh, tiang};
-use crate::world::{Path, RHW, crown, place, profile, run};
+use crate::world::{Path, RHW, bahu, crown, place, profile, run};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -133,6 +133,8 @@ pub struct Mobil {
     pub l: f64,
     set: f64,
     dip: f64,
+    bank: f64,
+    steer: f64,
     /// Struck: nobody drives it any more. How it stands across the road, how it moves along and across, how it turns, and how far a two-wheeler has gone over.
     pub lepas: bool,
     pub psi: f64,
@@ -154,10 +156,51 @@ impl Mobil {
     pub fn menuju(&self) -> f64 {
         if self.lepas { self.u } else { self.sopir.map_or(self.u, |s| s.tuju) }
     }
+    // Follow the direction of travel while changing lanes, even when oncoming.
+    // A struck vehicle keeps its own rotation independent of its slide.
+    fn haluan(&self) -> f64 {
+        if self.lepas { self.psi } else { self.psi + atan2(self.vu * self.dir, max(3., self.v)) }
+    }
+    // Traffic follows prescribed lanes rather than the player's full tyre
+    // model. Apply the mean rolling resistance at the same four contacts.
+    fn hambatan_bahu(&self) -> f64 {
+        let [front, rear, _, track, _] = ARMADA[self.jenis].roda;
+        let yaw = self.haluan();
+        let (sn, cs) = (sin(yaw) * self.dir, cos(yaw) * self.dir);
+        if self.u.abs() + track + sn.abs() * max(front, -rear) <= RHW {
+            return 0.;
+        }
+        let mut drag = 0.;
+        for y in [front, rear] {
+            for x in [-track, track] {
+                let patch = bahu(self.s + y * cs - x * sn, self.u + x * cs + y * sn);
+                drag += patch.seret(self.v);
+            }
+        }
+        0.25 * drag
+    }
+    fn suspensi(&mut self, bend: f64, ax: f64, lateral: f64, dt: f64) {
+        let a = &ARMADA[self.jenis];
+        let bike = a.roda[3] == 0.;
+        let truck = a.berat >= 4.;
+        let rate = if truck { 5.5 } else { 9. };
+        let speed = if self.lepas { 0. } else { sst(0.3, 3.0, self.v) };
+        let curvature = (bend + lateral / max(16., sq(self.v))) * self.dir * speed;
+        let ay = curvature * sq(self.v);
+        let roll = if bike {
+            clamp(atan(ay / G), -0.63, 0.63)
+        } else {
+            // Suspended bodies lean outwards, with a slower response for laden trucks.
+            -clamp(ay * if truck { 0.006 } else { 0.004 }, -0.042, 0.042)
+        };
+        self.bank = ease(self.bank, roll, rate, dt);
+        self.dip = ease(self.dip, clamp(-ax, -5., 10.) * 0.0036, if self.v > 0. { rate } else { 6. }, dt);
+        self.steer = ease(self.steer, clamp(atan(curvature * (a.roda[0] - a.roda[1])), -0.36, 0.36), 12., dt);
+    }
     /// As a box, measured from metre s0 of the road.
     fn kotak(&self, s0: f64) -> Kotak {
         let a = &ARMADA[self.jenis];
-        let h = self.psi + if self.dir < 0.0 { PI } else { 0.0 };
+        let h = self.haluan() + if self.dir < 0.0 { PI } else { 0.0 };
         Kotak::baru([self.u, self.s - s0], h, [self.vu, self.laju_jalan()], self.r, a.half, a.berat * KELUARGA.massa)
     }
     /// dv: how much the blow changed its speed. Leaning against one that stands does not count as another blow.
@@ -166,6 +209,7 @@ impl Mobil {
             (self.u, self.s) = (a.p[0], s0 + a.p[1]);
             return;
         }
+        self.psi = self.haluan();
         self.lepas = true;
         self.stop = true;
         self.diam = 0.0;
@@ -179,7 +223,7 @@ impl Mobil {
         self.psi += self.r * dt;
         let v = hypot(&[self.vs, self.vu]);
         let two = ARMADA[self.jenis].roda[3] == 0.0;
-        let hold = if two { 5.5 } else { mix(5.0, 8.0, sin(self.psi - atan2(self.vu, self.vs)).abs()) } + if self.u.abs() > RHW { 3.0 } else { 0.0 };
+        let hold = if two { 5.5 } else { mix(5.0, 8.0, sin(self.psi - atan2(self.vu, self.vs)).abs()) } + self.hambatan_bahu();
         let k = max(0.0, 1.0 - hold * dt / max(v, 1e-6));
         (self.vs, self.vu) = (self.vs * k, self.vu * k);
         self.r -= clamp(self.r, -4.5 * dt, 4.5 * dt);
@@ -215,6 +259,8 @@ pub struct Lewat {
     pub id: i32,
     pub jenis: usize,
     pub spin: f64,
+    pub steer: f64,
+    pub pitch: f64,
     pub lean: f64,
     pub s: f64,
     pub p: V3,
@@ -353,11 +399,12 @@ impl Traffic {
                 q.luncur(dt);
             } else {
                 if !q.stop {
-                    q.v += clamp(min(want, most) - q.v, if most < q.v { -9.0 } else { -6.0 } * dt, 6.0 * dt);
+                    let dv = clamp(min(want, most) - q.v, if most < q.v { -9.0 } else { -6.0 } * dt, 6.0 * dt);
+                    q.v = max(0., q.v + dv - q.hambatan_bahu() * dt);
                 }
                 q.s += q.v * q.dir * dt;
             }
-            g.papasan(q, b, v0, dt);
+            g.papasan(q, b, v0, q.vu, dt);
             let di = q.s;
             if di < self.ekor(g) || di > g.path.len - 6.0 || di < 6.0 {
                 self.list.remove(i);
@@ -407,7 +454,7 @@ impl Traffic {
                 continue;
             };
             q.umur += dt;
-            let (b, v0) = (q.s, q.v);
+            let (b, v0, vu0) = (q.s, q.v, q.vu);
             if q.lepas {
                 q.luncur(dt);
                 q.lanjut();
@@ -418,7 +465,7 @@ impl Traffic {
                 if !q.stop {
                     let di = Posisi { id: q.id, s: q.s, u: q.u, v: q.v, dir: q.dir, jenis: q.jenis };
                     let [acc, ke] = setir(&di, &mut so, &lain, &garis, g.path.at(q.s).k, dt);
-                    q.v = max(0.0, q.v + acc * dt);
+                    q.v = max(0.0, q.v + (acc - q.hambatan_bahu()) * dt);
                     tuju = ke;
                     q.lurus(dt);
                 }
@@ -427,7 +474,7 @@ impl Traffic {
                 q.s += q.v * q.dir * dt;
                 q.sopir = Some(so);
             }
-            g.papasan(q, b, v0, dt);
+            g.papasan(q, b, v0, vu0, dt);
             if q.s < ekor || q.s > g.s + 1000.0 + jauh || q.s > g.path.len - 6.0 || q.s < 6.0 {
                 self.list.remove(i);
             } else {
@@ -487,16 +534,13 @@ impl Traffic {
                     id: q.id,
                     jenis: q.jenis,
                     spin: ((q.s * q.dir) / a.roda[2]) % (2.0 * PI),
-                    // two wheels lean as far as the bend asks
-                    lean: if a.roda[3] != 0.0 {
-                        0.0
-                    } else {
-                        mix(atan((q.v * q.v * p.k * q.dir) / G), 1.42 * nz(sign(q.r * q.dir), 1.0), sq(q.roboh))
-                    },
+                    steer: q.steer,
+                    pitch: q.dip,
+                    lean: mix(q.bank, 1.42 * nz(sign(q.r * q.dir), 1.0), sq(q.roboh)),
                     s: q.s,
                     p: place(path, q.s, q.u, tanah(q.s, q.u)),
-                    h: p.h + q.psi + if q.dir < 0.0 { PI } else { 0.0 } - if q.parked { 0.05 } else { 0.0 },
-                    g: p.g * q.dir + q.dip,
+                    h: p.h + q.haluan() + if q.dir < 0.0 { PI } else { 0.0 } - if q.parked { 0.05 } else { 0.0 },
+                    g: p.g * q.dir,
                     col: q.col,
                     stop: q.stop || q.dip > 0.0045,
                     v: q.v,
@@ -1189,19 +1233,16 @@ impl Ride {
         }
     }
     /// The ground under each wheel, and which way it falls.
-    fn alas(&self) -> Alas {
+    pub(crate) fn alas(&self) -> Alas {
         let (sp, cp) = (sin(self.psi), cos(self.psi));
         let l = &self.lembar;
         let mut a = Alas { cengkeram: [1.0; 4], seret: [0.0; 4], tarik: [0.0; 2] };
         for i in 0..4 {
             let x = if i % 2 == 0 { -l.jejak } else { l.jejak };
             let y = if i < 2 { l.depan } else { -l.belakang };
-            let off = (self.u + x * cp + y * sp).abs() - RHW;
-            if off > 0.05 {
-                // gravel beside the asphalt, then grass and earth
-                a.cengkeram[i] = mix(0.74, 0.6, sst(1.6, 3.0, off));
-                a.seret[i] = mix(1.0, 2.6, sst(1.6, 3.0, off));
-            }
+            let patch = bahu(self.s + y * cp - x * sp, self.u + x * cp + y * sp);
+            a.cengkeram[i] = patch.grip();
+            a.seret[i] = patch.seret(self.b.vx - self.b.r * x);
         }
         let g = self.path.at(self.s).g;
         let across = if self.u.abs() > RHW { -(tanah(self.s, self.u + 0.35) - tanah(self.s, self.u - 0.35)) / 0.7 * G } else { 0.0 };
@@ -1254,7 +1295,7 @@ impl Ride {
         self.v = self.b.laju();
     }
     /// How it moves in the world.
-    fn arah(&self) -> V3 {
+    pub(crate) fn arah(&self) -> V3 {
         let p = self.path.at(self.s);
         let (s, c) = (sin(p.h), cos(p.h));
         [s * self.vs + c * self.vu, c * self.vs - s * self.vu, -p.g * self.vs]
@@ -1312,7 +1353,7 @@ impl Ride {
         }
     }
     /// Somebody of the traffic has moved on from metre b, where he went v0: whether he touched one of the two that race, whether he brakes for one who lies there, and whether the player went past him closely.
-    fn papasan(&mut self, q: &mut Mobil, b: f64, v0: f64, dt: f64) {
+    fn papasan(&mut self, q: &mut Mobil, b: f64, v0: f64, vu0: f64, dt: f64) {
         let d0 = b - self.ps;
         let d1 = q.s - self.s;
         let du = (q.u - self.u).abs();
@@ -1326,7 +1367,9 @@ impl Ride {
             q.v = max(0.0, q.v - 8.0 * dt);
             q.stop = true;
         }
-        q.dip = ease(q.dip, clamp((v0 - q.v) / dt, 0.0, 10.0) * 0.0036, if q.v > 0.0 { 9.0 } else { 6.0 }, dt);
+        if dt > 0. {
+            q.suspensi(self.path.at(q.s).k, (q.v - v0) / dt, (q.vu - vu0) / dt, dt);
+        }
         if !q.seen && d0 > 0.0 && d1 <= 0.0 {
             q.seen = true;
             if self.crash == 0.0 && !q.lepas && du < q.w + 1.38 {
@@ -1488,7 +1531,7 @@ impl Ride {
         }
         let d = self.slide_w;
         self.gas = ease(self.gas, self.b.gas, 6.0, dt);
-        self.grit = ease(self.grit, alas.seret.iter().filter(|&&x| x > 0.0).count() as f64 / 4.0 * sst(3.0, 14.0, self.v), 12.0, dt);
+        self.grit = ease(self.grit, alas.cengkeram.iter().map(|&mu| min(1., (1. - mu) / 0.36)).sum::<f64>() / 4.0 * sst(3.0, 14.0, self.v), 12.0, dt);
         if self.grit > 0.05 {
             self.hit = max(self.hit, 0.16 * self.grit);
         }
@@ -2236,4 +2279,41 @@ fn soft(o: f64) -> f64 {
 /// Who is on the road on the very first ride.
 fn guests() -> Vec<Janji> {
     run().cars.iter().map(|c| Janji { at: c.at, dir: c.dir, v: c.v, col: c.col, ..Janji::default() }).collect()
+}
+
+#[cfg(test)]
+mod traffic_pose {
+    use super::*;
+
+    #[test]
+    fn traffic_feels_a_soft_shoulder_on_either_side() {
+        for dir in [1., -1.] {
+            let mut q = Mobil { s: 1480., u: dir * 2., dir, v: 20., jenis: 6, ..Default::default() };
+            assert_eq!(q.hambatan_bahu(), 0.);
+            q.u = dir * 3.4;
+            let half = q.hambatan_bahu();
+            q.u = dir * 4.9;
+            assert!(half > 0. && q.hambatan_bahu() > half);
+        }
+    }
+
+    #[test]
+    fn lane_changes_bank_bikes_and_load_the_outside_suspension_of_cars() {
+        for dir in [-1., 1.] {
+            for (jenis, bike) in [(6, false), (8, true)] {
+                let mut q = Mobil { jenis, dir, v: 14., vu: 1., ..Default::default() };
+                assert!((q.haluan() * dir - atan(1. / 14.)).abs() < 1e-6);
+                q.suspensi(0.019, -4., 0., 1. / 60.);
+                assert!(q.steer * dir > 0. && q.dip > 0.);
+                assert_eq!(q.bank * dir > 0., bike);
+                for _ in 0..120 {
+                    q.suspensi(0., 0., 0., 1. / 60.);
+                }
+                assert!(q.steer.abs() + q.dip.abs() + q.bank.abs() < 0.0001);
+                q.lepas = true;
+                q.psi = 0.7;
+                assert_eq!(q.haluan(), q.psi);
+            }
+        }
+    }
 }

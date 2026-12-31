@@ -219,6 +219,8 @@ impl<T: Jari + ?Sized> Jari for &T {
 /// Ten numbers to a corner. It grows behind a shared reference, so that several helpers can add to it in turn.
 #[derive(Default)]
 pub struct Mesh {
+    /// Smallest bevel worth building at this mesh's viewing distance, metres.
+    pub min_bevel: f64,
     pub v: RefCell<Vec<f64>>,
     pub i: RefCell<Vec<u32>>,
 }

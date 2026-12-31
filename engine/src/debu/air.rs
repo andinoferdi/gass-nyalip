@@ -1,11 +1,11 @@
-//! The shallow film left by the shower. Sample it at the contact patch, in road coordinates.
+//! Sample rainwater, gravel and soil under each tyre in road coordinates.
 use super::r;
 use crate::armada::ARMADA;
-use crate::fx::{BATU, Fx, KABUT, RUMPUT, TANAH, TETES};
+use crate::fx::{Fx, KABUT, RUMPUT, TANAH, TETES};
 use crate::game::View;
 use crate::math::*;
 use crate::rocks::Ketuk;
-use crate::world::{At, Path, RHW};
+use crate::world::{At, Bahu, Path, RHW, bahu};
 
 // Same value noise and single precision as h21/vn2 in shader/common.wgsl, including negative u.
 fn noise(x: f32, y: f32) -> f32 {
@@ -62,37 +62,74 @@ pub(crate) fn splash(fx: &mut Fx, q: &Ketuk, hemat: bool) -> f64 {
     wet
 }
 
-/// Project the axle on the local tangent. The two tyres may be on different surfaces.
-/// Sub-frame offsets keep the wake continuous even at low frame rates.
-pub(crate) fn tyres(fx: &mut Fx, road: At, s: f64, rear: [V3; 2], v: V3, speed: f64, slip: f64, density: f64, dt: f64, hemat: bool) {
-    let k = sst(3.0, 24.0, speed);
-    if k == 0.0 || dt <= 0.0 || density <= 0.0 || fx.banyak() >= 360 {
+#[derive(Clone, Copy)]
+pub(crate) struct Contact {
+    p: V3,
+    s: f64,
+    u: f64,
+    pub surface: Bahu,
+}
+
+/// Sample each contact, including the leading wheel when entering the shoulder at an angle.
+pub(crate) fn contacts(road: At, s: f64, wheels: [V3; 4]) -> [Contact; 4] {
+    let (sn, cs) = (sin(road.h), cos(road.h));
+    wheels.map(|p| {
+        let dx = p[0] - road.x;
+        let dy = p[1] - road.y;
+        let u = dx * cs - dy * sn;
+        let s = s + dx * sn + dy * cs;
+        Contact { p, s, u, surface: bahu(s, u) }
+    })
+}
+
+/// Dust hangs behind a tyre even without a skid. Gravel skips outwards and
+/// settles quickly. On sand, throw more fine material and fewer large stones.
+pub(crate) fn tyres(fx: &mut Fx, road: At, wheels: [Contact; 4], v: V3, speed: f64, slip: f64, density: f64, dt: f64, hemat: bool) {
+    if speed <= 1.5 || dt <= 0.0 || density <= 0.0 || fx.banyak() >= 360 {
         return;
     }
-    let right = [cos(road.h), -sin(road.h), 0.0];
-    let forward = [-right[1], right[0], 0.0];
-    let rate = dt * density * k * (1.0 + 0.7 * slip) * if hemat { 0.55 } else { 1.0 };
-    let across = if rear[0] == rear[1] { right } else { nrm(sub(rear[1], rear[0])) };
-    for (i, p) in rear.into_iter().enumerate() {
-        let offset = sub(p, [road.x, road.y, road.z]);
-        let u = dot(offset, right);
-        let outward = mul(across, if i == 0 { -1.0 } else { 1.0 });
-        let at = || sub(p, mul(v, random() * dt));
+    let forward = [sin(road.h), cos(road.h), 0.0];
+    let slope = [-forward[0] * road.g, -forward[1] * road.g];
+    let single = wheels[2].p == wheels[3].p;
+    let across = if single { [forward[1], -forward[0], 0.] } else { nrm(sub(wheels[3].p, wheels[2].p)) };
+    let scale = dt.min(0.075) * density * (1.0 + 0.7 * slip);
+    let budget = if hemat { 0.55 } else { 1.0 };
+    for (i, Contact { p, s, u, surface }) in wheels.into_iter().enumerate() {
+        if (single && i % 2 != 0) || fx.banyak() >= 360 {
+            continue;
+        }
+        let outward = mul(across, if i % 2 == 0 { -1.0 } else { 1.0 });
+        let at = || sub(p, mul(v, random() * dt.min(0.075)));
         let out = |f: f64, side: f64, up: f64| add(add(mul(v, f), mul(outward, side)), [0.0, 0.0, up]);
-        if u.abs() >= RHW {
-            // Damp grit, a little earth and the odd torn blade of grass.
-            if random() < rate * 4.0 {
-                fx.puff(at(), out(r(0.15, 0.55), r(-1.2, 1.2), r(1.1, 2.4)), r(0.012, 0.03), r(0.6, 1.2), 1.0, 0.0, 0.0, RUMPUT);
+        if surface.lepas > 0. {
+            let sand = surface.pasir;
+            let k = sst(1.5, 18., speed).sqrt();
+            let rate = scale * k * surface.lepas * if i < 2 { 0.62 } else { 1.0 };
+            if u.abs() > crate::ground::EDGE + 1.9 && random() < rate * 4. {
+                fx.puff(at(), out(r(0.15, 0.55), r(-1.2, 1.2), r(1.1, 2.4)), r(0.012, 0.03), r(0.6, 1.2), 1., 0., 0., RUMPUT);
             }
-            for _ in 0..count(rate * 34.0) {
-                fx.puff(at(), out(r(0.38, 0.85), r(-1.0, 1.4), r(0.5, 2.3)), r(0.004, 0.012), r(0.32, 0.64), 1.0, 0.0, 0.0, BATU);
+            for _ in 0..count(rate * budget * mix(54., 24., sand)) {
+                let side = if single { r(-1.8, 1.8) } else { r(-0.55, 2.1) };
+                fx.kerikil(at(), out(r(-0.13, 0.33), side * k, r(0.75, 3.1) * k), r(0.006, 0.021), slope);
             }
-            for _ in 0..count(rate * 24.0) {
-                fx.puff(at(), out(r(0.1, 0.4), r(-0.5, 0.9), r(0.3, 0.9)), r(0.08, 0.16), r(0.55, 1.1), r(0.08, 0.18), 0.0, r(0.6, 1.1), TANAH);
+            // Stratify along the distance travelled so consecutive puffs don't
+            // bunch up in one part of a long frame.
+            let puffs = count(rate * mix(35., 52., sand) * if hemat { 0.78 } else { 1.0 });
+            for j in 0..puffs {
+                let origin = sub(p, mul(v, (j as f64 + random()) * dt.min(0.075) / puffs as f64));
+                let vel = out(r(0.04, 0.28), r(-0.35, 1.3) * k, r(0.45, 1.5) * k);
+                let alpha = r(0.14, 0.25) * (0.45 + 0.55 * k) * (1. + 0.38 * sand);
+                fx.puff(origin, vel, r(0.094, 0.185), r(0.68, 1.12), alpha, 0., r(0.65, 1.22), TANAH);
             }
             continue;
         }
-        let wet = film(s + dot(offset, forward), u, hemat);
+        // Puddle spray comes off the trailing axle only.
+        if i < 2 || speed <= 3. {
+            continue;
+        }
+        let k = sst(3., 24., speed);
+        let rate = scale * k * budget;
+        let wet = film(s, u, hemat);
         if wet == 0.0 {
             continue;
         }
@@ -113,12 +150,15 @@ pub(crate) fn traffic(fx: &mut Fx, path: &Path, cur: &View, dt: f64, hemat: bool
         if q.v <= 3.0 || dist > 65.0 || q.lean.abs() > 0.9 {
             continue;
         }
-        let [_, axle, _, track, width] = ARMADA[q.jenis].roda;
+        let [front, rear, _, track, width] = ARMADA[q.jenis].roda;
         let (x, y) = (sin(q.h), cos(q.h));
         let f = [x, y, -q.g];
-        let p = add(q.p, mul(f, axle));
-        let rear = [-track, track].map(|t| add(p, [y * t, -x * t, 0.035]));
+        let w = std::array::from_fn(|i| {
+            let t = if i % 2 == 0 { -track } else { track };
+            add(add(q.p, mul(f, if i < 2 { front } else { rear })), [y * t, -x * t, 0.035])
+        });
         let density = min(0.9, width * 7.0) * q.muncul * sst(65.0, 18.0, dist);
-        tyres(fx, path.at(q.s), q.s, rear, mul(f, q.v), q.v, 0.0, density, dt, hemat);
+        let road = path.at(q.s);
+        tyres(fx, road, contacts(road, q.s, w), mul(f, q.v), q.v, 0.0, density, dt, hemat);
     }
 }
